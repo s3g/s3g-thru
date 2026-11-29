@@ -12,7 +12,7 @@ void resetSequenceClock() {
   resetSequenceSoundRuntime();
   sequenceBeat = 0;sequenceClockPrimed=false;
   sequenceBeatOffsets.fill(0);
-  sequenceEventCount = {};sequenceWindowStarts={};
+  sequenceEventCount = {};sequenceWindowStarts={};sequenceLastHits={};
   sequenceCursor.fill(-1);
   for (auto &cursor : sequencePublishedCursor)
     cursor.store(-1, std::memory_order_release);
@@ -117,9 +117,11 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
       audition ? liveControlsForPart(part) : splitClipControls[part];
   const auto sound=sequenceTriggerSound(part,row,child,tick,audition,step);
   applySequenceVoiceSound(program,sound,part);
+  bool sliceAddressed=false;
   const auto* sliceLock=program.algorithm==Engine::PlaybackAlgorithm::slices?sound.find(s3g_thru_sequence::sliceLockId):nullptr;
   SequenceSliceInfo slice;
   if(sliceLock){
+    sliceAddressed=true;
     int kind=0;const auto map=sliceMapForLane(std::size_t(part),program,kind);
     slice=sequenceSliceInfo(program,map,kind,0,&sound);
     if(engine.laneFrames(part))slice.lead=slicePreRoll(part,kind)*.001f*engine.laneSampleRate(part)/engine.laneFrames(part);
@@ -127,8 +129,18 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   }
   sequenceLaneSoundLocks[part]=sound;
   triggerControlLfos(part,&step.lfos,child==0);
-  const float velocity =
-      s3g_thru_sequence::resolve(lane, step, child, 2, lane.velocity);
+  if(program.algorithm==Engine::PlaybackAlgorithm::slices&&controlLfoRouted){
+    int kind=0;const auto map=sliceMapForLane(std::size_t(part),program,kind);
+    const float position=s3g_thru_sequence::resolve(lane,step,child,0,program.locus);
+    auto selected=sequenceSliceInfo(program,map,kind,position,&sound);bool modulated=false;
+    if(!selected.valid){s3g_thru_lfo::Modulation m;if(sequenceLfoMotion(part,0,m))return;}
+    const int number=int(sequenceLfoValue(part,0,float(selected.number),selected.valid?selected.count:0,&modulated));
+    if(modulated){
+      slice=sequenceSliceInfo(program,map,kind,position,&sound,number);if(!slice.valid)return;
+      slice.lead=slicePreRoll(part,kind)*.001f*engine.laneSampleRate(part)/std::max<std::uint64_t>(1,engine.laneFrames(part));sliceAddressed=true;}
+  }
+  const float velocity=sequenceLfoValue(part,2,
+      s3g_thru_sequence::resolve(lane,step,child,2,lane.velocity));
   auto &voice = allocateClipVoice(part);
   const bool reuse = voice.active;
   if (reuse)
@@ -160,7 +172,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
       clampValue((voice.sequence.position - window[0]) /
                      std::max(.000001f, window[1] - window[0]),
                  0.f, .999999f);
-  if(sliceLock){
+  if(sliceAddressed){
     voice.sequence.sliceIndex=slice.number-1;
     voice.sequence.position=slice.low;
     voice.sequence.startPhase=0;
@@ -179,6 +191,11 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
     const auto& recipe=lane.generator.values;
     const double duration=clampValue(gap*(lane.timeMode?stepMs:1.0),double(recipe[17]),double(recipe[18]));
     gateMs=std::max(.25,duration*(lane.timeMode?1.0:stepMs));
+  }
+  if(controlLfoRouted){
+    const double unitMs=lane.timeMode?1.0:s3g_thru_sequence::rates[lane.rate]*1000.0/(increment*sampleRate);bool modulated=false;
+    const float duration=sequenceLfoValue(part,lane.timeMode?3:4,float(gateMs/unitMs),0,&modulated);
+    if(modulated)gateMs=double(duration)*unitMs;
   }
   const double attack = std::max(0.f, program.ampAttackMs),
                decay = std::max(0.f, program.ampDecayMs),
@@ -200,7 +217,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   voice.entryVariation = {};
   voice.note = clampValue(
       settings.root +
-          int(std::lround(s3g_thru_sequence::resolve(lane, step, child, 1, 0))),
+          int(std::lround(sequenceLfoValue(part,1,s3g_thru_sequence::resolve(lane,step,child,1,0)))),
       0, 127);
   voice.sourcePad = -1;
   voice.velocity = int(velocity);
@@ -216,7 +233,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   voice.pressureTarget = voice.pressureState = 0;
   voice.pressureBrakeHeld = false;
   voice.sliceCached = voice.sliceAudition = false;
-  if(sliceLock){
+  if(sliceAddressed){
     voice.sliceCached=true;voice.sliceAbsolute=true;voice.sliceCachedLane=part;
     voice.sliceSourceRevision=wavesetSourceRevisions[part];
     voice.sliceLow=slice.low;voice.sliceHigh=slice.high;voice.sliceLead=slice.lead;
@@ -238,6 +255,16 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
     voice.engine.retrigger(false);
     voice.engine.seekNormalized(voice.sequence.startPhase);
   }
+  auto& shown=sequenceLastHits[part];shown={};shown.serial=voice.age;
+  shown.sourceRevision=wavesetSourceRevisions[part];
+  shown.step=row;shown.child=child+1;shown.position=voice.sequence.position;
+  shown.note=float(voice.note);shown.velocity=velocity;shown.duration=float(gateMs);
+  if(program.algorithm==Engine::PlaybackAlgorithm::slices){
+    if(!sliceAddressed){int kind=0;const auto map=sliceMapForLane(std::size_t(part),program,kind);
+      slice=sequenceSliceInfo(program,map,kind,voice.sequence.position,&sound);}
+    if(slice.valid){shown.slice=slice.number;shown.count=slice.count;shown.low=slice.low;shown.high=slice.high;}
+  }
+  captureLfoScopeSliceHit(part,shown);
 }
 void auditionSequenceStep() {
   if (sequenceRunning() || sequenceEditStep < 0)

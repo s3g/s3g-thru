@@ -5328,7 +5328,10 @@ private:
                             float* wet, bool display)
     {
         const Window &window=config.modulatedWindow?config.window:requestedWindow;
-        if(display){fieldLow_ = window.low;fieldHigh_ = window.high;}
+        if(display){
+            fieldLow_ = config.sliced && config.overrideRegion && config.absoluteRegion && config.regionMode != RegionMode::equal ? 0.0 : window.low;
+            fieldHigh_ = config.sliced && config.overrideRegion && config.absoluteRegion && config.regionMode != RegionMode::equal ? static_cast<double>(sourceFrames_) : window.high;
+        }
         const std::size_t lane = config.lane;
         const double fieldWidth = std::max(1.0, window.high - window.low);
         double low = window.low;
@@ -5337,8 +5340,10 @@ private:
             const double extent = config.absoluteRegion ? static_cast<double>(sourceFrames_) : fieldWidth;
             const double origin = config.absoluteRegion ? 0.0 : window.low;
             const double nominal = origin + config.low * extent;
-            low = std::max(window.low, nominal - config.lead * sourceFrames_);
-            high = std::min(window.high, origin + config.high * extent);
+            const double limitLow = config.absoluteRegion ? 0.0 : window.low;
+            const double limitHigh = config.absoluteRegion ? static_cast<double>(sourceFrames_) : window.high;
+            low = std::max(limitLow, nominal - config.lead * sourceFrames_);
+            high = std::min(limitHigh, origin + config.high * extent);
             if (high <= low + 0.5) {
                 if (display) displayPosition_ = nominal;
                 for (std::size_t channel=0; channel<kChannels; ++channel) wet[channel]=0;

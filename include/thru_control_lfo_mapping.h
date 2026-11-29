@@ -12,7 +12,7 @@ inline float mapped(const DestinationInfo &d, float base, Modulation m) {
                                  : base + amount * (d.high - d.low) * .5f,
                        d.low, d.high);
   if (m.span <= 1e-8f)
-    return manual;
+    return d.stepped && amount != 0 ? std::round(manual) : manual;
   // Include valid manual sentinel settings (for example Tape Hiss Off) in the
   // sweep, so enabling AUTO never jumps from that setting to the curated floor.
   const double low = std::min(d.low, manual), high = std::max(d.high, manual),
@@ -28,12 +28,13 @@ inline float mapped(const DestinationInfo &d, float base, Modulation m) {
   };
   const double center = std::clamp(unit(manual), radius, 1 - radius),
                position = std::clamp(center + signal * .5, 0.0, 1.0);
-  return float(
+  const float result=float(
       position <= 0
           ? low
           : position >= 1
                 ? high
                 : d.octaves ? low + pivot * std::expm1(position * logarithmic)
                             : low + position * range);
+  return d.stepped ? std::round(result) : result;
 }
 } // namespace s3g_thru_lfo

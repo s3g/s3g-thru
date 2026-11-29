@@ -18,7 +18,50 @@ static void source(ThruInstance& t,int part) {
   t.controls.locus=.5f;t.controls.field=1;t.controls.ampAttackMs=2;t.controls.ampReleaseMs=5;
   t.splitClipControls[part]=t.controls;
 }
+static void testSliceSourceConsistency() {
+  char folder[]="/tmp/thru-slice-source-test.XXXXXX";assert(mkdtemp(folder));
+  auto t=std::make_unique<ThruInstance>();assert(t->prepare(folder));t->stopBackgroundWork();t->setPerformanceMode(0);
+  source(*t,0);t->controls.sampleRegionCount=6;t->controls.sampleRegionMode=Engine::RegionMode::equal;
+  t->controls.field=.6f;t->controls.locus=.5f;
+  char text[4096]{};
+  const auto count=[&](int kind,int expected){assert(t->formatSliceSource(text,sizeof(text))>0);int lane=0,part=0,actualKind=0,actualCount=0;assert(std::sscanf(text,"%d,%d,%d,%d",&lane,&part,&actualKind,&actualCount)==4);assert(lane==int(t->selectedLane+1)&&part==t->splitFocus&&actualKind==kind&&actualCount==expected);char poll[8192]{};assert(getParam(t.get(),"ui_poll_sources",poll,sizeof(poll))>0);assert(s3g_thru_json::parse(poll).at("values").at("slice_source_state").string()==text);};
+  count(0,6);setParam(t.get(),"slice_editor_open","1");assert(t->sliceEditorMap().count==6);
+  const auto equal=t->sliceEditorMap();assert(std::abs(equal.points[0]-.2f)<1e-6f&&std::abs(equal.points[6]-.8f)<1e-6f);
+  setParam(t.get(),"slice_editor_move","1,0.31");count(3,6);assert(t->sliceEditorMap().count==6);
+  assert(t->sliceEditorMap().points[6]==equal.points[6]); // No invented seventh slice at the terminal cut.
+  t->restoreSliceUndo();count(0,6);assert(t->controls.sampleRegionMode==Engine::RegionMode::equal);
+  setParam(t.get(),"slice_editor_open","0");t->controls.sampleRegionMode=Engine::RegionMode::file;
+  count(2,4); // Saved Equal count is six; WAV map has four, and wins in both views.
+  setParam(t.get(),"slice_editor_open","1");assert(t->sliceEditorMap().count==4);assert(t->formatSliceEditor(text,sizeof(text))>0);
+  auto editor=s3g_thru_json::parse(text);assert(editor.at("count").number()==4);
+  t->activeRegions[0].count=16;for(int i=0;i<=16;++i)t->activeRegions[0].onsets[i]=t->activeRegions[0].boundaries[i]=float(i)/16;
+  t->controls.sampleRegionMode=Engine::RegionMode::transients;count(1,16);assert(t->sliceEditorMap().count==16);
+  t->controls.sampleRegionMode=Engine::RegionMode::automatic;count(2,4);
+  auto edited=equal;edited.count=6;t->activeClipSlot()->sliceLanes[0].edited=edited;count(3,6);
+  assert(t->sliceEditorMap().points[6]==equal.points[6]);
+  assert(t->parameterDisplayWindow(t->controls)==(std::array<float,2>{0,1}));
+  // Equal fallback outside Equal mode is full-file and agrees with the editor.
+  t->controls.sampleRegionMode=Engine::RegionMode::transients;t->activeRegions[0]={};count(0,6);
+  assert(t->sliceEditorMap().points[0]==0&&t->sliceEditorMap().points[6]==1);
+  setParam(t.get(),"slice_editor_open","0");
+  // Late numbered slices sound at their authored positions even if a previous
+  // engine left a narrow POS/FIELD window near the beginning of the sample.
+  t->setPerformanceMode(6);source(*t,0);t->controls.field=.02f;t->controls.locus=.02f;t->splitClipControls[0]=t->controls;
+  auto& lane=t->sequenceLive.tracks[0];lane.timeMode=true;lane.timeMs=800;lane.trigs[0].enabled=true;
+  t->sequenceLive.soundLocks.set(0,0,0,3913,4);t->sequencePlayback=t->sequenceLive;
+  t->startSequenceVoice(0,0,0,.25,false,0);
+  std::array<int16_t,256> block{};double energy=0;bool seen=false;
+  for(int n=0;n<8;++n){t->render(block.data(),128);for(auto v:block)energy+=std::abs(int(v));}
+  for(const auto& v:t->voices)if(v.active&&v.sequence.active&&v.held){seen=true;assert(v.sliceLow==.83f&&v.sliceHigh==1);assert(v.engine.normalizedPosition()>=.83f&&v.engine.normalizedPosition()<1);}
+  assert(seen&&energy>1000);
+  // Sequence snapshots honor the held trig's source, not the unedited lane.
+  t->activeClipSlot()->sliceLanes[0].edited=edited;t->sequenceLive.soundLocks.set(0,0,0,1031,3);
+  setParam(t.get(),"seq_hold","0");count(3,6);setParam(t.get(),"seq_hold","-1");
+  t.reset();std::filesystem::remove_all(folder);
+  std::cout<<"Slice source consistency: Equal six vs File four vs Transient sixteen, Edited/Auto, undo, fallback, full marked regions and held-trig counts: PASS\n";
+}
 int main(int argc,char** argv) {
+  testSliceSourceConsistency();
   char folder[]="/tmp/thru-sequence-slices-test.XXXXXX";assert(mkdtemp(folder));
   auto t=std::make_unique<ThruInstance>();assert(t->prepare(folder));t->stopBackgroundWork();t->setPerformanceMode(6);
   for(int p=0;p<4;++p)source(*t,p);

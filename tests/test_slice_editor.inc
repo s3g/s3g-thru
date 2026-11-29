@@ -146,13 +146,16 @@ void testSliceEditorOverlap() {
     a->render(c,3000);c.sampleRegionMode=Engine::RegionMode::edited;c.sampleRegionCount=57;c.sampleSlice=30;
     previous=a->output[0];for(int f=0;f<700;++f){const float now=a->render(c,1);assert(now>.4f);assert(std::abs(now-previous)<.01f);previous=now;}
     auto cropped=std::make_unique<CoreFixture>();c.sampleRegionLow=.2f;c.sampleRegionHigh=.4f;
-    c.locus=.1f;c.field=.1f;cropped->render(c,4000);assert(cropped->output[0]==0);
-    previous=0;peak=0;float level=0;
+    c.locus=.1f;c.field=.1f;cropped->render(c,4000);assert(cropped->output[0]>.4f);
+    previous=cropped->output[0];peak=0;float level=0;
     for(int f=0;f<12000;++f) {
         c.locus=.1f+f*.00002f;const float now=cropped->render(c,1);
         peak=std::max(peak,std::abs(now-previous));level=std::max(level,std::abs(now));previous=now;
     }
-    assert(peak<.02f&&level>.4f); // entering/leaving a cropped loop is tapered
+    assert(peak<.02f&&level>.4f); // Absolute slices ignore an obsolete outer crop without a click.
+    assert(cropped->engine.normalizedPosition()>=.2f&&cropped->engine.normalizedPosition()<.4f);
+    auto relative=std::make_unique<CoreFixture>();c.sampleRegionAbsolute=false;c.sampleRegionMode=Engine::RegionMode::equal;c.locus=.1f;
+    relative->render(c,4000);assert(relative->engine.normalizedPosition()>=.07f&&relative->engine.normalizedPosition()<.09f); // Equal retains its relative window.
     std::puts("s3g Thru slice audition overlap: moving stereo readers, queued retargets, bounded transition slope and held-config stability: PASS");
 }
 void testSliceEditorBackgroundZoom() {

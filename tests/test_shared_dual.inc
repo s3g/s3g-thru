@@ -138,8 +138,23 @@ void testSharedDualLiveZoom()
         for(int part=0;part<2;++part) {
             t->selectSplitPart(part);t->controls.algorithm=static_cast<Engine::PlaybackAlgorithm>(algorithm);
             setParam(t.get(),"field","0.1");setParam(t.get(),"locus",part?"0.75":"0.25");
-            if(Engine::sourceFree(static_cast<Engine::PlaybackAlgorithm>(algorithm)))verify(0,1);else verify(part?.7f:.2f,part?.8f:.3f);
-            renderSplit(*t,4);if(Engine::sourceFree(static_cast<Engine::PlaybackAlgorithm>(algorithm)))verify(0,1);else verify(part?.7f:.2f,part?.8f:.3f);
+            const bool full=Engine::sourceFree(t->controls.algorithm)||t->controls.algorithm==Engine::PlaybackAlgorithm::slices;
+            if(full)verify(0,1);else verify(part?.7f:.2f,part?.8f:.3f);
+            renderSplit(*t,4);if(full)verify(0,1);else verify(part?.7f:.2f,part?.8f:.3f);
+        }
+    }
+    // Equal Slices retain the editable window; authored/detected maps and
+    // their fallback use the whole file, independently for each focused part.
+    for(int part=0;part<2;++part) {
+        t->selectSplitPart(part);t->controls.algorithm=Engine::PlaybackAlgorithm::slices;
+        for(auto mode:{Engine::RegionMode::equal,Engine::RegionMode::transients,
+                       Engine::RegionMode::file,Engine::RegionMode::edited,Engine::RegionMode::automatic,
+                       Engine::RegionMode::equal}) {
+            t->controls.sampleRegionMode=mode;
+            if(mode==Engine::RegionMode::equal)verify(part?.7f:.2f,part?.8f:.3f);else verify(0,1);
+            renderSplit(*t,4);
+            if(mode==Engine::RegionMode::equal)verify(part?.7f:.2f,part?.8f:.3f);else verify(0,1);
+            assert(close(t->controls.locus,part?.75f:.25f)&&close(t->controls.field,.1f));
         }
     }
     assert(t->voices[0].age==aAge&&t->voices[4].age==bAge);

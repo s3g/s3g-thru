@@ -1,11 +1,13 @@
 // Clip authoring shares the live transport; no temporary preview owns the bank.
-std::array<int,256> composerWatchIds{};int composerWatchCount=0,composerWatchFocus=0,composerWatchCursor=0,composerWatchClip=-1,composerWatchPatch=-1,composerWatchMode=-1;
+std::array<int,256> composerWatchIds{};int composerWatchCount=0,composerWatchFocus=0,composerWatchCursor=0,composerWatchClip=-1,composerWatchPatch=-1,composerWatchMode=-1,composerWatchStep=-1,composerWatchChild=0;
 std::array<int,256> composerWatchPendingIds{},composerWatchPendingValid{};std::array<float,256> composerWatchPendingValues{};std::array<std::uint32_t,256> composerWatchPendingRoutes{};
 std::array<std::atomic<int>,256> composerReadoutIds{},composerReadoutValid{};
 std::array<std::atomic<float>,256> composerReadoutValues{};std::array<std::atomic<std::uint32_t>,256> composerReadoutRoutes{};
 std::uint64_t composerAuthorGesture=0,composerAuthorOwnerGeneration=0;int composerAuthorParameter=-1,composerAuthorClip=-1;
-std::atomic<int> composerReadoutCount{0},composerReadoutPart{0},composerReadoutClip{-1},composerReadoutPatch{0};
+std::atomic<int> composerReadoutCount{0},composerReadoutPart{0},composerReadoutClip{-1},composerReadoutPatch{0},composerReadoutStep{-1},composerReadoutChild{0};
 std::atomic<std::uint32_t> composerReadoutSequence{0};
+std::array<std::atomic<float>,10> composerSequenceHit{};
+std::atomic<std::uint64_t> composerSequenceHitSerial{0};
 
 bool composerUndoPerformance=false,composerHistoryUndone=false;
 int composerHistoryAction=0,composerHistoryClip=-1,composerHistoryMode=-1;std::uint64_t composerHistoryOwner=0,composerHistoryRevision=0;

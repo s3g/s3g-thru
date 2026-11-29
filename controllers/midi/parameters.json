@@ -7752,7 +7752,7 @@
       "name": "LFO 1 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false
@@ -7894,7 +7894,7 @@
       "name": "LFO 2 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false
@@ -8189,7 +8189,7 @@
       "name": "LFO 3 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false
@@ -8401,7 +8401,7 @@
       "name": "LFO 4 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false
@@ -8613,7 +8613,7 @@
       "name": "LFO 5 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false
@@ -8825,7 +8825,7 @@
       "name": "LFO 6 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false
@@ -9037,7 +9037,7 @@
       "name": "LFO 7 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false
@@ -9249,7 +9249,7 @@
       "name": "LFO 8 Destination",
       "short_name": "DEST",
       "min": 0,
-      "max": 162,
+      "max": 387,
       "default": 0,
       "integer": true,
       "action": false

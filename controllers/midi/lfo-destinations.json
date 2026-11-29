@@ -83,7 +83,10 @@
       15,
       16,
       17,
-      18
+      18,
+      19,
+      20,
+      21
     ],
     "modes": [
       0,
@@ -125,7 +128,10 @@
       15,
       16,
       17,
-      18
+      18,
+      19,
+      20,
+      21
     ],
     "modes": [
       0,
@@ -167,7 +173,10 @@
       15,
       16,
       17,
-      18
+      18,
+      19,
+      20,
+      21
     ],
     "modes": [
       1,
@@ -207,7 +216,10 @@
       15,
       16,
       17,
-      18
+      18,
+      19,
+      20,
+      21
     ],
     "modes": [
       1,
@@ -7668,5 +7680,2153 @@
     "octaves": 1,
     "id": 300,
     "condition": "always"
+  },
+  {
+    "key": "seq_slice",
+    "page": "TRIG / BURST",
+    "name": "Slice Number",
+    "scope": "engine",
+    "engines": [
+      5
+    ],
+    "modes": [
+      6
+    ],
+    "parameter": -7,
+    "min": 1,
+    "max": 64,
+    "octaves": 0,
+    "id": 301,
+    "condition": "sequence-slices"
+  },
+  {
+    "key": "seq_note",
+    "page": "TRIG / BURST",
+    "name": "Note Offset",
+    "scope": "engine",
+    "engines": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+    ],
+    "modes": [
+      6
+    ],
+    "parameter": -8,
+    "min": -48,
+    "max": 48,
+    "octaves": 0,
+    "id": 302,
+    "condition": "sequence-trig"
+  },
+  {
+    "key": "seq_vel",
+    "page": "TRIG / BURST",
+    "name": "Trigger Velocity",
+    "scope": "engine",
+    "engines": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+    ],
+    "modes": [
+      6
+    ],
+    "parameter": -9,
+    "min": 1,
+    "max": 127,
+    "octaves": 0,
+    "id": 303,
+    "condition": "sequence-trig"
+  },
+  {
+    "key": "seq_trig_time_ms",
+    "page": "TRIG / BURST",
+    "name": "Duration (ms)",
+    "scope": "engine",
+    "engines": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+    ],
+    "modes": [
+      6
+    ],
+    "parameter": -10,
+    "min": 10,
+    "max": 30000,
+    "octaves": 2,
+    "id": 304,
+    "condition": "sequence-time"
+  },
+  {
+    "key": "seq_trig_gate",
+    "page": "TRIG / BURST",
+    "name": "Duration (steps)",
+    "scope": "engine",
+    "engines": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+    ],
+    "modes": [
+      6
+    ],
+    "parameter": -11,
+    "min": 0.01,
+    "max": 32,
+    "octaves": 2,
+    "id": 305,
+    "condition": "sequence-steps"
+  },
+  {
+    "key": "reson_tune",
+    "page": "RESON",
+    "name": "Transpose",
+    "scope": "engine",
+    "engines": [
+      19
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 545,
+    "min": -48,
+    "max": 48,
+    "octaves": 0,
+    "id": 306,
+    "condition": "always"
+  },
+  {
+    "key": "noise_tune",
+    "page": "NOISE",
+    "name": "Transpose",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 449,
+    "min": -48,
+    "max": 48,
+    "octaves": 0,
+    "id": 307,
+    "condition": "always"
+  },
+  {
+    "key": "partials_tune",
+    "page": "PARTIALS",
+    "name": "Transpose",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 577,
+    "min": -48,
+    "max": 48,
+    "octaves": 0,
+    "id": 308,
+    "condition": "always"
+  },
+  {
+    "key": "lowform_tune",
+    "page": "LOWFORM",
+    "name": "Transpose",
+    "scope": "engine",
+    "engines": [
+      21
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 705,
+    "min": -48,
+    "max": 48,
+    "octaves": 0,
+    "id": 309,
+    "condition": "always"
+  },
+  {
+    "key": "fm_impact",
+    "page": "FM HIT",
+    "name": "Impact Level",
+    "scope": "engine",
+    "engines": [
+      17
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 403,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 310,
+    "condition": "always"
+  },
+  {
+    "key": "fm_hardness",
+    "page": "FM HIT",
+    "name": "Impact Hardness",
+    "scope": "engine",
+    "engines": [
+      17
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 406,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 311,
+    "condition": "always"
+  },
+  {
+    "key": "glitch_jump",
+    "page": "GLITCH PATTERN",
+    "name": "History Jump",
+    "scope": "engine",
+    "engines": [
+      6
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 92,
+    "min": 0,
+    "max": 160,
+    "octaves": 0,
+    "id": 312,
+    "condition": "glitch-jump"
+  },
+  {
+    "key": "glitch_repeats",
+    "page": "GLITCH CLOCK",
+    "name": "Repeat Count",
+    "scope": "engine",
+    "engines": [
+      6
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 86,
+    "min": 1,
+    "max": 16,
+    "octaves": 0,
+    "id": 313,
+    "condition": "always",
+    "stepped": true
+  },
+  {
+    "key": "glitch_pulses",
+    "page": "GLITCH PATTERN",
+    "name": "Pattern Pulses",
+    "scope": "engine",
+    "engines": [
+      6
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 90,
+    "min": 0,
+    "max": 16,
+    "octaves": 0,
+    "id": 314,
+    "condition": "always",
+    "stepped": true
+  },
+  {
+    "key": "glitch_rotate",
+    "page": "GLITCH PATTERN",
+    "name": "Pattern Rotation",
+    "scope": "engine",
+    "engines": [
+      6
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 91,
+    "min": 0,
+    "max": 15,
+    "octaves": 0,
+    "id": 315,
+    "condition": "always",
+    "stepped": true
+  },
+  {
+    "key": "texture_group",
+    "page": "TEXTURE",
+    "name": "Group Size",
+    "scope": "engine",
+    "engines": [
+      11
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 192,
+    "min": 2,
+    "max": 8,
+    "octaves": 0,
+    "id": 316,
+    "condition": "texture-group",
+    "stepped": true
+  },
+  {
+    "key": "segment_repeats",
+    "page": "EVENT CLOCK",
+    "name": "Event Repeats",
+    "scope": "engine",
+    "engines": [
+      0
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 76,
+    "min": 1,
+    "max": 16,
+    "octaves": 0,
+    "id": 317,
+    "condition": "events",
+    "stepped": true
+  },
+  {
+    "key": "pulsar_burst",
+    "page": "PULSAR",
+    "name": "Burst Pattern",
+    "scope": "engine",
+    "engines": [
+      14
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 222,
+    "min": 0,
+    "max": 8,
+    "octaves": 0,
+    "id": 318,
+    "condition": "always",
+    "stepped": true
+  },
+  {
+    "key": "scanned_pick",
+    "page": "SCANNED",
+    "name": "Excitation Position",
+    "scope": "engine",
+    "engines": [
+      16
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 321,
+    "min": 1,
+    "max": 99,
+    "octaves": 0,
+    "id": 319,
+    "condition": "always"
+  },
+  {
+    "key": "scanned_hit",
+    "page": "SCANNED",
+    "name": "Initial Energy",
+    "scope": "engine",
+    "engines": [
+      16
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 322,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 320,
+    "condition": "always"
+  },
+  {
+    "key": "scanned_impact",
+    "page": "SCAN HIT",
+    "name": "Impact Level",
+    "scope": "engine",
+    "engines": [
+      16
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 337,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 321,
+    "condition": "always"
+  },
+  {
+    "key": "scanned_hardness",
+    "page": "SCAN HIT",
+    "name": "Hammer Hardness",
+    "scope": "engine",
+    "engines": [
+      16
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 338,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 322,
+    "condition": "always"
+  },
+  {
+    "key": "lowform_texture_attack",
+    "page": "LOWFORM TEXTURE",
+    "name": "Texture Attack",
+    "scope": "engine",
+    "engines": [
+      21
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 735,
+    "min": 0,
+    "max": 2000,
+    "octaves": 0,
+    "id": 323,
+    "condition": "always"
+  },
+  {
+    "key": "noise_band_1",
+    "page": "NOISE BANDS",
+    "name": "Band 1 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 504,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 324,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_2",
+    "page": "NOISE BANDS",
+    "name": "Band 2 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 505,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 325,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_3",
+    "page": "NOISE BANDS",
+    "name": "Band 3 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 506,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 326,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_4",
+    "page": "NOISE BANDS",
+    "name": "Band 4 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 507,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 327,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_5",
+    "page": "NOISE BANDS",
+    "name": "Band 5 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 508,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 328,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_6",
+    "page": "NOISE BANDS",
+    "name": "Band 6 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 509,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 329,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_7",
+    "page": "NOISE BANDS",
+    "name": "Band 7 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 510,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 330,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_8",
+    "page": "NOISE BANDS",
+    "name": "Band 8 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 511,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 331,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_9",
+    "page": "NOISE BANDS",
+    "name": "Band 9 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 512,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 332,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_10",
+    "page": "NOISE BANDS",
+    "name": "Band 10 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 513,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 333,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_11",
+    "page": "NOISE BANDS",
+    "name": "Band 11 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 514,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 334,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_12",
+    "page": "NOISE BANDS",
+    "name": "Band 12 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 515,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 335,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_13",
+    "page": "NOISE BANDS",
+    "name": "Band 13 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 516,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 336,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_14",
+    "page": "NOISE BANDS",
+    "name": "Band 14 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 517,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 337,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_15",
+    "page": "NOISE BANDS",
+    "name": "Band 15 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 518,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 338,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_16",
+    "page": "NOISE BANDS",
+    "name": "Band 16 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 519,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 339,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_17",
+    "page": "NOISE BANDS",
+    "name": "Band 17 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 520,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 340,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_18",
+    "page": "NOISE BANDS",
+    "name": "Band 18 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 521,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 341,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_19",
+    "page": "NOISE BANDS",
+    "name": "Band 19 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 522,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 342,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_20",
+    "page": "NOISE BANDS",
+    "name": "Band 20 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 523,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 343,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_21",
+    "page": "NOISE BANDS",
+    "name": "Band 21 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 524,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 344,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_22",
+    "page": "NOISE BANDS",
+    "name": "Band 22 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 525,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 345,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_23",
+    "page": "NOISE BANDS",
+    "name": "Band 23 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 526,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 346,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_24",
+    "page": "NOISE BANDS",
+    "name": "Band 24 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 527,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 347,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_25",
+    "page": "NOISE BANDS",
+    "name": "Band 25 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 528,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 348,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_26",
+    "page": "NOISE BANDS",
+    "name": "Band 26 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 529,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 349,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_27",
+    "page": "NOISE BANDS",
+    "name": "Band 27 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 530,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 350,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_28",
+    "page": "NOISE BANDS",
+    "name": "Band 28 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 531,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 351,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_29",
+    "page": "NOISE BANDS",
+    "name": "Band 29 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 532,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 352,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_30",
+    "page": "NOISE BANDS",
+    "name": "Band 30 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 533,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 353,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_31",
+    "page": "NOISE BANDS",
+    "name": "Band 31 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 534,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 354,
+    "condition": "noise-band"
+  },
+  {
+    "key": "noise_band_32",
+    "page": "NOISE BANDS",
+    "name": "Band 32 Level",
+    "scope": "engine",
+    "engines": [
+      18
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 535,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 355,
+    "condition": "noise-band"
+  },
+  {
+    "key": "partials_band_1",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 1 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 632,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 356,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_2",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 2 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 633,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 357,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_3",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 3 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 634,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 358,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_4",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 4 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 635,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 359,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_5",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 5 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 636,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 360,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_6",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 6 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 637,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 361,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_7",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 7 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 638,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 362,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_8",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 8 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 639,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 363,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_9",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 9 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 640,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 364,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_10",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 10 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 641,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 365,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_11",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 11 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 642,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 366,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_12",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 12 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 643,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 367,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_13",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 13 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 644,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 368,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_14",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 14 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 645,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 369,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_15",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 15 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 646,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 370,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_16",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 16 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 647,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 371,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_17",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 17 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 648,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 372,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_18",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 18 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 649,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 373,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_19",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 19 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 650,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 374,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_20",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 20 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 651,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 375,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_21",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 21 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 652,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 376,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_22",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 22 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 653,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 377,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_23",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 23 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 654,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 378,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_24",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 24 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 655,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 379,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_25",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 25 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 656,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 380,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_26",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 26 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 657,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 381,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_27",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 27 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 658,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 382,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_28",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 28 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 659,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 383,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_29",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 29 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 660,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 384,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_30",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 30 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 661,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 385,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_31",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 31 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 662,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 386,
+    "condition": "partials-band"
+  },
+  {
+    "key": "partials_band_32",
+    "page": "PARTIALS BANDS",
+    "name": "Partial 32 Level",
+    "scope": "engine",
+    "engines": [
+      20
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 663,
+    "min": -1,
+    "max": 1,
+    "octaves": 0,
+    "id": 387,
+    "condition": "partials-band"
   }
 ]

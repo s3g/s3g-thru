@@ -14,8 +14,10 @@ vm.runInContext(source.match(/const LIVE_MEMORY_ENGINES=\[[^\]]+\];/)[0]+block+'
 const d=context.defs,registry=JSON.parse(fs.readFileSync(path.join(root,'controllers/midi/parameters.json')));
 const byKey=new Map(registry.parameters.map(p=>[p.key,p]));
 const id=k=>k==null?-1:byKey.get(k)?.id??assert.fail('Unmapped '+k);
+// Read-only Move status cells have no MIDI identity or writable controller slot.
+const readouts=new Set([...source.matchAll(/^\s*([a-z_]+):\s*\{[^\n]*\breadOnly:\s*true\b/gm)].map(m=>m[1]));
 const pages=['ENGINE','STACK','ENG 1','ENG 2','ENG 3','ENG 4','SENDS','COLOR','ROTARY','DELAY','REVERB','TAPE'];
-const rows=[];const pad=a=>Array.from({length:8},(_,i)=>a[i]??null);
+const rows=[];const pad=a=>Array.from({length:8},(_,i)=>readouts.has(a[i])?null:a[i]??null);
 const add=(name,keys)=>{const row={name,keys:pad(keys)};rows.push(row);return rows.length;};
 const engine=add('ENGINE',d.ENGINE_PAGE.keys),stack=add('STACK PATH',d.STACK_PATH_PAGE.keys);
 const engineRows=d.PLAYBACK_PAGES.map(p=>p.filter(p=>p.title!=='STACK PATH').map(p=>add(p.title,p.keys)));

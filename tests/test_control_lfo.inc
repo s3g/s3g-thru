@@ -119,7 +119,7 @@ void testControlLfoPool() {
     assert(t->controlLfoPool[7].target == 0 && t->controlLfoPool[7].v[0] == 1);
     for (int p = 0; p < t->controlLfoPartCount(); ++p) {
       t->selectSplitPart(p, false);
-      for (int alg = 0; alg < 15; ++alg) {
+      for (int alg = 0; alg < int(Engine::kPlaybackAlgorithmCount); ++alg) {
         t->controls.algorithm = static_cast<Engine::PlaybackAlgorithm>(alg);
         t->voiceEngineSettings = {};
         for (auto &v : t->voices)
@@ -128,7 +128,7 @@ void testControlLfoPool() {
         c.target = p;
         assert(t->controlLfoDestinationAvailable(
                    c, t->controlLfoDestinationForKey("speed")) ==
-               !(mode == 4 && p == 1));
+               (!(mode == 4 && p == 1) && alg < 15));
         assert(t->controlLfoDestinationAvailable(
                    c, t->controlLfoDestinationForKey("grain_size")) ==
                (!(mode == 4 && p == 1) && alg == 2));
@@ -204,7 +204,7 @@ void testControlLfoPool() {
   for (const char *key : {"manual_lane", "lane_cycles", "algorithm",
                           "grain_density", "grain_regions"})
     assert(t->controlLfoDestinationForKey(key) == 0);
-  std::puts("Control LFO pool: eight on one part, seven modes/15 engines, "
+  std::puts("Control LFO pool: eight on one part, seven modes/22 engines, "
             "actual speed/level/pan/inserts/sends, preserved base values, "
             "full-name metadata and engine filtering: PASS");
 }

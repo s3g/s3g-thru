@@ -33,6 +33,13 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
   "$test_dir/test-thru-sanitize"
 
+# Scope capture has fixed storage and no effect on rendered audio or saved recipes.
+"$cxx_bin" -std=c++17 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_lfo_scope.cpp" -o "$test_dir/test-lfo-scope"
+"$test_dir/test-lfo-scope" "$test_dir/lfo-scope.json"
+"$cxx_bin" -std=c++17 -O1 -gline-tables-only -fno-omit-frame-pointer -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_lfo_scope.cpp" -o "$test_dir/test-lfo-scope-sanitize"
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 "$test_dir/test-lfo-scope-sanitize"
+export S3G_THRU_LFO_SCOPE_FIXTURE="$test_dir/lfo-scope.json"
+
 # Explicit Sequence slices exercise the real audio/Move/MIDI and stored lock paths.
 "$cxx_bin" -std=c++17 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_sequence_slices.cpp" -o "$test_dir/test-sequence-slices"
 "$test_dir/test-sequence-slices" "$test_dir/sequence-slices.json"
@@ -40,6 +47,19 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 "$test_dir/test-sequence-slices-sanitize"
 node "$repo_dir/tests/test_sequence_slices.mjs"
 export S3G_THRU_SEQ_SLICES_FIXTURE="$test_dir/sequence-slices.json"
+
+# Slice LFO destinations use the actual event readers, maps and scoped browser path.
+"$cxx_bin" -std=c++17 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_slices_lfo.cpp" -o "$test_dir/test-slices-lfo"
+"$test_dir/test-slices-lfo"
+"$cxx_bin" -std=c++17 -O1 -gline-tables-only -fno-omit-frame-pointer -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_slices_lfo.cpp" -o "$test_dir/test-slices-lfo-sanitize"
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 "$test_dir/test-slices-lfo-sanitize"
+
+# Curated engine and per-hit routes share the real synthesis, persistence and UI paths.
+"$cxx_bin" -std=c++17 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_lfo_expansion.cpp" -o "$test_dir/test-lfo-expansion"
+"$test_dir/test-lfo-expansion"
+"$cxx_bin" -std=c++17 -O1 -gline-tables-only -fno-omit-frame-pointer -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_lfo_expansion.cpp" -o "$test_dir/test-lfo-expansion-sanitize"
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 "$test_dir/test-lfo-expansion-sanitize"
+node "$repo_dir/tests/test_lfo_expansion.mjs"
 
 # Browser navigation reuses the real clip mode transition and authored trig path.
 "$cxx_bin" -std=c++17 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_browser_navigation.cpp" -o "$test_dir/test-browser-navigation"

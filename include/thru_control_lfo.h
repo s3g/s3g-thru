@@ -97,13 +97,13 @@ inline bool set(Config &c, int f, float x) {
   return true;
 }
 inline bool valid(const Config &c) {
-  if (c.target < 0 || c.target > 4 || c.engine < -1 || c.engine > 14 ||
+  if (c.target < 0 || c.target > 4 || c.engine < -1 || c.engine >= engineCount ||
       c.offset < baseOffset || c.offset > autoOffset ||
       !std::isfinite(c.spanAnchor) || c.spanAnchor < 0 || c.spanAnchor > 1.001f)
     return false;
   for (const auto &r : c.poolRoutes)
     if (r.id.part < -1 || r.id.part > 4 || r.id.engine < -1 ||
-        r.id.engine > 14 || r.id.dest < 0 ||
+        r.id.engine >= engineCount || r.id.dest < 0 ||
         r.id.dest >= int(destinations.size()) || !std::isfinite(r.value) ||
         std::abs(r.value) > 1.001f || !std::isfinite(r.automatic) ||
         !std::isfinite(r.span) || r.span < 0 || r.span > 1.001f ||

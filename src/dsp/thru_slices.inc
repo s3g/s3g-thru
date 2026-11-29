@@ -14,6 +14,9 @@
     std::uint64_t sliceGestureClock=0;
 
     std::array<float,2> sliceSourceWindow(const Engine::Controls& c) const {
+        // Only Equal slicing divides POS/FIELD. Authored/detected maps and
+        // their Equal fallback address the whole file, as Slice Edit does.
+        if(c.algorithm==Engine::PlaybackAlgorithm::slices&&c.sampleRegionMode!=Engine::RegionMode::equal)return {0,1};
         const float width=clampValue(c.field,0.000001f,1.f);
         const float low=clampValue(c.locus-width*.5f,0.f,1.f-width);
         return {low,low+width};
@@ -99,7 +102,7 @@
             if(voice.sequence.active&&voice.sequence.sliceIndex>=int(map.count)){beginVoiceRelease(voice);return;}
             const auto index=static_cast<std::size_t>(voice.sliceAudition?sliceEditor.selected:std::max(0,static_cast<int>(c.sampleSlice)))%map.count;
             voice.sliceLow=map.points[index];voice.sliceHigh=map.points[index+1];
-            voice.sliceAbsolute=voice.sliceAudition||kind!=0;
+            voice.sliceAbsolute=voice.sliceAudition||kind!=0||c.sampleRegionMode!=Engine::RegionMode::equal;
             voice.sliceLead=slicePreRoll(lane,kind)*.001f*engine.laneSampleRate(lane)/engine.laneFrames(lane);
             voice.sliceCachedLane=lane;voice.sliceSourceRevision=wavesetSourceRevisions[lane];voice.sliceCached=true;
         }
@@ -280,6 +283,15 @@
             return true;
         }
         return true;
+    }
+    int formatSliceSource(char* buffer,int size) const {
+        const auto& c=liveControlsForPart(splitEnabled?splitFocus:0);
+        int kind=0;auto count=sliceMapForLane(selectedLane,c,kind).count;
+        if(sequenceSoundEditing()) {
+            const auto info=sequenceSliceSelection(splitFocus,sequenceEditStep,sequenceChild,sequenceLive);
+            kind=info.kind;count=static_cast<std::uint32_t>(info.count);
+        }
+        return std::snprintf(buffer,size,"%zu,%d,%d,%u",selectedLane+1,splitEnabled?splitFocus:0,kind,count);
     }
     int formatSliceEditor(char* buffer,int size) const {
         if(!sliceEditor.active)return std::snprintf(buffer,size,"{\"v\":1,\"active\":0}");

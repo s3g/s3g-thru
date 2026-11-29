@@ -70,3 +70,17 @@ console.log('Engine LIST menu exposure, entry tokens and discarded stale-clip wr
  pending.acknowledge([id*2],[[id,'Stop recording before changing mode']]);assert.equal(failures[0].kind,'parameter-rejected');assert(!pending.pending);pending.close();
  console.log('Browser mode requests and step clicks: native enum order, safe selection, repeat toggles, direct context click and acknowledged refusal: PASS');
 }
+
+{
+ const {modulationInfo}=await import('../src/assets/composer/move-pages.mjs');
+ const c=clone(before.clips[0]);c.parts[0].engine='slices';
+ describeMovePages(c,0,120,{__sequenceStepActive:true,seq_duration_mode:1});
+ assert.equal(modulationInfo('locus',0),null);assert.equal(modulationInfo('field',0),null);
+ for(const [key,id]of [['seq_slice',301],['seq_note',302],['seq_vel',303],['seq_trig_time_ms',304]])assert.equal(modulationInfo(key,0)?.dest,id,key);
+ assert.equal(modulationInfo('seq_trig_gate',0),null);
+ describeMovePages(c,0,120,{__sequenceStepActive:true,seq_duration_mode:0});assert.equal(modulationInfo('seq_trig_gate',0)?.dest,305);assert.equal(modulationInfo('seq_trig_time_ms',0),null);
+ c.mode='single';delete c.sequence;c.parts=c.parts.slice(0,1);describeMovePages(c,0);
+ assert.equal(modulationInfo('seq_slice',0),null);assert.equal(modulationInfo('locus',0),null);
+ c.parts[0].engine='sample';describeMovePages(c,0);assert.equal(modulationInfo('locus',0)?.dest,127);
+ console.log('Slices LFO browser menus: real Sequence-only destinations, TIME/STEP choices and no unsupported POS/FIELD assignment: PASS');
+}

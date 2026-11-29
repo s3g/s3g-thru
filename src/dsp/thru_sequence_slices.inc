@@ -9,12 +9,12 @@ struct SequenceSliceInfo {
 };
 SequenceSliceInfo sequenceSliceInfo(const Engine::Controls& program,
     const s3g_thru::SliceMap& map,int kind,float position,
-    const s3g_thru_sequence::SoundLockSet* sound=nullptr) const {
+    const s3g_thru_sequence::SoundLockSet* sound=nullptr,int number=0) const {
   SequenceSliceInfo out;out.count=int(map.count);out.kind=kind;
   const auto* address=sound?sound->find(s3g_thru_sequence::sliceLockId):nullptr;
-  out.explicitAddress=address!=nullptr;
-  if(program.sampleRegionMode==Engine::RegionMode::file&&kind!=2){out.count=0;out.number=address?int(std::lround(address->value)):1;return out;}
-  const int index=address?int(std::lround(address->value))-1
+  out.explicitAddress=address!=nullptr||number>0;
+  if(program.sampleRegionMode==Engine::RegionMode::file&&kind!=2){out.count=0;out.number=number>0?number:address?int(std::lround(address->value)):1;return out;}
+  const int index=number>0?number-1:address?int(std::lround(address->value))-1
     :map.count?std::max(0,int(std::floor(position*std::max(1.f,program.sampleRegionCount))))%int(map.count):0;
   out.number=index+1;
   if(index<0||index>=int(map.count))return out;

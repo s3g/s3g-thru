@@ -1341,6 +1341,11 @@
           "lines": [
             "Choose Slices, then",
             "open Slice Source.",
+            "CNT: slice count.",
+            "Equal: set CNT.",
+            "Others: readout.",
+            "MAP: boundary source.",
+            "POS/FLD: Equal only.",
             "Main click opens",
             "Slice Edit. Track 1-4",
             "chooses a loaded lane.",
@@ -2537,7 +2542,15 @@
             "engine target.",
             "ENG stays editable",
             "with DEST OFF. ANY",
-            "clears the filter."
+            "clears the filter.",
+            "",
+            "LFO Scope shows four",
+            "traces per bank.",
+            "Turn main or knob 1",
+            "to select an LFO.",
+            "Click main to enlarge.",
+            "Back: overview.",
+            "LAST HIT: actual slice."
           ]
         },
         {
@@ -2655,6 +2668,57 @@
             "Saved with the clip,",
             "like FLOW. Ordinary",
             "pages show movement."
+          ]
+        },
+        {
+          "title": "Trig / Burst LFOs",
+          "lines": [
+            "Any Sequence engine:",
+            "DEST: TRIG / BURST.",
+            "Choose Note Offset,",
+            "Velocity or",
+            "Duration.",
+            "DUR follows",
+            "TIME/STEP.",
+            "Each hit samples its",
+            "own inherited locks.",
+            "Held notes keep",
+            "their",
+            "captured values.",
+            "",
+            "Slices also offers",
+            "Slice Number. AUTO",
+            "with full depth",
+            "spans",
+            "the current slice",
+            "map.",
+            "Missing IDs silent.",
+            "POS/FLD stay manual."
+          ]
+        },
+        {
+          "title": "Engine targets",
+          "lines": [
+            "All 22 engines offer",
+            "LFO targets. Filters",
+            "also save synth",
+            "routes.",
+            "RESON, NOISE,",
+            "PARTIALS",
+            "and LOWFORM offer",
+            "TUNE.",
+            "FM has HIT and HARD.",
+            "SCANNED excitation",
+            "changes new notes.",
+            "NOISE/PARTIALS offer",
+            "active band levels.",
+            "Glitch, Texture and",
+            "Pulsar offer bounded",
+            "event pattern",
+            "changes.",
+            "Unavailable controls",
+            "keep their saved",
+            "route."
           ]
         }
       ]

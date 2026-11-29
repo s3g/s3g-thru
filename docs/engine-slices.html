@@ -39,13 +39,18 @@
         </table>
 
         <p>In Sequence mode, hold a trig to choose <strong>SLIC</strong> by number, independently of NOTE. Trigs and Burst events can choose different regions. See <a href="sequence.html#slice-trigs">Sequence slice locks</a>.</p>
+        <h2 id="modulation">LFO modulation in Sequence</h2>
+        <p>Assign an LFO to <strong>TRIG / BURST → Slice Number</strong> to choose a region for each new hit. The range follows the lane’s actual slice map. AUTO offset and full depth reach the whole map; BASE moves around each trig or Burst event’s saved slice. Existing locks remain intact. Note Offset, Trigger Velocity and Duration can be modulated too.</p>
+        <p>The LFO is sampled at each hit and does not move a slice already playing or trigger notes by itself. POS and FIELD are not Slices LFO destinations. See <a href="performance.html#lfo-slices">Slice modulation</a> for setup, timing and readout details.</p>
+
         <h2 id="slice-source">Slice Source — every parameter</h2>
         <table class="readout-table parameter-table">
           <thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>Detail</th></tr></thead>
           <tbody>
             <tr><td>1</td><td>SSRC</td><td>Equal / Transients / File / Edited / Auto</td><td>Slice source: choose equal divisions, detected onsets, WAV cue markers, an edited map, or automatic source selection.</td></tr>
-            <tr><td>2</td><td>SLIC</td><td>1–64</td><td>Slice count for Equal, and the fallback when the selected boundary source is unavailable. Detected, file and edited maps keep their own count.</td></tr>
-            <tr><td>3–8</td><td>Reserved</td><td>—</td><td>Inactive positions available for future slice-source controls.</td></tr>
+            <tr><td>2</td><td>CNT</td><td>1–64</td><td>Active slice count for the selected lane. Turn to set the divisions in Equal. For Transients, File, Edited or Auto this is a readout of the map actually in use; edit its boundaries in Slice Edit.</td></tr>
+            <tr><td>3</td><td>MAP</td><td>EQL / TRAN / FILE / EDIT</td><td>Read-only source supplying the boundaries. For example, Auto may resolve to an Edited map. EQL indicates equal divisions, including a fallback when another source has no boundaries.</td></tr>
+            <tr><td>4–8</td><td>Reserved</td><td>—</td><td>Inactive positions available for future slice-source controls.</td></tr>
           </tbody>
         </table>
 
@@ -53,14 +58,14 @@
         <table class="readout-table">
           <thead><tr><th>Source</th><th>How boundaries are made</th></tr></thead>
           <tbody>
-            <tr><td>Equal</td><td>Divides the outer Position/Field window into SLIC equally sized regions.</td></tr>
+            <tr><td>Equal</td><td>Divides the outer Position/Field window into CNT equally sized regions.</td></tr>
             <tr><td>Transients</td><td>Uses up to 64 automatically detected regions for the chosen lane. PRER can start playback a few milliseconds before each onset. Falls back to Equal if no map is available.</td></tr>
             <tr><td>File</td><td>Uses embedded RIFF/WAV cue points, sorted by position. WAV labels name the slices in Slice Edit. A beginning boundary and an end boundary are supplied automatically. Falls back to Equal without usable markers.</td></tr>
             <tr><td>Edited</td><td>Uses your saved boundary edits for this clip and lane. Before the first edit, starts from File if available, then Transients, then Equal.</td></tr>
             <tr><td>Auto</td><td>Chooses Edited first, then File, then Transients, then Equal.</td></tr>
           </tbody>
         </table>
-        <p>SLIC changes only equal divisions. Pad numbers wrap through the available regions. File import supports the standard WAV <code>cue </code> points and optional <code>LIST/adtl/labl</code> names. Markers outside the loaded audio are discarded; duplicate positions are merged. A map holds at most 64 slices. <strong>LIMIT64</strong> in the editor means extra markers were omitted.</p>
+        <p>CNT is editable only in Equal. A saved Equal count of 6 does not resize a File map with 16 regions: File shows CNT 16, and Slice Edit opens those same 16 regions. Choose Equal to create six equal regions instead. Editing an Equal boundary switches to Edited and preserves its count and remaining boundaries. Pad numbers wrap through the available regions. File import supports the standard WAV <code>cue </code> points and optional <code>LIST/adtl/labl</code> names. Markers outside the loaded audio are discarded; duplicate positions are merged. A map holds at most 64 slices. <strong>LIMIT64</strong> in the editor means extra markers were omitted.</p>
 
         <p>In the browser live panel, <a href="composer.html#wav-markers">WAV markers…</a> shows and edits file markers, and can save a new WAV with embedded cue points and labels.</p>
         <h2 id="slice-edit">Slice Edit</h2>
@@ -126,7 +131,7 @@
 
         <p>From an external MIDI keyboard or sequencer, the part’s Root note selects slice 1; each semitone above it selects the next slice, wrapping after the last region. Notes below Root select slice 1. All slices play at SPEED without keyboard transposition; pitch bend and Engine List octave variation remain available. See <a href="midi.html#midi-slices">MIDI slice playing</a> for routing and an example.</p>
 
-        <div class="callout"><p><strong>Source window:</strong> Equal divides the current Position/Field window. Detected, File and Edited maps keep their positions in the full recording; Position/Field clips their playable range. A slice outside the window is silent. The editor auditions the full selected lane so a cropped performance window does not hide the cut being edited.</p></div>
+        <div class="callout"><p><strong>Window or slice:</strong> Equal uses POS and FLD to set the area divided into CNT regions. Other sources use their own full slice boundaries; POS and FLD show reserved squares and do not crop those regions. This also applies to their Equal fallback. In Sequence, SLIC chooses the region, NOTE sets pitch and DUR sets the time before release. Slice Edit changes the boundaries themselves. Previously saved POS/FLD values are retained and return if you select Equal.</p></div>
 
         <nav class="page-nav" aria-label="Page navigation">
           <a class="page-nav-link" href="engine-sample.html"><span>Previous</span>Sample</a>
@@ -140,7 +145,7 @@
         <div class="toc-section"><h2>On this page</h2><a href="#page">Pages</a><a href="engines.html#shared">Shared Engine table</a><a href="#parameters">Direct Play</a><a href="#slice-source">Slice Source</a><a href="#region-source">Source choices</a><a href="#slice-edit">Slice Edit</a><a href="#play-modes">Play modes</a><a href="#variation">Variation</a><a href="#pad-modes">Pad modes</a></div>
       </aside>
     </div>
-    <footer class="manual-footer">Slices: pad-addressed regions inside the current source window.</footer>
+    <footer class="manual-footer">Slices: numbered regions from equal divisions or saved boundaries.</footer>
     <script src="assets/lightbox.js"></script>
   </body>
 </html>

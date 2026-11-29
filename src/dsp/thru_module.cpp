@@ -66,6 +66,8 @@
 namespace {
 
 using Engine = s3g_daisy::SampleMotionApp;
+static_assert(s3g_thru_lfo::engineCount==Engine::kPlaybackAlgorithmCount,
+              "LFO validation must cover every playback engine");
 bool readRenderCpuClock(timespec& value);
 std::uint64_t elapsedNanos(const timespec& before,const timespec& after);
 void recordMaximum(std::atomic<std::uint64_t>& maximum,std::uint64_t value);
@@ -1475,6 +1477,10 @@ constexpr const char kChainParams[] = R"json([
 {"key":"clip_bank_state","name":"Clip Bank State","type":"string","access":"read","live":true},
 {"key":"sample_load_state","name":"Sample Load State","type":"string","access":"read","live":true},
 {"key":"region_state","name":"Transient Regions","type":"string","access":"read","live":true},
+{"key":"lfo_scope_select","name":"LFO Scope Selection","type":"int","min":1,"max":8,"access":"write"},
+{"key":"lfo_scope_enable","name":"LFO Scope Capture","type":"int","min":0,"max":1,"access":"write"},
+{"key":"lfo_scope_state","name":"LFO Scope","type":"string","access":"read","live":true},
+{"key":"slice_source_state","name":"Active Slice Map","type":"string","access":"read","live":true},
 {"key":"cue_state","name":"Clip Cues","type":"string","access":"read","live":true},
 {"key":"preview_route","name":"Preview Route","type":"enum","options":["Part","Direct"],"default":0},
 {"key":"panic","name":"Panic","type":"int","min":0,"max":1,"access":"write"},
@@ -2999,6 +3005,13 @@ struct ThruInstance : PlaybackEffectsState {
     std::array<std::uint64_t,4> sequenceEventCount{};
     struct SequenceWindowStart { std::int64_t tick=-1;float position=.5f; };
     std::array<std::array<SequenceWindowStart,8>,4> sequenceWindowStarts{};
+    // Last actual onset, independent of which step the editor happens to hold.
+    struct SequenceHitReadout {
+        std::uint64_t serial=0,sourceRevision=0;
+        int step=-1,child=0,slice=0,count=0;
+        float position=0,low=0,high=0,note=60,velocity=100,duration=0;
+    };
+    std::array<SequenceHitReadout,4> sequenceLastHits{};
     std::array<std::uint64_t,32> sequencePadTimes{};
     std::array<int,32> sequencePadParts{};
     std::array<int,4> sequenceSteps{},sequenceChildren{};
@@ -3273,6 +3286,7 @@ struct ThruInstance : PlaybackEffectsState {
     std::uint64_t nextCaptureId = 1u;
 
 #include "thru_sequence_slices.inc"
+#include "thru_sequence_lfo.inc"
 #include "thru_sequence.inc"
 #include "thru_sequence_sound_locks.inc"
 #include "thru_sequence_generate.inc"
@@ -11414,6 +11428,7 @@ void setParam(void* opaque, const char* key, const char* value)
     auto* instance = static_cast<ThruInstance*>(opaque);
     if (!instance || !key || !value) return;
     CallbackWorkTimer callbackTimer(*instance, false);
+    if(!std::strcmp(key,"lfo_scope_enable")||!std::strcmp(key,"lfo_scope_select")){instance->setControlLfoParam(key,value);return;}
     if(handleComposerEdit(*instance,key,value))return;
     if(instance->setComposerParam(key,value))return;
     // Stopping preview is a transient audio action, including while file tools are busy.
@@ -11843,6 +11858,7 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if(std::strcmp(key,"voice_mode")==0)return std::snprintf(buffer,bufferLength,"%d",instance->voiceMode);
     if(!std::strncmp(key,"synth_spectrum:",15))return instance->formatSynthSpectrum(parseInteger(key+15,-1),buffer,bufferLength);
     if(!std::strcmp(key,"lfo_state"))return instance->formatControlLfo(buffer,bufferLength);
+    if(!std::strcmp(key,"lfo_scope_state"))return instance->formatLfoScope(buffer,bufferLength);
     if(!std::strcmp(key,"lfo_live"))return instance->formatControlLfoLive(buffer,bufferLength);
     {float lfoValue=0;if(instance->controlLfoParameterValue(key,instance->splitEnabled?instance->splitFocus:0,lfoValue))return std::snprintf(buffer,bufferLength,"%.9g",double(lfoValue));}
     if(!std::strcmp(key,"synth_editor"))return instance->formatSynthEditor(buffer,bufferLength);
@@ -11927,6 +11943,7 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if(std::strcmp(key,"midi_custom_target")==0)return formatCustomMidiTarget(*instance,buffer,bufferLength);
     if(std::strcmp(key,"midi_custom_state")==0)return instance->formatCustomMidiState(buffer,bufferLength);
     if(std::strcmp(key,"midi_custom_entries")==0)return instance->formatCustomMidiEntries(buffer,bufferLength);
+    if (std::strcmp(key, "slice_source_state") == 0) return instance->formatSliceSource(buffer,bufferLength);
     if (std::strcmp(key, "slice_editor_state") == 0) return instance->formatSliceEditor(buffer,bufferLength);
     if (std::strcmp(key, "slice_editor_wave") == 0) return instance->formatSliceEditorWave(buffer,bufferLength);
     if (std::strcmp(key, "region_state") == 0) return instance->formatRegionState(buffer, bufferLength);

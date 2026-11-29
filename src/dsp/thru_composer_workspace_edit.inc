@@ -7,11 +7,16 @@ void captureComposerReadouts(ThruInstance& t){
  if(t.composerWatchCursor&&(t.composerWatchClip!=t.activeClip||t.composerWatchPatch!=patch||t.composerWatchMode!=mode))t.composerWatchCursor=0;
  if(t.composerWatchCursor==0){t.composerWatchClip=t.activeClip;t.composerWatchPatch=patch;t.composerWatchMode=mode;}
  const int end=std::min(t.composerWatchCount,t.composerWatchCursor+16);
- for(int i=t.composerWatchCursor;i<end;++i){const auto* p=s3g_thru_midi::find(t.composerWatchIds[i]);float value=0;const bool valid=p&&midiPlaybackReadout(t,*p,t.composerWatchFocus,value);t.composerWatchPendingIds[i]=t.composerWatchIds[i];t.composerWatchPendingValues[i]=value;t.composerWatchPendingValid[i]=valid;const auto route=p?composerControlPoint(t,*p,t.composerWatchFocus,0):ClipPoint{};t.composerWatchPendingRoutes[i]=p&&ThruInstance::clipPointLane(route)<kClipCurveLaneCount?(std::uint32_t(route.type)<<24)|(std::uint32_t(route.sourcePad)<<16)|route.parameter:0xffffffffu;}
+ for(int i=t.composerWatchCursor;i<end;++i){const auto* p=s3g_thru_midi::find(t.composerWatchIds[i]);float value=0;const bool valid=p&&(t.composerWatchStep>=0&&t.sequenceLfoField(p->key)>=0?t.sequenceLfoReadout(t.composerWatchFocus,t.composerWatchStep,t.composerWatchChild,p->key,value):midiPlaybackReadout(t,*p,t.composerWatchFocus,value));t.composerWatchPendingIds[i]=t.composerWatchIds[i];t.composerWatchPendingValues[i]=value;t.composerWatchPendingValid[i]=valid;const auto route=p?composerControlPoint(t,*p,t.composerWatchFocus,0):ClipPoint{};t.composerWatchPendingRoutes[i]=p&&ThruInstance::clipPointLane(route)<kClipCurveLaneCount?(std::uint32_t(route.type)<<24)|(std::uint32_t(route.sourcePad)<<16)|route.parameter:0xffffffffu;}
  t.composerWatchCursor=end;if(end!=t.composerWatchCount)return;
  t.composerReadoutSequence.fetch_add(1,std::memory_order_acq_rel);
+ auto hit=t.sequenceMode()?t.sequenceLastHits[t.composerWatchFocus]:ThruInstance::SequenceHitReadout{};
+ if(hit.sourceRevision!=t.wavesetSourceRevisions[t.composerWatchFocus])hit={};
+ const std::array<float,10> shown{float(hit.step),float(hit.child),float(hit.slice),float(hit.count),hit.position,hit.low,hit.high,hit.note,hit.velocity,hit.duration};
+ for(std::size_t i=0;i<shown.size();++i)t.composerSequenceHit[i].store(shown[i]);
+ t.composerSequenceHitSerial.store(hit.serial);
  for(int i=0;i<end;++i){t.composerReadoutIds[i].store(t.composerWatchPendingIds[i]);t.composerReadoutValues[i].store(t.composerWatchPendingValues[i]);t.composerReadoutValid[i].store(t.composerWatchPendingValid[i]);t.composerReadoutRoutes[i].store(t.composerWatchPendingRoutes[i]);}
- t.composerReadoutClip.store(t.activeClip);t.composerReadoutPart.store(t.composerWatchFocus);t.composerReadoutPatch.store(patch);t.composerReadoutCount.store(end);t.composerWatchCursor=0;t.composerReadoutSequence.fetch_add(1,std::memory_order_release);
+ t.composerReadoutClip.store(t.activeClip);t.composerReadoutPart.store(t.composerWatchFocus);t.composerReadoutPatch.store(patch);t.composerReadoutStep.store(t.composerWatchStep);t.composerReadoutChild.store(t.composerWatchChild);t.composerReadoutCount.store(end);t.composerWatchCursor=0;t.composerReadoutSequence.fetch_add(1,std::memory_order_release);
 }
 // Bound authored piano-roll polyphony before touching notes, Undo or voices.
 // Encoded edges sort note-offs before note-ons at the same time. Wrapping
@@ -55,8 +60,16 @@ template<class Finish>
 bool composerWorkspaceEdit(ThruInstance& t,char** fields,int n,const std::array<double,25>& a,Finish finish){
     const std::string kind=fields[2];const auto integer=[](double v,int lo,int hi){return std::isfinite(v)&&v>=lo&&v<=hi&&v==std::floor(v);};
     const int part=int(a[1]);auto* c=t.activeClipSlot();const auto done=[&](bool ok){finish(ok);return true;};
-    if(kind=="watch"&&n>=6){if(!integer(a[2],0,1))return done(false);for(int i=3;i<n-3;++i)if(!integer(a[i],0,16383)||!s3g_thru_midi::find(int(a[i])))return done(false);
-        if(a[2]>0){t.composerWatchCount=0;t.composerWatchCursor=0;t.composerWatchFocus=part;}if(t.composerWatchFocus!=part||t.composerWatchCount+n-6>256)return done(false);for(int i=3;i<n-3;++i)t.composerWatchIds[t.composerWatchCount++]=int(a[i]);return done(true);}
+    if((kind=="watch"&&n>=6)||(kind=="watchtrig"&&n>=8)){
+        const bool trig=kind=="watchtrig";const int first=trig?5:3;
+        if(!integer(a[2],0,1)||(trig&&(!t.sequenceMode()||!integer(a[3],0,31)||!integer(a[4],0,t.sequenceLive.tracks[part].trigs[int(a[3])].count))))return done(false);
+        for(int i=first;i<n-3;++i)if(!integer(a[i],0,16383)||!s3g_thru_midi::find(int(a[i])))return done(false);
+        const int step=trig?int(a[3]):-1,child=trig?int(a[4]):0;
+        if(a[2]>0){t.composerWatchCount=0;t.composerWatchCursor=0;t.composerWatchFocus=part;t.composerWatchStep=step;t.composerWatchChild=child;}
+        if(t.composerWatchFocus!=part||t.composerWatchStep!=step||t.composerWatchChild!=child||t.composerWatchCount+n-3-first>256)return done(false);
+        for(int i=first;i<n-3;++i){t.composerWatchIds[t.composerWatchCount++]=int(a[i]);}
+        return done(true);
+    }
     if(kind=="record"&&n==7){if(!integer(a[2],0,1)||!integer(a[3],1,3))return done(false);if(a[2]>0){if(t.clipRecording)return done(true);t.composerRecordConfigured=true;t.composerRecordMask=int(a[3]);t.composerPrepareEmptyClip();t.clipRecordMode=ClipRecordMode::overdub;t.beginClipRecording();return done(t.clipRecording);}t.finishClipRecording();return done(!t.clipRecording);}
     if(kind=="armall"&&n==6){if(!integer(a[2],0,1))return done(false);t.composerRecordConfigured=true;t.composerArmAll=a[2]>0;return done(true);}
     if((kind=="arm"||kind=="touch")&&n==7){const auto* p=midiParameterForKey("");for(const auto& m:s3g_thru_midi::parameters)if(m.id==int(a[2]))p=&m;if(!p||!integer(a[3],0,1))return done(false);auto point=composerControlPoint(t,*p,part,midiRead(t,*p,part));const auto lane=ThruInstance::clipPointLane(point);if(lane>=kClipCurveLaneCount)return done(false);

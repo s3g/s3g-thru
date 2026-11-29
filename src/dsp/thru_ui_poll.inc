@@ -14,12 +14,14 @@ int formatUiPoll(void* opaque, const char* group, char* buffer, int capacity)
     if(!std::strcmp(group,"sequence")){keys=sequence;count=sizeof(sequence)/sizeof(*sequence);}
     static constexpr const char* status[]{"lowform_state","partials_state","reson_state","noise_state","fm_state","scanned_state","table_state","lfo_state","algorithm","split_state","voice_engine_state","voice_algorithms","save_status","mix_status","mixer_state","preview_route","pad_mode","scale","root_note","undo_available","stack_scan_paused","clip_stack_hold","glitch_buffer_lock","composer_state"};
     if(!std::strcmp(group,"status")){keys=status;count=sizeof(status)/sizeof(*status);}
-    static constexpr const char* sources[]{"waveforms","region_state","cue_state","sample_load_state","lane_source","lane_source_state"};
+    static constexpr const char* sources[]{"waveforms","region_state","slice_source_state","cue_state","sample_load_state","lane_source","lane_source_state"};
     if(!std::strcmp(group,"sources")){keys=sources;count=sizeof(sources)/sizeof(*sources);}
     static constexpr const char* composition[]{"clip_bank_state","clip_take_state","clip_capacity_state","clip_prepare_state","chain_state","chain_entries","pattern_fade_state","chain_fades_state","effect_order_state"};
     if(!std::strcmp(group,"composition")){keys=composition;count=sizeof(composition)/sizeof(*composition);}
     static constexpr const char* diagnostics[]{"performance_state","callback_performance_state","render_timing_state","render_profile_state","pattern_worker_state","limiter_state","spectral_analysis_state","waveset_analysis_state","waveset_state","cutups_state","roll_pads","roll_notes","pulsar_state"};
     if(!std::strcmp(group,"diagnostics")){keys=diagnostics;count=sizeof(diagnostics)/sizeof(*diagnostics);}
+    static constexpr const char* scope[]{"lfo_scope_state"};
+    if(!std::strcmp(group,"scope")){keys=scope;count=sizeof(scope)/sizeof(*scope);}
     static constexpr const char* midi[]{"midi_custom_state","midi_control_mode"};
     if(!std::strcmp(group,"midi")){keys=midi;count=sizeof(midi)/sizeof(*midi);}
     if(!keys){buffer[0]=0;return -1;}

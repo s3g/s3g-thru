@@ -86,6 +86,7 @@ bool controlLfoDestinationAvailable(const s3g_thru_lfo::Config &c,
   if (d.domain != Domain::engine)
     return true;
   const auto &program = controlLfoProgram(c.target);
+  if(d.parameter<=-7&&d.parameter>=-11&&!sequenceLfoAvailable(c.target,-d.parameter-7))return false;
   if (!std::strcmp(d.key, "stretch_ratio") && !program.lanesStretch)
     return false;
   if (!std::strcmp(d.key, "morph_frequency") && program.morphMode == 1)
@@ -108,11 +109,15 @@ bool controlLfoDestinationAvailable(const s3g_thru_lfo::Config &c,
     if(!used)return false;
   }
   if(d.parameter>=s3g_thru_partials::controlOffset&&d.parameter<s3g_thru_partials::controlOffset+s3g_thru_partials::fields){bool used=false;const int first=splitEnabled&&!sharedDual?firstLaneForPart(c.target):0,last=splitEnabled&&!sharedDual?first+(isQuad()?0:1):3;
-    for(int lane=first;lane<=last;++lane)used|=s3g_thru_partials::applicable(program.partials.patches[lane],d.parameter-s3g_thru_partials::controlOffset);
+    const int field=d.parameter-s3g_thru_partials::controlOffset;
+    for(int lane=first;lane<=last;++lane){const auto& patch=program.partials.patches[lane];const int band=field-s3g_thru_partials::bands;
+      const float count=patch.v[s3g_thru_partials::type]>.5f&&patch.v[s3g_thru_partials::type]<1.5f?(band>=16?patch.v[s3g_thru_partials::subs]+16:patch.v[s3g_thru_partials::harmonics]):s3g_thru_partials::resolved(patch,s3g_thru_partials::count);
+      used|=s3g_thru_partials::applicable(patch,field)&&(d.condition!=27||band<count);}
     if(!used)return false;
   }
   if(d.parameter>=s3g_thru_noise::controlOffset&&d.parameter<s3g_thru_noise::controlOffset+s3g_thru_noise::fields){bool used=false;const int first=splitEnabled&&!sharedDual?firstLaneForPart(c.target):0,last=splitEnabled&&!sharedDual?first+(isQuad()?0:1):3;
-    for(int lane=first;lane<=last;++lane)used|=s3g_thru_noise::applicable(program.noise.patches[lane],d.parameter-s3g_thru_noise::controlOffset);
+    const int field=d.parameter-s3g_thru_noise::controlOffset;
+    for(int lane=first;lane<=last;++lane){const auto& patch=program.noise.patches[lane];used|=s3g_thru_noise::applicable(patch,field)&&(d.condition!=26||field-s3g_thru_noise::bands<patch.v[s3g_thru_noise::count]);}
     if(!used)return false;
   }
   if(d.parameter>=s3g_thru_fm::controlOffset&&d.parameter<s3g_thru_fm::controlOffset+s3g_thru_fm::fields){bool used=false;const int first=splitEnabled&&!sharedDual?firstLaneForPart(c.target):0,last=splitEnabled&&!sharedDual?first+(isQuad()?0:1):3;
@@ -196,6 +201,12 @@ bool controlLfoDestinationAvailable(const s3g_thru_lfo::Config &c,
     if (program.stochasticLaw < 2.5f)
       return false;
     break;
+  case 24:
+    if(program.glitchMode!=Engine::GlitchMode::scatter&&program.glitchMode!=Engine::GlitchMode::override)return false;
+    break;
+  case 25:
+    if(program.textureMode<.5f)return false;
+    break;
   default:
     break;
   }
@@ -242,9 +253,11 @@ void resetControlLfos(bool fresh) {
       controlLfoRuntime[i].reset(c);
   }
 }
+#include "thru_lfo_scope.inc"
+
 void advanceControlLfos(std::size_t count) {
   using namespace s3g_thru_lfo;
-  controlLfoRouted = false;
+  controlLfoRouted = false;std::uint32_t scopeAvailable=0;
   const double rate = activeClipSlot() ? activeClipSlot()->clipRate : 1;
   for (int i = 0; i < 8; ++i) {
     auto c = controlLfoConfiguration(i);
@@ -255,10 +268,12 @@ void advanceControlLfos(std::size_t count) {
     const int dest =
         std::clamp(int(c.v[destination]), 0, int(destinations.size()) - 1);
     const auto &d = destinations[dest];
-    r.route(c, controlLfoDestinationAvailable(c, dest),
-            d.domain == Domain::engine ? c.engine : -1);
+    const bool available=controlLfoDestinationAvailable(c,dest);
+    r.route(c, available,d.domain == Domain::engine ? c.engine : -1);
+    if(lfoScope.enabled&&available&&dest)scopeAvailable|=1u<<i;
     controlLfoRouted |= r.routing();
   }
+  captureLfoScope(count,scopeAvailable);
 }
 float controlLfoOffset(int target, int dest, int algorithm = -1,
                        float fraction = 1) const {
@@ -310,6 +325,8 @@ void applyControlLfoWindow(Engine::Controls &c,int part,bool position=true) cons
   c.sampleWindowModulation=field.routed||(position&&pos.routed);
 }
 float controlLfoValueForKey(int target,const char*key,float base,int algorithm=-1,float fraction=1) const {
+  const int eventField=sequenceLfoField(key);
+  if(eventField>=0){if(target<0||target>=4)return base;int count=0;if(eventField==0){const int row=target==splitFocus?sequenceStep:sequenceSteps[target],child=target==splitFocus?sequenceChild:sequenceChildren[target];(void)sequenceLfoBase(target,row,child,0,&count);}return sequenceLfoValue(target,eventField,base,count);}
   const int id=controlLfoDestinationForKey(key);
   if(id&& !std::strcmp(key,"partials_count")){const auto c=controlLfoProgram(target);const auto& patch=c.partials.patches[tableEditLane(target)];if(patch.v[s3g_thru_partials::type]>1.5f){auto bounded=s3g_thru_lfo::destinations[id];bounded.high=8;return s3g_thru_lfo::mapped(bounded,std::min(8.f,base),controlLfoModulation(target,id,algorithm,fraction));}}
   if(id==127) {
@@ -354,7 +371,14 @@ void applyControlLfoControls(Engine::Controls &c, int part,
       }else if(d.parameter>=s3g_thru_partials::controlOffset&&d.parameter<s3g_thru_partials::controlOffset+s3g_thru_partials::fields){const int field=d.parameter-s3g_thru_partials::controlOffset;
         for(auto& patch:c.partials.patches)if(s3g_thru_partials::applicable(patch,field)){auto bounded=d;if(field==s3g_thru_partials::count&&patch.v[s3g_thru_partials::type]>1.5f)bounded.high=8;s3g_thru_partials::set(patch,field,mapped(bounded,s3g_thru_partials::resolved(patch,field),amounts[i]));}
       }else if(d.parameter>=s3g_thru_noise::controlOffset&&d.parameter<s3g_thru_noise::controlOffset+s3g_thru_noise::fields){const int field=d.parameter-s3g_thru_noise::controlOffset;
-        for(auto& patch:c.noise.patches)if(s3g_thru_noise::applicable(patch,field))s3g_thru_noise::set(patch,field,mapped(d,patch.v[field],amounts[i]));
+        for(auto& patch:c.noise.patches)if(s3g_thru_noise::applicable(patch,field)){
+          const float value=mapped(d,patch.v[field],amounts[i]);
+          // A level route must preserve the authored harmonic grid. The manual
+          // setter also switches grids for component edits, which isn't needed
+          // for an effective modulation snapshot.
+          if(field>=s3g_thru_noise::bands)patch.v[field]=std::clamp(value,d.low,d.high);
+          else s3g_thru_noise::set(patch,field,value);
+        }
       }else if(d.parameter>=s3g_thru_fm::controlOffset&&d.parameter<s3g_thru_fm::controlOffset+s3g_thru_fm::fields){const int field=d.parameter-s3g_thru_fm::controlOffset;
         for(auto& patch:c.fm.patches)if(s3g_thru_fm::applicable(patch,field))s3g_thru_fm::set(patch,field,mapped(d,s3g_thru_fm::resolved(patch,field),amounts[i]));
       }else if(d.parameter>=s3g_thru_scanned::controlOffset&&d.parameter<s3g_thru_scanned::controlOffset+s3g_thru_scanned::fields){const int field=d.parameter-s3g_thru_scanned::controlOffset;
@@ -566,6 +590,8 @@ void seedControlLfoRecording() {
   activeClipSlot()->lfos = controlLfoPool;
 }
 bool setControlLfoParam(const char *key, const char *text) {
+  if(!std::strcmp(key,"lfo_scope_select")){controlLfoEdit=clampValue(parseInteger(text,1)-1,0,7);return true;}
+  if(!std::strcmp(key,"lfo_scope_enable")){setLfoScopeEnabled(parseInteger(text,0)!=0);return true;}
   if (!std::strcmp(key, "lfo_select")) {
     controlLfoEdit = clampValue(parseInteger(text, 1) - 1, 0, 7);
     auto &selected = controlLfoPool[controlLfoEdit];
@@ -713,6 +739,7 @@ float controlLfoManualBase(int target, int dest) const {
              : (clipPlaying
                     ? (splitEnabled ? splitClipControls[target] : clipControls)
                     : liveControlsForPart(target));
+  if(d.parameter<=-7&&d.parameter>=-11){if(target<0||target>=4)return 0;const int row=target==splitFocus?sequenceStep:sequenceSteps[target],child=target==splitFocus?sequenceChild:sequenceChildren[target];return sequenceLfoBase(target,row,child,-d.parameter-7);}
   if (d.parameter == int(LockParameter::splitBlend))
     return lockedValue(effectiveSplitMixer(clipControls), outputGain,
                        d.parameter);
@@ -769,7 +796,7 @@ int formatControlLfoLive(char *out, int capacity) const {
     if (!(d.modes & (1u << performanceMode())))
       return;
     int alg = target < 4 ? int(liveControlsForPart(target).algorithm) : -1;
-    if (d.domain == Domain::engine && !(d.engines & (1u << alg)))
+    if (d.domain == Domain::engine && (alg<0||!(d.engines & (1u << alg))))
       return;
     if (d.domain == Domain::engine) {
       bool applies = false;

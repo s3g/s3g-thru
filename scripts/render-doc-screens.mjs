@@ -221,7 +221,7 @@ globalThis.host_module_get_param = (key) => {
 
     if(key==='ui_editor_state'||key.startsWith('ui_editor_chunk:')) {
         const values=Object.fromEntries(Object.entries(globalThis.__docSplit.params)
-            .filter(([,p])=>!p.momentary).map(([key,p])=>[key,Number(params[key]??p.value)]));
+            .filter(([,p])=>!p.readOnly&&!p.momentary).map(([key,p])=>[key,Number(params[key]??p.value)]));
         const split=JSON.parse(params.split_state||'{"enabled":0,"focus":0,"blend":0.5,"parts":[{},{}]}');
         values.split_mode=split.bank?4:split.enabled?(split.quad?3:split.shared?2:1):0;values.split_focus=split.focus;
         values.part_mute=split.parts[split.focus]?.mute||0;
@@ -277,6 +277,7 @@ source += '\nglobalThis.__docSequence={read:readSequence,model:sequenceUi};globa
 source += '\nglobalThis.__docLayers={read:readLayers,model:layersUi,openPicker:openLayersPicker,picker:layersPicker};';
 source += '\nglobalThis.__docSplit = {state, tag:clipModeTag, liveRead:readLiveMemory, liveCache:uiPolling.cache, openSplitFxMenu, openPathEditor, readMixerState, projectUi, readProject, openProjects, openBankRecovery, customMidiUi, readCustomMidi, openCustomMidiList, sliceUi, openSliceEditor, readSliceEditor, params:PARAMS, pages:parameterPages, redraw:()=>{clearDisplay();draw();}};';
 source += '\nglobalThis.__docLfo={read:readControlLfos,readLive:readControlLfoLive,draw:drawControlLfo,drawSettings,pages:LFO_PAGES,setup:LFO_SETUP_PAGE,trig:SEQUENCE_LFO_PAGE,model:lfoUi,openPicker:openLfoDestPicker,drawPicker:drawLfoDestPicker,groups:lfoDestGroups,catalog:LFO_DESTINATIONS};';
+source += '\nglobalThis.__docLfoScope={ui:lfoScopeUi,read:readLfoScope,draw:drawLfoScope,page:LFO_SCOPE_PAGE};';
 source += '\nglobalThis.__docSynth={ui:synthUi,read:readSynth,draw:drawSynth};';
 source += '\nglobalThis.__docPartials={read:readPartials,model:partialsUi};';
 source += '\nglobalThis.__docLowform={read:readLowform,model:lowformUi,draw:drawLowformStarts};';
@@ -528,6 +529,7 @@ capture('cutups-engine.svg', 'Cutups Engine page with physical Lane and cut-coun
 captureEnginePages(4, [
     { filename: 'sample-play.svg', title: 'Sample Direct Play with stretch controls', heading: 'DIRECT PLAY' },
 ]);
+params.slice_source_state='2,0,1,6';
 captureEnginePages(5, [
     { filename: 'direct-play.svg', title: 'Slices Direct Play parameter page', heading: 'DIRECT PLAY' },
     { filename: 'slice-source.svg', title: 'Slice Source parameter page', heading: 'SLICE SOURCE' },
@@ -902,7 +904,8 @@ const savedSeqExample=JSON.parse(JSON.stringify(seqExample)),savedSeqAlgorithm=s
 seqExample.child=0;seqExample.values[9]=0;seqExample.values[67]=3;
 seqExample.slice={number:3,count:12,valid:1,own:1,inherited:0,start:.28,end:.5,label:'SNARE',points:[0,.08,.28,.5,.56,.62,.68,.73,.79,.85,.91,.96,1]};
 seqDoc.state.algorithm=5;seqDoc.params.algorithm.value=5;params.seq_state=JSON.stringify(seqExample);globalThis.__docSequence.read();
-seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title==='TRIG');seqDoc.redraw();capture('sequence-slices.svg','Numbered Sequence slice lock with selected region and label','L2 T07 TRIG');
+seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title==='TRIG');seqDoc.redraw();capture('sequence-slices.svg','Numbered Sequence slice lock with highlighted region and a single SLIC readout','L2 T07 TRIG');
+seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title==='BURST');seqDoc.redraw();capture('sequence-slices-burst.svg','Slices Burst controls use the same rows and label/value spacing as Trig','L2 T07 BURST');
 delete seqExample.slice;Object.assign(seqExample,savedSeqExample);seqDoc.state.algorithm=savedSeqAlgorithm;seqDoc.params.algorithm.value=savedSeqParamAlgorithm;params.seq_state=JSON.stringify(seqExample);globalThis.__docSequence.read();
 
 // Persistent types, displayed through the production settings renderer.
@@ -1035,6 +1038,25 @@ lfoExample.primary=13;lfoExample.engines=[-1,13];lfoExample.values[2][10]=-1;
 lfoExample.allowed=lfoDoc.catalog.filter(d=>['off','engine','insert','mixer'].includes(d.scope)&&d.condition!=='stochastic-listener'&&(!d.engines.length||d.engines.includes(13))).map(d=>d.id);
 params.lfo_state=JSON.stringify(lfoExample);lfoDoc.read();lfoDoc.openPicker();lfoDoc.model.picker.group=lfoDoc.groups().findIndex(g=>g.name==='STOCHASTIC');lfoDoc.model.picker.stage='params';lfoDoc.model.picker.selection=0;lfoDoc.drawPicker();capture('control-lfo-stochastic.svg','Stochastic LFO targets including Source Group Size and Evolution Rate','STOCHASTIC');
 lfoDoc.model.picker=null;lfoState.view='settings';
+// Slices uses quantized, per-hit targets in the existing destination picker.
+Object.assign(lfoState,{algorithm:5,quadMode:true});globalThis.__docSequence.model.active=true;
+globalThis.__docSplit.params.split_mode.value=6;globalThis.__docSplit.params.algorithm.value=5;
+lfoExample.primary=5;lfoExample.engines=[-1,5];lfoExample.allowed=[0,301,302,303,304];lfoExample.values[2][0]=301;
+params.lfo_state=JSON.stringify(lfoExample);lfoDoc.read();lfoDoc.openPicker();lfoDoc.model.picker.group=lfoDoc.groups().findIndex(g=>g.name==='TRIG / BURST');lfoDoc.model.picker.stage='params';lfoDoc.model.picker.selection=0;lfoDoc.drawPicker();capture('control-lfo-slices.svg','Slice Number, Note Offset, Trigger Velocity and Duration destinations','TRIG / BURST');
+lfoDoc.model.picker=null;lfoState.view='settings';
+
+// Scope examples use the production renderer and fixed bipolar min/max history.
+const scopeDoc=globalThis.__docLfoScope,savedScopeSelected=lfoExample.selected;
+const scopeKeys=['seq_slice','speed','part_level','part_pan'];
+const scopeHex=x=>((Math.round(Math.max(-1,Math.min(1,x))*127)+256)%256).toString(16).padStart(2,'0');
+const scopeRows=Array.from({length:8},(_,i)=>{const dest=i<4?lfoDoc.catalog.find(d=>d.key===scopeKeys[i]).id:0,depth=[.7,.4,.85,.55][i]||0;let history='',hits='';
+ for(let bin=0;bin<64&&i<4;++bin){const values=Array.from({length:16},(_,sample)=>{const phase=((bin+sample/16)*.032*[2.5,1.2,.7,4][i])%1;return depth*(i===0?Math.sin(phase*Math.PI*2):i===1?1-4*Math.abs(phase-.5):i===2?phase*2-1:phase<.5?1:-1);});history+=scopeHex(Math.min(...values))+scopeHex(Math.max(...values));hits+=i===0&&bin%8===3?'1':'0';}
+ return {target:i<4?i:0,dest,engine:-1,available:i<4?1:0,running:1,phase:.7,output:0,rate:[2.5,1.2,.7,4][i]||1,clock:1,depth,slice:i===0?3:0,count:i===0?12:0,hit:i===0?'42':'0',history,hits};});
+const scopePacket={v:1,enabled:1,epoch:1,tick:64,clip:lfoState.activeClip,mode:6,ms:32,rows:scopeRows};
+params.lfo_scope_state=JSON.stringify(scopePacket);lfoExample.selected=0;params.lfo_state=JSON.stringify(lfoExample);lfoDoc.read();scopeDoc.read();scopeDoc.ui.detail=false;
+lfoState.settingsPage=globalThis.__docSplit.pages().findIndex(p=>p.title==='LFO SCOPE');scopeDoc.draw();capture('control-lfo-scope.svg','Four LFO min/max scopes with independent target parts','LFO SCOPE');
+scopeDoc.ui.detail=true;scopeDoc.draw();capture('control-lfo-scope-detail.svg','Enlarged Slice Number LFO with emitted-hit markers and actual last slice','LFO SCOPE');scopeDoc.ui.detail=false;
+lfoExample.selected=savedScopeSelected;params.lfo_state=JSON.stringify(lfoExample);lfoDoc.read();
 // Playback readouts are independent of saved encoder values.
 globalThis.__docSequence.model.active=false;Object.assign(lfoState,{view:'settings',splitEnabled:true,splitFocus:0,quadMode:false,bankMode:false,sharedDual:false,algorithm:2,clipPlaying:true,clipRecording:false,activeClip:0});
 globalThis.__docSplit.params.split_mode.value=1;globalThis.__docSplit.params.voice_engine_edit.value=1;

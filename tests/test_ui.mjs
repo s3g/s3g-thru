@@ -139,7 +139,7 @@ globalThis.host_module_get_param = (key) => {
         // Match native formatEditorState: sequence controls arrive in seq_state,
         // not in the engine/editor scalar chunks.
         const values = Object.fromEntries(Object.entries(globalThis.__testParams || {})
-            .filter(([key,p]) => !p.lfoField&&!p.momentary&&!key.startsWith('travel_')&&!key.startsWith('live_')&&!key.startsWith('layers_')&&!key.startsWith('seq_')&&!key.startsWith('table_')&&!key.startsWith('noise_')&&!key.startsWith('reson_')&&!key.startsWith('partials_')&&!key.startsWith('lowform_')&&key!=='mix_mute')
+            .filter(([key,p]) => !p.readOnly&&!p.lfoField&&!p.momentary&&!key.startsWith('travel_')&&!key.startsWith('live_')&&!key.startsWith('layers_')&&!key.startsWith('seq_')&&!key.startsWith('table_')&&!key.startsWith('noise_')&&!key.startsWith('reson_')&&!key.startsWith('partials_')&&!key.startsWith('lowform_')&&key!=='mix_mute')
             .map(([key,p]) => [key, Number(params[key] ?? p.value)]));
         const split = JSON.parse(params.split_state || '{"enabled":0,"focus":0,"blend":0.5,"parts":[{},{}]}');
         if(!split.enabled||!split.quad)split.parts=split.parts.slice(0,2);
@@ -290,7 +290,7 @@ globalThis.__testMidi={model:midiSurface,poll:pollMidiControls,tick:tickMidiFeed
 globalThis.__testProjects={model:projectUi,read:readProject,open:openProjects};
 globalThis.__testBankRecovery=bankRecovery;
 globalThis.__testCustomMidi={ui:customMidiUi,read:readCustomMidi,groups:customMidiGroups};
-globalThis.__testSliceUi={model:sliceUi,open:openSliceEditor,read:readSliceEditor};
+globalThis.__testSliceUi={model:sliceUi,open:openSliceEditor,read:readSliceEditor,readSource:readSliceSource,control:controlForKey,poll:fetchUiPoll,cached:withUiPollCache};
 globalThis.__testTools={entries:pageEntries,categories:categoryPageEntries,
     params:PARAMS,pages:parameterPages,drawAll:draw,led:padColor,
     hub:pageHubEntries,picker:pagePickerEntries,categoryFor:pageCategoryForPage,
@@ -312,6 +312,7 @@ source += '\nglobalThis.__testFm={pages:parameterPages,read:readFm,model:fmUi,ro
 source += '\nglobalThis.__testScanned={read:readScanned,model:scannedUi,controls:SCANNED_CONTROLS};';
 source += '\nglobalThis.__testTable={read:readTable,scopes:readTableScope,model:tableUi,controls:TABLE_CONTROLS,variantPages:playbackPagesForAlgorithm};';
 source += '\nglobalThis.__testReadout={read:readPlaybackReadout,model:playbackReadout,display:playbackDisplayControl};';
+source += '\nglobalThis.__testLfoScope={ui:lfoScopeUi,page:LFO_SCOPE_PAGE,read:readLfoScope,draw:drawLfoScope,handle:handleLfoScopeMidi,capture:updateLfoScopeCapture};';
 await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 assert.equal(typeof globalThis.init, 'function');
@@ -463,6 +464,7 @@ assert.equal(padWrites.filter((write) => write[0] >= 68
 
 params.scale = '0';
 globalThis.init();
+assert(globalThis.__testRefreshEditor(false),'Native scalar snapshots omit read-only Slice map telemetry; this must not block the editor');
 const waveformReadsAfterInit = waveformReads;
 assert(drawWrites.length > 100, 'waveform page should draw');
 assert(drawWrites.some((write) => write[0] === 'print'
@@ -2725,6 +2727,23 @@ console.log('s3g Thru direct-engine RATE: reserved parameter box, matching wavef
     console.log('s3g Thru Slice Edit UI: main-click entry, waveform/detail, five controls, fine adjustment, X/Shift isolation, audition/Cues isolation and Back: PASS');
 }
 
+// The source page must never present the Equal fallback as the active map count.
+{
+ const ui=globalThis.__testFx.state(),p=globalThis.__testParams,t=globalThis.__testSliceUi;
+ const oldGet=globalThis.host_module_get_param,previous={...ui},mode=p.slice_region_mode.value,count=p.slice_regions.value;
+ globalThis.host_module_get_param=key=>key==='slice_source_state'?'1,0,1,16':key==='ui_poll_sources'?JSON.stringify({v:1,values:{slice_source_state:'1,0,1,16'}}):oldGet(key);
+ Object.assign(ui,{view:'settings',algorithm:5,lane:1,splitFocus:0,splitEnabled:false,editorReady:true});
+ p.slice_region_mode.value=1;p.slice_regions.value=6;assert(t.poll('sources'));t.cached(()=>t.readSource());
+ ui.settingsPage=globalThis.__testSplit.pages().findIndex(page=>page.title==='SLICE SOURCE');
+ assert.equal(t.control('slice_regions').value,16);assert(t.control('slice_regions').readOnly);assert.equal(t.control('slice_map_source').value,1);
+ assert.equal(t.control('locus'),null);assert.equal(t.control('field'),null);
+ const before=blockingWrites.length;globalThis.__testResetEncoders();for(let n=0;n<16;++n)globalThis.onMidiMessageInternal([0xb0,72,1]);
+ assert.equal(p.slice_regions.value,6);assert(!blockingWrites.slice(before).some(w=>w[0]==='slice_regions'),'a readout is never written or locked');
+ p.slice_region_mode.value=0;assert.equal(t.control('slice_regions').value,6);assert(!t.control('slice_regions').readOnly);assert(t.control('locus'));assert(t.control('field'));
+ globalThis.host_module_get_param=oldGet;Object.assign(ui,previous);p.slice_region_mode.value=mode;p.slice_regions.value=count;
+ console.log('Slice Source UI: actual sixteen vs saved Equal six, read-only map/count, harmless encoders and Equal-only window controls: PASS');
+}
+
 // Exercise every editor stage through Move's actual controls.
 {
     const test=globalThis.__testCustomMidi,view=globalThis.__testFx.state();
@@ -3493,6 +3512,10 @@ console.log('s3g Thru Layers UI: real split-keyboard pitch, normal engine pages,
  assert(!blockingWrites.slice(before).some(([key])=>key==='seq_hold'),'tap does not enter editor');
  note(92);ui.model.downAt=Date.now()-301;ui.tickGesture();
  assert.equal(state.view,'settings');assert(tools.pages()[state.settingsPage].sequenceTrig);
+ // A held edit is acknowledged by both native snapshots. The simple host
+ // setter above records writes; it does not implement the native hold command.
+ data.held=0;params.seq_state=JSON.stringify(data);
+ params.seq_sound_state=JSON.stringify({active:1,clip:state.activeClip,part:0,step:0,event:0,used:0,values:[]});ui.read();
  assert(blockingWrites.slice(before).some(([key,value])=>key==='seq_hold'&&Number(value)===0));
  const at=drawWrites.length;tools.drawAll();const drawn=drawWrites.slice(at);
  assert(hasAnyRightFraction(drawn),'trig editor uses normal right-aligned page fraction');
@@ -4619,7 +4642,7 @@ if(process.env.S3G_THRU_UNIT_FIXTURE){
  };
  globalThis.__testResetEncoders();ui.adjust(control,1,4);assert(d.values.find(x=>x[0]===4201)[1]>-12);assert.equal(P.table_tune.value,0);
  state.deleteHeld=true;ui.adjust(seq.control('table_tune'),1,1);assert(!d.values.some(x=>x[0]===4201));assert.equal(seq.control('table_tune').value,0);state.deleteHeld=false;
- d.event=2;d.values=[[4201,7,0],[3867,-.5,1]];params.seq_sound_state=JSON.stringify(d);ui.read();assert(seq.control('table_tune').trigInherited);assert.equal(seq.control('seq_pan_1').soundScope,'lane');assert.equal(seq.control('seq_pan_2'),null);
+ d.event=2;sequence.child=2;params.seq_state=JSON.stringify(sequence);seq.read();d.values=[[4201,7,0],[3867,-.5,1]];params.seq_sound_state=JSON.stringify(d);ui.read();assert(seq.control('table_tune').trigInherited);assert.equal(seq.control('seq_pan_1').soundScope,'lane');assert.equal(seq.control('seq_pan_2'),null);
  state.view='settings';state.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='TABLE');globalThis.onMidiMessageInternal([0xb0,50,127]);assert.equal(state.view,'pages');assert(seq.model.held,'Menu navigation retains held-trig ownership');
  globalThis.host_module_set_param_blocking=oldSet;
  d.active=0;params.seq_sound_state=JSON.stringify(d);seq.model.held=false;ui.read();assert(!ui.active());assert.equal(seq.control('table_tune').value,0);
@@ -5017,13 +5040,119 @@ if(process.env.S3G_THRU_SEQ_SLICES_FIXTURE){
  const control=seq.control('seq_pos');assert.equal(control.key,'seq_slice');assert.equal(control.value,3);assert.equal(control.max,4);assert(control.trigLocked);
  const pages=globalThis.__testSplit.pages();assert.equal(pages.find(p=>p.title==='TRIG').keys[0],'seq_slice');assert.equal(pages.find(p=>p.title==='BURST').keys[0],'seq_slice');
  state.settingsPage=pages.findIndex(p=>p.title==='TRIG');const start=drawWrites.length;globalThis.__testFx.draw();
- assert(drawWrites.slice(start).some(w=>w[0]==='print'&&String(w[3]).includes('3/4')),'Slice number/count is visible');
+ const printed=drawWrites.slice(start).filter(w=>w[0]==='print');
+ assert.equal(printed.filter(w=>String(w[3])==='3/4').length,1,'SLIC is the single slice number/count readout');
+ assert(!printed.some(w=>w[2]===23),'Valid slices have no duplicate caption above the controls');
+ assert(printed.some(w=>w[2]===27&&String(w[3]).startsWith('SLIC')));
+ assert(printed.some(w=>w[2]===36&&String(w[3])==='3/4'),'Reclaimed caption space separates labels and values');
+ assert(printed.every(w=>w[2]>=0&&w[2]+7<=64),'The roomier rows fit the OLED');
+ state.settingsPage=pages.findIndex(p=>p.title==='BURST');const burstAt=drawWrites.length;globalThis.__testFx.draw();const burstText=drawWrites.slice(burstAt).filter(w=>w[0]==='print');
+ for(let col=0;col<4;++col){const x=col*32+1;assert(burstText.some(w=>w[1]===x&&w[2]===27),'BURST first-row labels match TRIG');assert(burstText.some(w=>w[1]===x&&w[2]===36),'BURST first-row values match TRIG');if(seq.control(pages.find(p=>p.title==='BURST').keys[col+4])){assert(burstText.some(w=>w[1]===x&&w[2]===47),'BURST second-row labels match TRIG');assert(burstText.some(w=>w[1]===x&&w[2]===56),'BURST second-row values match TRIG');}else assert(drawWrites.slice(burstAt).some(w=>w[0]==='rect'&&w[1]===col*32+14&&w[2]===52&&w[3]===4),'Unavailable BURST cells align with the shared grid');}
+ assert(burstText.every(w=>w[2]>=0&&w[2]+7<=64),'BURST uses the full OLED without clipping');
+ state.settingsPage=pages.findIndex(p=>p.title==='TRIG');
+
  assert.equal(seq.control('locus').key,'seq_slice','Held engine POS follows the same slice lock');
  const writes=blockingWrites.length;state.deleteHeld=true;globalThis.__testResetEncoders();seq.adjust(0,2);state.deleteHeld=false;
  assert(blockingWrites.slice(writes).some(([key,value])=>key==='seq_sound_clear'&&Number(value)===3913),'X + encoder clears only the slice lock');
- snapshot.slice={...snapshot.slice,number:12,count:4,valid:0,own:1};snapshot.values[67]=12;params.seq_state=JSON.stringify(snapshot);params.seq_sound_state=JSON.stringify({active:1,clip:0,part:0,step:0,event:0,used:1,values:[[3913,12,1]]});seq.read();assert.equal(globalThis.__testCompactControlValue(seq.control('seq_slice')),'12/4!');
+ snapshot.slice={...snapshot.slice,number:12,count:4,valid:0,own:1};snapshot.values[67]=12;params.seq_state=JSON.stringify(snapshot);params.seq_sound_state=JSON.stringify({active:1,clip:0,part:0,step:0,event:0,used:1,values:[[3913,12,1]]});seq.read();assert.equal(globalThis.__testCompactControlValue(seq.control('seq_slice')),'12/4!');const missingAt=drawWrites.length;globalThis.__testFx.draw();assert(drawWrites.slice(missingAt).some(w=>w[0]==='print'&&w[3]==='MISSING SLICE 12'),'Unavailable-slice diagnostics remain visible');state.settingsPage=pages.findIndex(p=>p.title==='BURST');const missingBurstAt=drawWrites.length;globalThis.__testFx.draw();assert(drawWrites.slice(missingBurstAt).some(w=>w[0]==='print'&&w[3]==='MISSING SLICE 12'));state.settingsPage=pages.findIndex(p=>p.title==='TRIG');
  snapshot.slice={...snapshot.slice,number:64,count:63};snapshot.values[67]=64;params.seq_state=JSON.stringify(snapshot);params.seq_sound_state=JSON.stringify({active:1,clip:0,part:0,step:0,event:0,used:1,values:[[3913,64,1]]});seq.read();assert.equal(globalThis.__testCompactControlValue(seq.control('seq_slice')),'64/63','Two-digit missing addresses fit the 32-pixel parameter cell');
  snapshot.slice={...snapshot.slice,number:1,count:0,own:0};snapshot.values[67]=1;params.seq_state=JSON.stringify(snapshot);params.seq_sound_state=JSON.stringify({active:1,clip:0,part:0,step:0,event:0,used:0,values:[]});seq.read();assert.equal(seq.control('seq_slice'),null);
  state.algorithm=4;P.algorithm.value=4;params.seq_sound_state=JSON.stringify({active:0,clip:0,part:0,step:0,event:0,used:0,values:[]});seq.read();assert.equal(seq.control('seq_pos').key,'seq_pos');assert.equal(seq.control('seq_slice'),null);
  console.log('Sequence SLIC UI: native irregular-map count, labels, held TRIG/BURST/engine controls, independent clear and Sample POS restoration: PASS');
+}
+
+// Per-hit modulation must remain visible above an authored Slice lock while
+// continuous engine locks retain their original readout precedence.
+if(process.env.S3G_THRU_SEQ_SLICES_FIXTURE){
+ const seq=globalThis.__testSequence,lfo=globalThis.__testLfo,state=globalThis.__testFx.state(),P=globalThis.__testParams;
+ const packet=JSON.parse(fs.readFileSync(process.env.S3G_THRU_SEQ_SLICES_FIXTURE,'utf8'));
+ Object.assign(state,{activeClip:0,view:'settings',splitEnabled:true,quadMode:true,sharedDual:false,bankMode:false,splitFocus:0,algorithm:5,editorReady:true,deleteHeld:false});
+ globalThis.__testLayers.model.active=false;P.algorithm.value=5;P.split_mode.value=6;seq.model.active=seq.model.held=true;seq.model.pad=24;
+ packet.slice={...packet.slice,number:2,count:4,valid:1,own:1};packet.values[67]=2;
+ params.seq_state=JSON.stringify(packet);params.seq_sound_state=JSON.stringify({active:1,clip:0,part:0,step:0,event:0,used:1,values:[[3913,2,1]]});seq.read();
+ params.lfo_live=JSON.stringify({owner:0,v:[[0,'seq_slice',4,2],[0,'grain_size',180,90]]});lfo.readLive();
+ const base=seq.control('seq_slice'),effective=lfo.display(base);assert(base.trigLocked);assert.equal(effective.value,4);assert.equal(effective.baseValue,2);assert(effective.modulated);
+ state.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='TRIG');const at=drawWrites.length;globalThis.__testFx.draw();assert(drawWrites.slice(at).some(w=>w[0]==='print'&&String(w[3]).includes('4/4')));
+ assert.equal(seq.control('seq_slice').value,2);assert.equal(lfo.display({key:'grain_size',value:90,min:8,max:1000,trigLocked:true}).value,90);
+ lfo.model.data={selected:0,primary:5,values:Array.from({length:8},()=>[0,0,0,1,0,0,0,10,0,0,-1,0]),allowed:[0,301,302,303,304]};assert.deepEqual([...lfo.groups().find(g=>g.name==='TRIG / BURST').ids],[301,302,303,304]);
+ console.log('Slice LFO OLED: effective numbered selection and modulation marker above retained locks; other locked engine readouts unchanged: PASS');
+}
+
+// Turning a parameter encoder while a Sequence pad is down is an edit
+// gesture, even before the long-press timer's next display tick.
+{
+ const state=globalThis.__testFx.state(),seq=globalThis.__testSequence,sound=globalThis.__testSequenceSound,P=globalThis.__testParams;
+ const native=JSON.parse(fs.readFileSync(new URL('./sequence_sound_fixture.json',import.meta.url),'utf8'));
+ const data=structuredClone(native.sequence);Object.assign(data,{active:1,edit:0,held:-1,step:0,child:0,clip:state.activeClip});
+ const locks={active:0,clip:state.activeClip,part:0,step:0,event:0,used:0,values:[]};
+ Object.assign(state,{view:'main',splitEnabled:true,quadMode:true,sharedDual:false,bankMode:false,splitFocus:0,algorithm:4,editorReady:true,deleteHeld:false,shiftHeld:false,focusButtonHeld:false,pageReturn:null,pageDestinationReturn:null});
+ Object.assign(seq.model,{active:true,held:false,pad:-1,data});P.split_mode.value=6;P.algorithm.value=4;
+ globalThis.__testLayers.model.active=false;globalThis.__testUiPolling.cached=false;
+ params.seq_state=JSON.stringify(data);params.seq_sound_state=JSON.stringify(locks);sound.read();
+ const previousSet=globalThis.host_module_set_param_blocking;
+ globalThis.host_module_set_param_blocking=(key,value)=>{
+  previousSet(key,value);
+  if(key==='seq_hold'){data.held=Number(value);locks.active=Number(value)>=0?1:0;locks.step=Math.max(0,Number(value));}
+  params.seq_state=JSON.stringify(data);params.seq_sound_state=JSON.stringify(locks);
+ };
+ const note=(value=100)=>globalThis.onMidiMessageInternal([value?0x90:0x80,92,value]);
+ const turn=()=>{globalThis.__testResetEncoders();globalThis.onMidiMessageInternal([0xb0,72,16]);};
+ try{
+  note();const before=blockingWrites.length;turn();
+  assert(blockingWrites.slice(before).some(([key])=>key==='seq_note'),'Turning encoder 2 with a pad down must acquire TRIG and edit NOTE immediately');
+  assert(!blockingWrites.slice(before).some(([key])=>key==='seq_rate'),'A held-pad encoder must never fall through to lane RATE');
+  assert(seq.model.held&&globalThis.__testTools.pages()[state.settingsPage].sequenceTrig);
+  // A temporarily missing sound-lock snapshot cannot expand the page list
+  // and reinterpret TRIG page zero as SEQ LANE page zero.
+  locks.active=0;params.seq_sound_state=JSON.stringify(locks);sound.read();
+  const stale=blockingWrites.length;turn();assert(!blockingWrites.slice(stale).some(([key])=>key==='seq_rate'));
+  data.held=-1;params.seq_state=JSON.stringify(data);seq.read();assert(seq.model.held&&globalThis.__testTools.pages()[state.settingsPage].sequenceTrig);const lagged=blockingWrites.length;turn();assert(!blockingWrites.slice(lagged).some(([key])=>key==='seq_rate'));data.held=0;params.seq_state=JSON.stringify(data);
+  locks.active=1;data.held=1;locks.step=1;params.seq_state=JSON.stringify(data);params.seq_sound_state=JSON.stringify(locks);seq.read();let wrong=blockingWrites.length;turn();assert(!blockingWrites.slice(wrong).some(([key])=>key==='seq_note'||key==='seq_rate'),'Another held step cannot borrow this physical pad');
+  data.held=0;locks.step=0;locks.event=1;params.seq_state=JSON.stringify(data);params.seq_sound_state=JSON.stringify(locks);seq.read();wrong=blockingWrites.length;turn();assert(!blockingWrites.slice(wrong).some(([key])=>key==='seq_note'||key==='seq_rate'),'A stale Burst target must be confirmed before editing');
+  locks.event=0;params.seq_sound_state=JSON.stringify(locks);seq.read();const fresh=blockingWrites.length;turn();
+  assert(blockingWrites.slice(fresh).some(([key])=>key==='seq_note'));assert(!blockingWrites.slice(fresh).some(([key])=>key==='seq_rate'));
+  note(0);assert(!seq.model.held&&state.view==='main');
+ }finally{globalThis.host_module_set_param_blocking=previousSet;seq.model.pad=-1;seq.model.held=false;locks.active=0;params.seq_sound_state=JSON.stringify(locks);sound.read();}
+ console.log('Held Sequence encoders: immediate trig acquisition, NOTE/RATE isolation, stale lock-snapshot protection and release: PASS');
+}
+
+// Scope is read-only, cached, and displays actual min/max / emitted-hit data.
+{
+ const api=globalThis.__testLfoScope,lfo=globalThis.__testLfo,state=globalThis.__testFx.state(),P=globalThis.__testParams,previous={...state},oldGet=globalThis.host_module_get_param,oldSet=globalThis.host_module_set_param_blocking;
+ const native=process.env.S3G_THRU_LFO_SCOPE_FIXTURE?JSON.parse(fs.readFileSync(process.env.S3G_THRU_LFO_SCOPE_FIXTURE,'utf8')):null;
+ const row=i=>({target:0,dest:i===0?301:0,engine:-1,available:i===0?1:0,running:1,phase:.25,output:.4,rate:2,clock:1,depth:.7,slice:i===0?3:0,count:i===0?4:0,hit:i===0?'42':'0',history:i===0?'a060'.repeat(64):'',hits:i===0?'0001'.repeat(16):''});
+ const packet=native||{v:1,enabled:1,epoch:4,tick:100,clip:0,mode:6,ms:32,rows:Array.from({length:8},(_,i)=>row(i))};
+ const writes=[];globalThis.host_module_get_param=key=>key==='lfo_scope_state'?JSON.stringify(packet):oldGet(key);globalThis.host_module_set_param_blocking=(k,v)=>{writes.push([k,String(v)]);if(!k.startsWith('lfo_scope_'))return oldSet(k,v);return true;};
+ Object.assign(state,{view:'settings',activeClip:packet.clip,splitEnabled:true,quadMode:true,sharedDual:false,bankMode:false,splitFocus:0,algorithm:5,editorReady:true,focusButtonHeld:false,shiftHeld:false,saveOverlayLast:null});globalThis.__testLayers.model.active=false;globalThis.__testSequence.model.active=true;globalThis.__testSequence.model.held=false;globalThis.__testSequence.model.pad=-1;P.split_mode.value=6;P.algorithm.value=5;
+ lfo.model.data={selected:0,values:Array.from({length:8},(_,i)=>[i===0?301:0,0,1,2,.7,0,0,3,0,0,-1,0]),parts:[0,1,2,3,4],engines:[-1,5],allowed:[0,301],primary:5};
+ state.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='LFO SCOPE');assert(state.settingsPage>=0);assert.equal(globalThis.__testTools.categoryFor(api.page),3);api.ui.requested=false;api.capture();assert(writes.some(([k,v])=>k==='lfo_scope_enable'&&v==='1'));
+ api.read();assert(api.ui.packet);let at=drawWrites.length;api.draw();let painted=drawWrites.slice(at);assert(titleText(painted).includes('LFO SCOPE'));assert(hasAnyRightFraction(painted));assert(painted.some(w=>w[0]==='print'&&String(w[3]).includes('1-4')));assert(painted.filter(w=>w[0]==='print').every(w=>w[1]>=0&&w[1]+String(w[3]).length*6<=128&&w[2]>=0&&w[2]+7<=64));
+ at=drawWrites.length;api.draw();assert.equal(drawWrites.length,at,'Unchanged history never repaints the screen');
+ const oldTick=api.ui.packet.tick;api.ui.packet.tick++;api.ui.packet.rows[7].phase=.8;at=drawWrites.length;api.draw();assert.equal(drawWrites.length,at,'Hidden phase/clock updates never repaint unchanged traces');api.ui.packet.tick=oldTick;
+ const trace=api.ui.packet.rows[0],oldHistory=trace.history;trace.history='c040'+trace.history.slice(4);at=drawWrites.length;api.draw();const delta=drawWrites.slice(at);assert(!delta.some(w=>w[0]==='clear'),'Moving traces preserve static labels');assert(delta.some(w=>w[0]==='rect'),'Changed graph pixels are flushed');trace.history=oldHistory;
+ at=drawWrites.length;assert(api.handle(0xb0,3,127));assert(api.ui.detail);api.draw();painted=drawWrites.slice(at);assert(painted.some(w=>w[0]==='print'&&String(w[3]).includes('LAST HIT ')));
+ api.handle(0xb0,3,127);assert(api.ui.detail,'Duplicate button-down cannot toggle twice');api.handle(0xb0,3,0);api.handle(0xb0,51,127);assert(!api.ui.detail);
+ const bankAt=drawWrites.length;for(let i=0;i<7;++i)api.handle(0xb0,14,1);assert.equal(lfo.model.data.selected,7);assert(writes.some(([k,v])=>k==='lfo_scope_select'&&v==='8'));assert(!writes.some(([k])=>/^lfo[1-8]_/.test(k)),'Scope never writes an LFO recipe');
+ assert(drawWrites.slice(bankAt).some(w=>w[0]==='print'&&String(w[3]).includes('5-8')));
+ const kept=api.ui.packet;for(const bad of [{...packet,clip:1},{...packet,mode:0},{...packet,epoch:-1},{...packet,rows:packet.rows.slice(1)},{...packet,rows:packet.rows.map((r,i)=>i?r:{...r,history:'x'.repeat(257)})}]){globalThis.host_module_get_param=k=>k==='lfo_scope_state'?JSON.stringify(bad):oldGet(k);api.read();assert.equal(api.ui.packet,kept);}
+ state.view='main';api.capture();assert(writes.some(([k,v])=>k==='lfo_scope_enable'&&v==='0'));assert.equal(api.ui.packet,null);
+ globalThis.host_module_get_param=oldGet;globalThis.host_module_set_param_blocking=oldSet;Object.assign(state,previous);
+ console.log('LFO scope UI: all-mode navigation, bank/zoom/Back, actual hit readout, bounded cache redraws, recipe isolation and stale/malformed guards: PASS');
+}
+
+// The real native chunk/poll packets drive a steady Scope view with no new
+// per-frame serial query sweep. A failed slow packet keeps the complete trace.
+if(process.env.S3G_THRU_LFO_SCOPE_FIXTURE){
+ const file=process.env.S3G_THRU_LFO_SCOPE_FIXTURE+'.ui.json';
+ if(fs.existsSync(file)){
+  const f=JSON.parse(fs.readFileSync(file,'utf8')),previousGet=globalThis.host_module_get_param,previousSet=globalThis.host_module_set_param_blocking,oldNow=Date.now,transport=globalThis.__testUiPolling,scope=globalThis.__testLfoScope;
+  const flat=Object.assign({},...Object.values(f.poll).map(p=>p.values),...f.editor.map(p=>Object.fromEntries(Object.entries(p.values).map(([k,v])=>[k,String(v)]))));let now=1000,reads=[];
+  globalThis.host_module_get_param=key=>{reads.push(key);if(key.startsWith('ui_poll_'))return JSON.stringify(f.poll[key.slice(8)]||{v:1,values:{}});if(key.startsWith('ui_editor_chunk:'))return JSON.stringify(f.editor[Number(key.slice(16))]);return flat[key]??previousGet(key);};
+  globalThis.host_module_set_param_blocking=(key,value)=>key.startsWith('lfo_scope_')?true:previousSet(key,value);Date.now=()=>now;
+  globalThis.init();const state=globalThis.__testFx.state();state.view='settings';state.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='LFO SCOPE');assert(state.settingsPage>=0);transport.supported=true;transport.editorPending=false;scope.ui.detail=false;scope.ui.renderKey='';
+  let maxReads=0,scopePolls=0;for(let i=0;i<75;++i){reads=[];now+=20;globalThis.tick();if(i>5){maxReads=Math.max(maxReads,reads.length);assert(reads.length<=2,'Scope steady-frame query budget: '+reads.join(','));}scopePolls+=reads.filter(k=>k==='ui_poll_scope').length;}
+  assert(scopePolls>=15&&scopePolls<=26,JSON.stringify({scopePolls,view:state.view,page:globalThis.__testSplit.pages()[state.settingsPage]?.title,requested:scope.ui.requested,ready:state.editorReady,ticks:state.ticks,mode:globalThis.__testParams.split_mode.value}));assert(scope.ui.packet?.rows[0].hit!=='0');assert(scope.ui.requested);assert.equal(state.view,'settings');assert(globalThis.__testSplit.pages()[state.settingsPage].lfoScope);
+  Date.now=oldNow;globalThis.host_module_get_param=previousGet;globalThis.host_module_set_param_blocking=previousSet;
+  console.log('Native Scope timing: actual DSP chunks/polls, '+scopePolls+' scope snapshots/75 ticks, max '+maxReads+' synchronous queries per steady frame: PASS');
+ }
 }

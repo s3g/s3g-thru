@@ -439,6 +439,7 @@
 
     std::array<float,2> parameterDisplayWindow(const Engine::Controls& c,int part=0) const
     {
+        if(c.algorithm==Engine::PlaybackAlgorithm::slices&&c.sampleRegionMode!=Engine::RegionMode::equal)return {0,1};
         if(Engine::sourceFree(c.algorithm))return {0,1};
         const auto first=splitEnabled&&!sharedDual?static_cast<std::size_t>(firstLaneForPart(part)):0u;
         const auto last=splitEnabled&&!sharedDual?first+(isQuad()?1u:2u):kLaneCount;
@@ -457,6 +458,7 @@
             :(clipPlaying?clipControls:controls);
         applyControlLfoWindow(c,part,!sequenceMode());
         auto result=parameterDisplayWindow(c,part);
+        if(c.algorithm==Engine::PlaybackAlgorithm::slices&&c.sampleRegionMode!=Engine::RegionMode::equal)return result;
         bool active=false;
         for(const auto& voice:voices) {
             if(!voice.active||(splitEnabled&&voice.part!=part)||(!voice.held&&voice.envelope<=.00001f))continue;

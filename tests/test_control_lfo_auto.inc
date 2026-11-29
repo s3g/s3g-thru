@@ -23,9 +23,12 @@ void testControlLfoAuto() {
       for (int n = 0; n <= 200; ++n) {
         const float value = mapped(d, base, {0, float(n) / 100 - 1, 1});
         assert(std::isfinite(value) && value >= d.low - 1e-4f &&
-               value <= d.high + 1e-4f && value > previous);
+               value <= d.high + 1e-4f &&
+               (d.stepped ? value >= previous : value > previous));
+        if(d.stepped)assert(value==std::round(value));
         previous = value;
       }
+      assert(previous==d.high);
     }
   }
   auto t = splitFixture();

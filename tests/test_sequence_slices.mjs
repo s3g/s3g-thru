@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {sequenceSliceMap,sequenceSliceSelection} from '../src/assets/composer/sequence-slices.mjs';
+import {activeSliceMap,sequenceSliceMap,sequenceSliceSelection} from '../src/assets/composer/sequence-slices.mjs';
 import {describeMovePages} from '../src/assets/composer/move-pages.mjs';
 import {newComposition,clone,validateComposition} from '../src/assets/composer/format.mjs';
 import {lockBinding,lockState,liveDiff,LiveEdits} from '../src/assets/composer/live.mjs';
@@ -38,3 +38,15 @@ console.log('Sequence slice portable/live diffs: independent parent and Burst ad
 const errors=[],messages=[],connection={client:'slice-test',connected:true,pending:false,send:(k,v)=>messages.push(v)},edits=new LiveEdits(connection,(message,kind)=>errors.push({message,kind}));
 edits.reset(original,0);edits.push('s',[0,0,3913,3,0]);edits.flush();const serial=Number(messages[0].split('|')[1]);edits.acknowledge([serial*2],[[serial,'Slice is not available']]);assert.equal(errors[0].kind,'parameter-rejected');edits.close();
 console.log('Sequence slice stale-map rejection: native reason retained without treating it as a disconnected editor: PASS');
+
+// Equal count never masquerades as the active File/Edited/Transient count.
+const display=clone(frame);display.document.clips[0].parts[0].engine='slices';
+const params=display.document.clips[0].parts[0].parameters;params.slice_region_mode=3;params.slice_regions=16;params.field=.2;params.locus=.1;
+display.sampleMarkers[0].edited=Array.from({length:6},(_,i)=>({position:.2+i*.1,label:''}));display.sampleMarkers[0].editedEnd=.8;
+const active=activeSliceMap(display,0);assert.equal(active.count,6);assert.equal(active.end,.8);assert.equal(sequenceSliceSelection(display,0,0,0,6).end,.8);
+let controls=describeMovePages(display.document.clips[0],0,120,{__sampleMarkers:display.sampleMarkers,__sliceLane:1}).find(p=>p.title==='SLICE SOURCE').cells;
+assert.equal(controls[1].key,'slice_map_count');assert.equal(controls[1].value,6);assert(controls[1].readOnly);assert.equal(controls[2].value,3);assert(controls[2].readOnly);
+const engine=describeMovePages(display.document.clips[0],0,120,{__sampleMarkers:display.sampleMarkers,__sliceLane:1}).find(p=>p.title==='ENGINE');assert(!engine.cells[1]&&!engine.cells[2]);
+params.slice_region_mode=0;params.slice_regions=6;controls=describeMovePages(display.document.clips[0],0,120).find(p=>p.title==='SLICE SOURCE').cells;assert.equal(controls[1].key,'slice_regions');assert.equal(controls[1].value,6);assert(!controls[1].readOnly);
+display.document.clips[0].mode='single';display.patches=[2];display.sampleMarkers[2]={file:[{position:0},{position:.5}],fileEnd:1};params.slice_region_mode=2;assert.equal(activeSliceMap(display,0).count,2);
+console.log('Slice Source browser: actual counts, read-only source controls, full marked windows, terminal boundaries and selected lane ownership: PASS');

@@ -36,9 +36,9 @@ void testSliceMarkersAndMaps() {
     for(std::size_t at=0;at<bytes.size();at+=37) {
         const auto parsed=readWaveSliceMarkers(bytes.data(),at,1,8192);assert(validSliceMap(parsed));
     }
-    std::vector<std::uint32_t> many;for(int i=1;i<=100;++i)many.push_back(i*64);
+    std::vector<std::uint32_t> many;for(int i=1;i<=160;++i)many.push_back(i*32);
     bytes=sliceWave(many);map=readWaveSliceMarkers(bytes.data(),bytes.size(),1,8192);
-    assert(map.count==64&&map.overflow&&validSliceMap(map));
+    assert(map.count==128&&map.overflow&&validSliceMap(map));
     assert(!addSlicePoint(map,.99f,1.f/8192));
     map={};map.count=2;map.points={{0,.5f,1}};
     assert(addSlicePoint(map,.25f,1.f/8192)&&map.count==3&&map.points[1]==.25f);
@@ -196,7 +196,7 @@ void testSliceEditorPersistence() {
     assert(!std::strcmp(copied.edited.labels[1].data(),"Clap")&&copied.file.count==3&&copied.file.points==lane.file.points);
     auto* f=std::fopen(path.c_str(),"rb");assert(f);std::fseek(f,0,SEEK_END);const auto size=std::ftell(f);std::rewind(f);
     SliceBytes bytes(static_cast<std::size_t>(size)-4);assert(std::fread(bytes.data(),1,bytes.size(),f)==bytes.size());std::fclose(f);
-    assert(bytes[8]==64);stripLayersExtension(bytes);assert(bytes[8]==36);stripSliceExtension(bytes);assert(bytes[8]==35);
+    assert(bytes[8]==72);stripLayersExtension(bytes);assert(bytes[8]==36);stripSliceExtension(bytes);assert(bytes[8]==35);
     std::uint32_t checksum=2166136261u;for(auto b:bytes){checksum^=b;checksum*=16777619u;}
     f=std::fopen(path.c_str(),"wb");assert(f);assert(std::fwrite(bytes.data(),1,bytes.size(),f)==bytes.size());assert(writeU32(f,checksum));std::fclose(f);
     assert(fresh->readClipFileFromPath(path.c_str()));assert(!fresh->clipSlots[9].sliceLanes[2].edited.count);
@@ -205,8 +205,15 @@ void testSliceEditorPersistence() {
         assert(fresh->slicePreRoll(laneIndex,1)==1); // legacy Transients, regardless of part
         assert(fresh->slicePreRoll(laneIndex,0)==0&&fresh->slicePreRoll(laneIndex,2)==0);
     }
+    // A genuine 64-capacity SLC1 payload must consume its fixed old record
+    // counts, even though the in-memory maps now have room for 128 slices.
+    f=std::tmpfile();assert(f);assert(writeU32(f,0x31434c53u));
+    for(const auto& clip:t->clipSlots)for(const auto& oldLane:clip.sliceLanes){assert(writeF32(f,oldLane.preRollMs));for(const auto* map:{&oldLane.edited,&oldLane.file}){assert(writeU32(f,map->count));assert(writeU32(f,map->overflow));for(int j=0;j<65;++j)assert(writeF32(f,map->points[j]));for(int j=0;j<64;++j)assert(writeBytes(f,map->labels[j].data(),24));}}
+    std::rewind(f);assert(fresh->readSliceExtension(f,fresh->clipSlots));assert(fresh->clipSlots[9].sliceLanes[2].edited.count==3&&!std::strcmp(fresh->clipSlots[9].sliceLanes[2].edited.labels[1].data(),"Clap"));std::fclose(f);
+    auto& big=t->clipSlots[1].sliceLanes[0].edited;big.count=128;for(int j=0;j<=128;++j)big.points[j]=float(j)/128;std::snprintf(big.labels[127].data(),24,"Final slice");
+    assert(t->writeClipFile());assert(fresh->readClipFileFromPath(path.c_str()));assert(fresh->clipSlots[1].sliceLanes[0].edited.count==128&&!std::strcmp(fresh->clipSlots[1].sliceLanes[0].edited.labels[127].data(),"Final slice"));
     f=std::tmpfile();assert(f);assert(t->writeSliceExtension(f,t->clipSlots));std::rewind(f);
-    assert(fresh->readSliceExtension(f,fresh->clipSlots));std::fseek(f,8,SEEK_SET);assert(writeU32(f,65));std::rewind(f);
+    assert(fresh->readSliceExtension(f,fresh->clipSlots));std::fseek(f,8,SEEK_SET);assert(writeU32(f,129));std::rewind(f);
     assert(!fresh->readSliceExtension(f,fresh->clipSlots));std::fclose(f);
     t->persistentStateDirty=false;t.reset();fresh.reset();removeBackgroundTestDirectory(dir);
     std::puts("s3g Thru slice storage: full checksummed format-36 bank, per-clip/lane labels/edits/pre-roll, genuine format-35 migration and corrupt-map rejection: PASS");

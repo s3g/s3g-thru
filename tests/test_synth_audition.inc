@@ -69,3 +69,33 @@ void testSynthDrumAudition() {
   }
   std::puts("Synth Drum audition: eleven legacy Drum, six WT Drum and independent FM Drum starts retain exact file attack/body/stereo and peak through the real render route; silent pre-roll, early cancel, tail-safe restart, unchanged WAVs, loop onset and Panic: PASS");
 }
+void testSynthBuildersNative() {
+  using namespace s3g_thru_synth;
+  char dir[]="/tmp/thru-builder-native.XXXXXX";assert(mkdtemp(dir));
+  auto t=std::make_unique<ThruInstance>();assert(t->prepare(dir));t->stopBackgroundWork();
+  assert(t->persistencePath("captures/Synths",t->synthDirectory.data(),t->synthDirectory.size()));
+  const std::string path=std::string(dir)+"/input\"quoted.wav";
+  std::vector<float> left(22050),right(left.size());for(std::size_t i=0;i<left.size();++i){left[i]=.2f*std::sin(i*.05f);right[i]=-.8f*left[i];}
+  assert(ThruInstance::writeStereoWavFile(left.data(),right.data(),left.size(),44100,path.c_str(),(path+".tmp").c_str(),true));
+  setParam(t.get(),"synth_open","1");setParam(t.get(),"synth_type","18");setParam(t.get(),"synth_build_input_file",path.c_str());setParam(t.get(),"synth_build","0,8");
+  assert(t->synthWorker->state.load()==Worker::idle&&!t->synthWantsRender);
+  setParam(t.get(),"synth_render","1");
+  for(int i=0;i<10000&&!t->synthReady();++i){renderSplit(*t,1);usleep(250);}
+  assert(t->synthReady()&&t->synthWorker->audio[t->synthActive].markers.size()==8);
+  char state[8192]{};assert(t->formatSynth(state,sizeof(state))>0);auto packet=s3g_thru_json::parse(state);assert(packet.at("slices").number()==8&&packet.at("slice").number()==1);
+  t->synthPreviewGain=0;setParam(t.get(),"synth_slice","8");const auto start=t->synthPosition,end=t->synthSliceEnd;assert(start>0&&end>start);
+  renderSplit(*t,1);assert(std::abs(t->directPreview[0][0])<1e-7f&&t->synthPosition==start);
+  for(int i=0;i<500&&t->synthPreviewWanted;++i)renderSplit(*t,1);
+  assert(!t->synthPreviewWanted&&t->synthPosition==end);
+  for(int i=0;i<10;++i)renderSplit(*t,1);
+  assert(t->synthPreviewGain==0);
+  setParam(t.get(),"synth_name","Native bank");setParam(t.get(),"synth_save","1");
+  for(int i=0;i<12000&&(!t->synthLastSaved[0]||!t->fileSliceMaps[0].count);++i){renderSplit(*t,1);usleep(250);}
+  if(!t->synthLastSaved[0]||t->fileSliceMaps[0].count!=8)std::fprintf(stderr,"Builder save/load: %s / %s / state %d\n",t->synthMessage.data(),t->synthLastSaved.data(),t->sampleLoadState.load());
+  assert(t->synthLastSaved[0]&&t->engine.laneLoaded(0)&&t->fileSliceMaps[0].count==8);
+  setParam(t.get(),"synth_restore","1");for(int i=0;i<10000&&std::strcmp(t->synthMessage.data(),"RECIPE OPENED");++i){renderSplit(*t,1);usleep(250);}
+  assert(!std::strcmp(t->synthMessage.data(),"RECIPE OPENED")&&std::string(t->synthBuildPaths[0].data())==path);
+  assert(t->formatSynth(state,sizeof(state))>0&&s3g_thru_json::parse(state).at("primary").string()=="inputquoted.wav");
+  t->persistentStateDirty=false;t.reset();std::filesystem::remove_all(dir);
+  std::puts("Sample builder native path: explicit render, recipe/UI snapshot, bounded click-safe slice audition, naming, save and lane/marker loading: PASS");
+}

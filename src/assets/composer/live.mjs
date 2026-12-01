@@ -35,17 +35,19 @@ export function liveDiff(before,after){
 }
 export class LiveEdits {
  constructor(connection,onError=()=>{}){this.connection=connection;this.onError=onError;this.sequence=0;this.acknowledged=0;this.queue=new Map();this.inflight=new Map();this.baseline=null;this.active=-1;this.timer=setInterval(()=>this.flush(),16);}
- reset(doc,active,patches=[],entries=[]){this.patches=patches;this.entries=entries;this.baseline=clone(doc);this.active=active;this.queue.clear();this.inflight.clear();}
+ reset(doc,active,patches=[],entries=[],scope=null){this.scope=scope;this.patches=patches;this.entries=entries;this.baseline=clone(doc);this.active=active;this.queue.clear();this.inflight.clear();}
  update(doc){if(!this.baseline)return;const changes=liveDiff(this.baseline,doc);if(changes===null){this.onError('Source or layout changed. Apply this draft to load it onto Move.');return;}for(const edit of changes)this.queue.set(edit.key,edit);this.baseline=clone(doc);}
  push(kind,values,key=kind){this.queue.set(key,{kind,values});}
  flush(){
   if(!this.connection.connected||this.connection.pending||this.active<0)return;
   const now=Date.now();
-  for(const [id,entry]of this.inflight)if(now-entry.at>700){if(++entry.tries>5){this.inflight.delete(id);this.onError('Move did not acknowledge an edit. Reconnect the live panel.');}else{entry.at=now;this.connection.send('composer_edit',entry.packet);}}
+  for(const [id,entry]of this.inflight)if(now-entry.at>700){if(++entry.tries>5){this.inflight.delete(id);this.onError('Move did not acknowledge an edit. Reconnect the live panel.');}else{entry.at=now;this.connection.send(entry.key||'composer_edit',entry.packet);}}
   // Limit bursts on the same serialized control path as audio/MIDI.
   let budget=2;
-  while(this.queue.size&&this.inflight.size<8&&budget--){const[key,edit]=this.queue.entries().next().value;this.queue.delete(key);const id=++this.sequence,packet=[this.connection.client,id,edit.kind,this.active,...edit.values,...(edit.kind==='p'?[this.patches?.[edit.values[0]]??-1,this.entries?.[edit.values[0]]??-1]:[])].join('|');try{this.connection.send('composer_edit',packet);this.inflight.set(id,{packet,kind:edit.kind,at:now,tries:0});}catch(e){this.onError(e.message);}}
+  while(this.queue.size&&this.inflight.size<8&&budget--){const[key,edit]=this.queue.entries().next().value;this.queue.delete(key);const id=++this.sequence,packet=[this.connection.client,id,edit.kind,this.active,...edit.values,...(edit.kind==='p'?[this.patches?.[edit.values[0]]??-1,this.entries?.[edit.values[0]]??-1]:[])].join('|');try{const wire=this.wire(packet);this.connection.send(wire.key,wire.value);this.inflight.set(id,{packet:wire.value,key:wire.key,kind:edit.kind,at:now,tries:0});}catch(e){this.onError(e.message);}}
  }
+ wire(packet){return this.scope?{key:'composer_edit_scoped',value:this.scope.project+','+this.scope.owner+'|'+packet}:{key:'composer_edit',value:packet};}
+ sendDirect(packet){const w=this.wire(packet);this.connection.send(w.key,w.value);}
  acknowledge(receipts=[],errors=[]){const reasons=new Map(errors);let changed=false;for(const value of receipts){const id=Math.floor(value/2);if(this.inflight.has(id)){changed=true;this.acknowledged=Math.max(this.acknowledged,id);}const kind=this.inflight.get(id)?.kind;if(this.inflight.delete(id)&&value%2===0){this.queue.clear();const reason=reasons.get(id);this.onError(reason||'Move rejected an edit: its context changed or a recording/file operation is active. Finish the operation, then reconnect.',((kind==='p'||kind==='s')&&reason||kind==='mode')?'parameter-rejected':kind);}}return changed;}
  invalidate(){this.queue.clear();this.inflight.clear();this.baseline=null;this.active=-1;}
  get pending(){return this.queue.size>0||this.inflight.size>0;}

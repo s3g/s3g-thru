@@ -1,9 +1,23 @@
+import {compileWarp} from './warps.mjs';
+function updateWarp(clock,values){const key=(values||[]).join(',');if(key!==clock.warpKey){clock.warp=compileWarp(values?.length===34?values:undefined);clock.warpKey=key;clock.phases=[];}}
+export function swingPhase(phase,amount=.5,inverse=false){
+ const s=Math.max(.5,Math.min(.75,amount));if(s===.5)return phase;
+ const pair=2*Math.floor(phase/2),x=phase-pair;
+ return pair+(inverse?(x<2*s?x/(2*s):1+(x-2*s)/(2*(1-s))):(x<1?x*2*s:2*s+(x-1)*2*(1-s)));
+}
+export function swingClip(time,span,subdivision,amount=.5,inverse=false){
+ if(amount===.5||!(span>0)||!(subdivision>0))return time;
+ time=Math.max(0,Math.min(span,time));const tail=2*subdivision*Math.floor(span/(2*subdivision));
+ if(time>=tail&&span>tail){const length=(span-tail)/subdivision,mapped=swingPhase(length,amount),x=(time-tail)/subdivision;
+  return tail+(inverse?swingPhase(x*mapped/length,amount,true):swingPhase(x,amount)*length/mapped)*subdivision;}
+ return swingPhase(time/subdivision,amount,inverse)*subdivision;
+}
 // A device-authored route avoids guessing random, vertical or rotated traversal.
 export class StepClock {
  constructor(now=()=>performance.now()){this.now=now;this.offset=Infinity;this.anchor=null;this.phases=[];this.emission=-Infinity;this.epoch=null;}
  ingest(status){const c=status.sequenceClock;if(!c||!Array.isArray(c.lanes)||c.lanes.length!==4||!Number.isFinite(c.at)||!Number.isFinite(status.emittedAt))return false;
   if(this.epoch===status.epoch&&status.emittedAt<this.emission)return false;this.epoch=status.epoch;this.emission=status.emittedAt;
-  const received=this.now(),offset=received-status.emittedAt;this.offset=Math.min(this.offset,offset);
+  updateWarp(this,c.warps);const received=this.now(),offset=received-status.emittedAt;this.offset=Math.min(this.offset,offset);
   const identity=`${status.epoch}:${c.clip}:${c.launch}`;
   if(this.anchor?.identity!==identity){this.phases=[];this.offset=offset;}
   this.anchor={...c,identity,localAt:c.at+this.offset,received};return true;
@@ -12,8 +26,8 @@ export class StepClock {
   return a.lanes.map((lane,p)=>{if(!Number.isFinite(lane.phase)||!(lane.stepMs>0)||!Array.isArray(lane.cells))return -1;
    const desired=lane.phase+Math.max(0,now-a.localAt)/lane.stepMs;
    const old=this.phases[p];let phase=desired;
-   if(old&&old.stepMs===lane.stepMs&&now>=old.at){const predicted=old.phase+(now-old.at)/lane.stepMs;const correction=Math.max(-.08,Math.min(.08,desired-predicted));phase=Math.max(old.phase,predicted+correction);if(Math.abs(desired-predicted)>2)phase=desired;}
-   phase=Math.max(phase,Math.floor(lane.phase));this.phases[p]={phase,at:now,stepMs:lane.stepMs};const index=Math.floor(phase+1e-8)-Math.floor(lane.phase+1e-8);return index>=0&&index<lane.cells.length?lane.cells[index]:-1;
+   if(old&&old.stepMs===lane.stepMs&&old.swing===(a.swing??.5)&&now>=old.at){const predicted=old.phase+(now-old.at)/lane.stepMs;const correction=Math.max(-.08,Math.min(.08,desired-predicted));phase=Math.max(old.phase,predicted+correction);if(Math.abs(desired-predicted)>2)phase=desired;}
+   phase=Math.max(phase,Math.floor(lane.phase));this.phases[p]={phase,at:now,stepMs:lane.stepMs,swing:a.swing??.5};const warpPhase=x=>this.warp.map(x*(lane.rateBeats||1),true)/(lane.rateBeats||1);const index=Math.floor(swingPhase(warpPhase(phase),a.swing??.5,true)+1e-8)-Math.floor(swingPhase(warpPhase(lane.phase),a.swing??.5,true)+1e-8);return index>=0&&index<lane.cells.length?lane.cells[index]:-1;
   });
  }
 }
@@ -22,8 +36,8 @@ export class StepClock {
 export class ClipClock {
  constructor(now=()=>performance.now()){this.now=now;this.offset=Infinity;this.anchor=null;}
  ingest(status){const c=status.sequenceClock;if(!c||!Number.isFinite(c.positionMs)||!Number.isFinite(c.at)||!Number.isFinite(status.emittedAt))return;
- const received=this.now(),identity=status.epoch+':'+c.clip+':'+c.launch;if(this.anchor?.identity!==identity)this.offset=Infinity;
+ updateWarp(this,c.warps);const received=this.now(),identity=status.epoch+':'+c.clip+':'+c.launch;if(this.anchor?.identity!==identity)this.offset=Infinity;
  if(this.anchor?.identity===identity&&c.at<this.anchor.at)return;this.offset=Math.min(this.offset,received-status.emittedAt);this.anchor={...c,identity,localAt:c.at+this.offset,received};
  }
- position(clip,span,now=this.now()){const a=this.anchor;if(!a||a.clip!==clip||!a.transport||now-a.received>750||now-a.localAt>750)return null;return ((a.positionMs+Math.max(0,now-a.localAt)*a.speed)%span+span)%span;}
+ position(clip,span,now=this.now()){const a=this.anchor;if(!a||a.clip!==clip||!a.transport||now-a.received>750||now-a.localAt>750)return null;const physical=this.warp.clip(swingClip(a.positionMs,span,a.subdivisionMs,a.swing??.5),span,a.subdivisionMs*4)+Math.max(0,now-a.localAt)*a.speed;return swingClip(this.warp.clip(((physical%span)+span)%span,span,a.subdivisionMs*4,true),span,a.subdivisionMs,a.swing??.5,true);}
 }

@@ -500,6 +500,6 @@ bool restoreLayersJson(const char *json) {
   layersLive = layersRecorded = next;
   layersOverrides.reset();
   clearLayersTouches();
-  layersRack.prime(layersLive);
+  if(!projectValidationOnly)layersRack.prime(layersLive);
   return true;
 }

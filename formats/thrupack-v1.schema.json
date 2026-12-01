@@ -558,6 +558,14 @@
             "lowform"
           ]
         },
+        "materialLane": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "materialLegato": {
+          "type": "boolean"
+        },
         "pressure": {
           "type": "number",
           "minimum": 0,
@@ -656,7 +664,8 @@
                 "partials-parameter",
                 "lowform-parameter",
                 "reson-density",
-                "source-parameter"
+                "source-parameter",
+                "timing"
               ]
             },
             "key": {
@@ -733,7 +742,8 @@
             "quad",
             "bank",
             "layers",
-            "sequence"
+            "sequence",
+            "material"
           ]
         },
         "sources": {
@@ -813,6 +823,172 @@
         },
         "parameters": {
           "$ref": "#/$defs/parameters"
+        },
+        "material": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "play": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "rate": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "spread": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "join": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 64
+            },
+            "lanes": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "engine": {
+                        "enum": [
+                          "sample",
+                          "grains",
+                          "weave",
+                          "pulsar",
+                          "texture",
+                          "cutups",
+                          "glitch",
+                          "wavesets"
+                        ]
+                      },
+                      "spread": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "pan": {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1
+                      },
+                      "parameters": {
+                        "$ref": "#/$defs/parameters"
+                      }
+                    },
+                    "required": [
+                      "engine",
+                      "spread"
+                    ]
+                  }
+                ]
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "required": [
+            "play",
+            "rate",
+            "spread",
+            "join"
+          ]
+        },
+        "warps": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "cycle": {
+              "enum": [
+                1,
+                2,
+                4,
+                8,
+                16,
+                32
+              ]
+            },
+            "passes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "off",
+                      "curve",
+                      "euclidean"
+                    ]
+                  },
+                  "from": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 0.99
+                  },
+                  "to": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 1
+                  },
+                  "divisions": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16
+                  },
+                  "shape": {
+                    "type": "number",
+                    "minimum": 0.33,
+                    "maximum": 3
+                  },
+                  "grid": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 64
+                  },
+                  "pulses": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 64
+                  },
+                  "mix": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "type",
+                  "from",
+                  "to",
+                  "divisions",
+                  "shape",
+                  "grid",
+                  "pulses",
+                  "mix"
+                ]
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "required": [
+            "enabled",
+            "cycle",
+            "passes"
+          ]
         },
         "sequence": {
           "type": "object",

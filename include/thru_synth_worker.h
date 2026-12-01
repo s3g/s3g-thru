@@ -1,6 +1,7 @@
 #pragma once
 #include "thru_background_thread.h"
 #include "thru_spline.h"
+#include "thru_sample_build.h"
 #include "thru_storage.h"
 #include "thru_thread_signal.h"
 #include <atomic>
@@ -22,6 +23,8 @@ public:
     Operation op = generate;
     int slot = 0, lane = 0, clip = 0;
     bool load = false, embeddedSource = false, embeddedImpulse = false;
+    std::uint64_t project=0;
+    int mode=0;
     std::uint64_t sourceEpoch = 0, impulseEpoch = 0;
     std::uint64_t revision = 0;
     float rate = 44100;
@@ -34,6 +37,7 @@ public:
   } request;
   std::array<Audio, 3> audio;
   Recipe restored;
+  std::array<char,768> restoredBuildInput{},restoredBuildTarget{};
   std::array<char, 512> savedPath{};
   std::array<char, 96> error{};
   bool success = false;
@@ -255,6 +259,14 @@ private:
              !cancel.load(std::memory_order_relaxed);
       }
     }
+    if(ok&&isSampleBuilder(sound.recipe.type)) {
+      std::vector<std::uint8_t> manifest;
+      for(const auto& path:{sound.buildInput,sound.buildTarget}){put(manifest,std::uint32_t(path.size()));manifest.insert(manifest.end(),path.begin(),path.end());}
+      s3g_thru_wave::raw(file,"sgBi",4);s3g_thru_wave::put(file,std::uint32_t(manifest.size()));
+      if(!manifest.empty())ok=std::fwrite(manifest.data(),1,manifest.size(),file)==manifest.size();
+      if(manifest.size()&1)s3g_thru_wave::raw(file,"\0",1);
+    }
+    if(ok&&!sound.markers.empty())s3g_thru_wave::appendMarkers(file,sound.markers,frames);
     ok = s3g_thru_storage::closeFile(file, temp.data(), ok) && ok;
     guard.file = nullptr;
     ok = ok && !cancel.load(std::memory_order_relaxed);
@@ -296,8 +308,9 @@ private:
               !std::memcmp(prefix + 8, "WAVE", 4);
     struct stat status {};
     ok = ok && ::fstat(fileno(file), &status) == 0 && status.st_size >= 44;
+    restoredBuildInput={};restoredBuildTarget={};
     bool found = false;
-    while (ok && !found) {
+    while (ok) {
       unsigned char chunk[8];
       if (std::fread(chunk, 1, 8, file) != 8)
         break;
@@ -311,7 +324,7 @@ private:
         break;
       }
       if (!std::memcmp(chunk, "sgSy", 4)) {
-        if (size != recipeBytes && size != hybridRecipeBytes && size != wtRecipeBytes && size != previousRecipeBytes &&
+        if (size != buildRecipeBytes && size != recipeBytes && size != hybridRecipeBytes && size != wtRecipeBytes && size != previousRecipeBytes &&
             size != thirdRecipeBytes && size != fourthRecipeBytes &&
             size != fifthRecipeBytes && size != sixthRecipeBytes &&
             size != seventhRecipeBytes && size != eighthRecipeBytes &&
@@ -322,7 +335,23 @@ private:
         std::vector<std::uint8_t> bytes(size);
         found = std::fread(bytes.data(), 1, size, file) == size &&
                 decode(bytes.data(), bytes.size(), restored);
-        break;
+        if(!found){ok=false;break;}
+        if(size&1u)std::fseek(file,1,SEEK_CUR);
+        continue;
+      }
+      if(!std::memcmp(chunk,"sgBi",4)) {
+        if(size>1544){ok=false;break;}
+        std::vector<unsigned char> bytes(size);
+        if(std::fread(bytes.data(),1,size,file)!=size){ok=false;break;}
+        std::size_t at=0;
+        for(auto* path:{&restoredBuildInput,&restoredBuildTarget}) {
+          if(at+4>size){ok=false;break;}const auto n=le32(bytes.data()+at);at+=4;
+          if(n>=path->size()||at+n>size){ok=false;break;}
+          for(std::size_t i=0;i<n;++i){if(bytes[at+i]==0)ok=false;(*path)[i]=char(bytes[at+i]);}at+=n;
+        }
+        if(at!=size)ok=false;
+        if(size&1u)std::fseek(file,1,SEEK_CUR);
+        continue;
       }
       if (std::fseek(file, long(size + (size & 1u)), SEEK_CUR) != 0) {
         ok = false;
@@ -362,6 +391,7 @@ private:
       try {
         if (self.request.op == generate) {
           auto &out = self.audio[self.request.slot];
+          out.markers.clear();out.buildInput.clear();out.buildTarget.clear();
           out.source.reset();
           out.impulse.reset();
           for (auto &input : out.inputs)
@@ -394,6 +424,11 @@ private:
           if ((needsSource && !source) || (needsImpulse && !impulse))
             std::snprintf(self.error.data(), self.error.size(),
                           "Cannot read selected source file");
+          if(isSampleBuilder(self.request.recipe.type)) {
+            std::string failure;
+            self.success=s3g_thru_build::render(self.request.recipe,self.request.source.data(),self.request.impulse.data(),self.request.rate,out,[&]{return !self.running_.load(std::memory_order_relaxed)||self.cancel.load(std::memory_order_relaxed);},[&](unsigned value){self.progress.store(value,std::memory_order_relaxed);std::this_thread::yield();},failure);
+            if(!self.success){for(auto& c:failure)if(static_cast<unsigned char>(c)<32||c=='"'||c=='\\')c=' ';std::snprintf(self.error.data(),self.error.size(),"%.95s",failure.c_str());}
+          } else {
           self.success =
               hybridReady && (!needsSource || bool(source)) &&
               (!needsImpulse || bool(impulse)) &&
@@ -408,6 +443,7 @@ private:
                     std::this_thread::yield();
                   },
                   source.get(), impulse.get(), &hybridSources);
+          }
           if (self.success) {
             out.source = source;
             out.impulse = impulse;

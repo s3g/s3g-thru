@@ -2,6 +2,7 @@
 // and controller feedback stay separate from the values consumed by playback.
 bool midiPlaybackReadout(const ThruInstance &t, const MidiParameter &p,
                          int requestedPart, float &value) {
+  if(!std::strcmp(p.key,"tempo_bpm")){value=t.playbackTempoBpm();return t.timingBpmApplied||t.timingExternallyOwned();}
   const auto *clip = t.activeClipSlot();
   if (!t.clipPlaying || t.clipRecording || !clip || p.action)
     return false;

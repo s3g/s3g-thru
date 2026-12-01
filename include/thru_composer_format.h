@@ -18,8 +18,10 @@ inline constexpr const char *engines[]{
     "glitch",  "weave",      "wavesets", "prism",  "morph",   "texture",
     "formant", "stochastic", "pulsar",   "table",  "scanned", "fm",
     "noise",   "reson",      "partials", "lowform"};
+inline constexpr const char* materialEngines[]{
+    "sample", "grains", "weave", "pulsar", "texture", "cutups", "glitch", "wavesets"};
 inline constexpr const char *modes[]{"single", "split",  "shared-dual", "quad",
-                                     "bank",   "layers", "sequence"};
+                                     "bank",   "layers", "sequence", "material"};
 inline constexpr const char *pointTypes[]{
     "parameter",         "pressure",          "stack-position",
     "stack-hold",        "roll-position",     "roll-lane-position",
@@ -29,7 +31,7 @@ inline constexpr const char *pointTypes[]{
     "sequence-recipe",   "control-lfo",       "pooled-lfo",
     "table-parameter",   "scanned-parameter", "fm-parameter",
     "noise-parameter",   "reson-parameter",   "partials-parameter",
-    "lowform-parameter", "reson-density", "source-parameter"};
+    "lowform-parameter", "reson-density", "source-parameter", "timing"};
 inline constexpr const char *rates[]{"1/1",   "1/2",  "1/4",   "1/8", "1/16",
                                      "1/16T", "1/32", "1/32T", "1/64"};
 inline constexpr const char *directions[]{"forward", "backward", "ping-pong",
@@ -177,8 +179,10 @@ inline void parameters(const J &v, const std::string &where, bool trigLocks = fa
   need(v.objectValue().size() <= 943, where, "too many parameters");
   for (const auto &[key, x] : v.objectValue()) {
     const auto *p = parameter(key);
-    need(p && (soundParameter(*p) || (trigLocks && p->id==s3g_thru_sequence::sliceLockId)), where + "." + key,
-         "unsupported sound parameter");
+    // Routed mixer locks have stable IDs but no ordinary sound-base index.
+    need(p && (soundParameter(*p) ||
+               (trigLocks && !p->action && s3g_thru_sequence::soundDescriptor(p->id))),
+         where + "." + key, "unsupported sound parameter");
     number(x, where + "." + key, parameterBound(p->minimum),
            parameterBound(p->maximum), p->integer);
   }
@@ -365,7 +369,7 @@ inline void validate(const J &doc) {
        array(field(doc, "clips", "composition"), "clips", 64, 1)) {
     keys(c, "clip",
          {"id", "name", "mode", "sources", "parts", "parameters", "sequence",
-          "notes", "automation", "loop", "extensions"});
+          "notes", "automation", "loop", "warps", "material", "extensions"});
     const auto &id = string(field(c, "id", "clip"), "clip.id", 64);
     need(safeId(id) && clips.insert(id).second, "clips",
          "invalid or duplicate ID");
@@ -373,7 +377,7 @@ inline void validate(const J &doc) {
          "invalid saved name");
     const int mode = choice(field(c, "mode", "clip"), "clip.mode", modes);
     const int parts =
-        (mode == 0 || mode == 5) ? 1 : (mode == 3 || mode == 6) ? 4 : 2;
+        (mode == 0 || mode == 5 || mode == 7) ? 1 : (mode == 3 || mode == 6) ? 4 : 2;
     const auto &sources =
         array(field(c, "sources", "clip"), "clip.sources", 4, 4);
     for (const auto &source : sources) {
@@ -396,6 +400,35 @@ inline void validate(const J &doc) {
     }
     if (const auto *x = c.find("parameters"))
       parameters(*x, "clip.parameters");
+    if (const auto* m = c.find("material")) {
+      keys(*m, "clip.material", {"play", "rate", "spread", "join", "lanes"});
+      number(field(*m, "play", "material"), "material.play", 0, 1, true);
+      number(field(*m, "rate", "material"), "material.rate", 0, 5, true);
+      number(field(*m, "spread", "material"), "material.spread", 0, 100, true);
+      number(field(*m, "join", "material"), "material.join", 2, 64, true);
+      if (const auto* lanes = m->find("lanes")) {
+        for (const auto& lane : array(*lanes, "material.lanes", 4, 4)) {
+          if (lane.isNull()) continue;
+          keys(lane, "material.lane", {"engine", "spread", "pan", "parameters"});
+          choice(field(lane, "engine", "material.lane"), "material.lane.engine", materialEngines);
+          number(field(lane, "spread", "material.lane"), "material.lane.spread", 0, 100, true);
+          if (const auto* pan = lane.find("pan")) number(*pan, "material.lane.pan", -1, 1);
+          if (const auto* params = lane.find("parameters")) parameters(*params, "material.lane.parameters");
+        }
+      }
+    }
+    if(const auto* w=c.find("warps")){
+      keys(*w,"clip.warps",{"enabled","cycle","passes"});boolean(field(*w,"enabled","warps"),"warps.enabled");
+      const double cycle=number(field(*w,"cycle","warps"),"warps.cycle",1,32,true);
+      need(cycle==1||cycle==2||cycle==4||cycle==8||cycle==16||cycle==32,"warps.cycle","unsupported cycle");
+      for(const auto& p:array(field(*w,"passes","warps"),"warps.passes",4,4)){
+       keys(p,"warps.pass",{"type","from","to","divisions","shape","grid","pulses","mix"});
+       const auto& type=string(field(p,"type","pass"),"pass.type");need(type=="off"||type=="curve"||type=="euclidean","pass.type","unknown warp");
+       const double from=number(field(p,"from","pass"),"pass.from",0,.99),to=number(field(p,"to","pass"),"pass.to",.01,1);
+       need(to-from>=.00999,"pass.to","region too small");number(field(p,"divisions","pass"),"pass.divisions",1,16,true);number(field(p,"shape","pass"),"pass.shape",.3299999,3);
+       const double grid=number(field(p,"grid","pass"),"pass.grid",2,64,true);number(field(p,"pulses","pass"),"pass.pulses",1,grid,true);number(field(p,"mix","pass"),"pass.mix",0,1);
+      }
+    }
     if (const auto *x = c.find("loop")) {
       keys(*x, "clip.loop",
            {"durationMs", "beats", "rate", "timing", "takes", "recorded",
@@ -449,7 +482,7 @@ inline void validate(const J &doc) {
       for (const auto &n : notes) {
         keys(n, "note",
              {"timeMs", "durationMs", "note", "velocity", "pad", "part", "take",
-              "engineEntry", "engine", "pressure", "variation"});
+              "engineEntry", "engine", "pressure", "variation", "materialLane", "materialLegato"});
         number(field(n, "timeMs", "note"), "note.timeMs", 0, 86400000, true);
         number(field(n, "durationMs", "note"), "note.durationMs", 1, 86400000,
                true);
@@ -466,6 +499,14 @@ inline void validate(const J &doc) {
         if (const auto *e = n.find("engine"); e && !e->isNull())
           choice(*e, "note.engine", engines);
         optNumber(n, "pressure", "note", 0, 0, 1);
+        if (const auto* lane = n.find("materialLane")) {
+          number(*lane, "note.materialLane", 1, 4, true);
+          need(optNumber(n,"pad","note",255,0,255,true)<32, "note.pad", "Material gesture requires a grid pad");
+        }
+        if (const auto* legato = n.find("materialLegato")) {
+          boolean(*legato,"note.materialLegato");
+          need(n.find("materialLane")!=nullptr,"note.materialLegato","requires Material lane");
+        }
         if (const auto *v = n.find("variation")) {
           keys(*v, "note.variation", {"octave", "position", "stack", "pan"});
           optNumber(*v, "octave", "variation", 0, -4, 4, true);
@@ -488,6 +529,8 @@ inline void validate(const J &doc) {
         optNumber(target, "index", "curve.target", 0, 0, 255, true);
         optNumber(target, "owner", "curve.target", 255, 0, 255, true);
         optNumber(target, "take", "curve.target", 0, 0, 255, true);
+        const bool timing=target.at("type").string()=="timing";
+        if(timing)need(optNumber(target,"index","curve.target",0,0,255,true)==0 && optNumber(target,"owner","curve.target",255,0,255,true)==0 && (!target.find("key")||target.at("key").string()=="tempo_bpm"),"curve.target","invalid shared timing target");
         const auto &points =
             array(field(curve, "points", "curve"), "curve.points", 8192, 1);
         pointCount += points.size();
@@ -499,7 +542,7 @@ inline void validate(const J &doc) {
           const auto at = number(pair[0], "curve.timeMs", 0, 86400000, true);
           need(at >= previous, "curve.timeMs", "points must be sorted");
           previous = at;
-          number(pair[1], "curve.value", -1000000, 1000000);
+          number(pair[1], "curve.value", timing?1:-1000000, timing?999:1000000);
         }
       }
     }

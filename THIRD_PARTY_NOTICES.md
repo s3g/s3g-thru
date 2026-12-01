@@ -118,3 +118,37 @@ The browser composer bundles the unmodified IBM Plex Mono Regular font.
 Copyright © 2017 IBM Corp., Reserved Font Name “Plex”. Licensed under the
 SIL Open Font License 1.1; the complete license is installed alongside the font
 in `assets/composer/fonts/OFL.txt`.
+
+## FluCoMa offline sample analysis
+
+The sample builders use FluCoMa Core's MelBands, DCT and SpectralShape algorithms
+and supporting tensor headers, revision `2770434b8e93acfa4fc798367ba67184fd8146c8`.
+Copyright University of Huddersfield. BSD-3-Clause.
+
+- Source: https://github.com/flucoma/flucoma-core
+- Vendored source and license: `third_party/flucoma-core/`
+- Binary distribution license: `assets/licenses/flucoma-BSD-3-Clause.txt`
+
+`FluidMemory.hpp` has a Thru adapter using ordinary C++ allocation for offline
+workers. The algorithms retain their upstream implementation and notices.
+Thru supplies the segmentation policy, corpus matching, rendering and marker
+writing. No FluCoMa host, Max package or external runtime is required.
+
+## Eigen
+
+FluCoMa's analysis uses Eigen 3.4.0 headers. Eigen is primarily licensed under
+MPL-2.0, with identified permissively licensed portions. This build defines
+`EIGEN_MPL2_ONLY`, excluding LGPL-covered components from the executable.
+
+- Source: https://gitlab.com/libeigen/eigen/-/tree/3.4.0
+- Complete corresponding included headers and license files: `third_party/eigen/`
+  in the s3g Thru source repository, https://github.com/s3g/s3g-thru
+- Binary distribution license texts: `assets/licenses/eigen-COPYING.*.txt`
+
+The Eigen headers are unmodified. Their copyright and license notices remain
+in place. MPL-covered source files remain under MPL-2.0; this does not change
+the license of Thru's separate source files.
+
+## Timing Warp methods
+
+Timing Warps implements normalized exponential ramps, regional blending and Euclidean pulse-count timing maps described in *Functional Iterative Sequence Warping: An Open Framework for Exploring Warped Ramps, Exponential and Euclidean Rhythms, and Multi-Part Swing*, Morgan Jenks and Jeffrey M. Morris, ICMC 2025. Thru uses an independent C++ and JavaScript implementation with monotonic timing bounds. The authors’ Max/JavaScript and Python implementations are not included. Reference: https://github.com/morganjenks/IterativeFunctionalSwing .

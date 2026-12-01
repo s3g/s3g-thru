@@ -277,6 +277,7 @@ bool renderBase(const Recipe &r, float rate, Audio &out, Cancel cancel, Progress
             const SourceAudio *source,const SourceAudio*impulse,const HybridInputs*inputs) {
     if (!valid(r) || !std::isfinite(rate) || rate < 8000 || rate > 192000)
         return false;
+    if(isSampleBuilder(r.type))return false; // Requires the offline file-worker/corpus path.
     if(r.type==pluck)return renderPluck(r,rate,out,cancel,progress);
     if(r.type==subharmonic)return renderSubharmonic(r,rate,out,cancel,progress);
     if(r.type==hybrid)return inputs&&renderHybrid(r,rate,out,*inputs,cancel,progress);

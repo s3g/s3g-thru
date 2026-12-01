@@ -8,7 +8,7 @@
     <text x="128" y="5.5" fill="#dce8e1"></text>
     <rect x="0" y="8" width="128" height="1" fill="#dce8e1"/>
     <text x="1" y="17.5" fill="#dce8e1">OPEN THIS PROJECT?</text>
-    <text x="1" y="27.5" fill="#dce8e1">BACKS UP CURRENT SET</text>
+    <text x="1" y="28.5" fill="#dce8e1">CURRENT SET IS KEPT</text>
     <rect x="0" y="34" width="128" height="9" fill="#dce8e1"/>
     <text x="1" y="40.5" fill="#050706">CANCEL</text>
     <text x="1" y="50.5" fill="#dce8e1">IMPORT PROJECT</text>

@@ -74,7 +74,9 @@ function pollMidiControls(){
     const query=selection.slice(0,8).join(';');
     if(query!==midiSurface.query){
         try{
-            const result=typeof host_module_set_param_blocking==='function'
+            // Binding a read-only page view must not add a blocking audio-frame
+            // transaction to the bounded playing UI poll cycle.
+            const result=uiPolling.cached?host_module_set_param('midi_view',query):typeof host_module_set_param_blocking==='function'
                 ?host_module_set_param_blocking('midi_view',query,10):host_module_set_param('midi_view',query);
             if(result===false||result===0)return;
             midiSurface.query=query;

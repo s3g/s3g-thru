@@ -9,6 +9,10 @@
 // (BSD-3-Clause, Shawn Greenlee). The filter and balance stages are bounded,
 // stereo preserving, and prepared without audio-thread allocations.
 namespace s3g_thru_sequence {
+inline float stereoBalanceGain(float pan, std::size_t side) {
+  return std::max(0.0f, 1.0f - std::max(0.0f, side == 0 ? pan : -pan));
+}
+
 class StripProcessor {
   struct Channel {
     float low = 0, highLow = 0, midLow = 0, midHigh = 0;
@@ -75,9 +79,7 @@ class StripProcessor {
           filter.midHigh += (clean - filter.midHigh) * midHighCoefficient;
           const float low = filter.low, mid = filter.midHigh - filter.midLow;
           const float high = clean - filter.highLow;
-          const float panGain = side == 0
-              ? std::max(0.f, 1.f - std::max(0.f, state.pan))
-              : std::max(0.f, 1.f + std::min(0.f, state.pan));
+          const float panGain = stereoBalanceGain(state.pan, side);
           const float result = (clean + (state.lowGain - 1) * low
               + (state.midGain - 1) * mid + (state.highGain - 1) * high)
               * panGain * state.audible;

@@ -30,8 +30,8 @@ struct SessionSource {
 struct Session {
   int type = 0;
   std::array<Draft, generatorCount> drafts{};
-  std::array<SessionSource, 7>
-      sources{}; // Resynth, two convolution, four hybrid.
+  std::array<SessionSource, 9>
+      sources{}; // Resynth, two convolution, four hybrid, builder corpus/target.
 };
 inline bool validEditor(const EditorState &e) {
   if (e.page < 0 || e.page > 14 || e.row < 0 || e.row > 3 || e.point < 0 ||
@@ -58,7 +58,7 @@ inline std::vector<std::uint8_t> encodeSession(const Session &s) {
   std::vector<std::uint8_t> b;
   b.reserve(32768);
   put(b, 0x53475453u);
-  put(b, 1);
+  put(b, 2);
   put(b, std::uint32_t(s.type));
   unsigned count = 0;
   for (const auto &d : s.drafts)
@@ -110,8 +110,8 @@ inline bool decodeSession(const std::vector<std::uint8_t> &b, Session &out) {
       v |= std::uint32_t(b[at++]) << (j * 8);
     return v;
   };
-  if (number() != 0x53475453u || number() != 1)
-    return false;
+  if(number()!=0x53475453u)return false;
+  const auto version=number();if(version!=1&&version!=2)return false;
   Session next;
   next.type = int(number());
   const auto count = number();
@@ -168,7 +168,8 @@ inline bool decodeSession(const std::vector<std::uint8_t> &b, Session &out) {
     if (!ok || !validEditor(e))
       return false;
   }
-  for (auto &source : next.sources) {
+  for (std::size_t i=0;i<(version==1?7u:next.sources.size());++i) {
+    auto& source=next.sources[i];
     const auto embedded = number();
     if (embedded > 1)
       return false;

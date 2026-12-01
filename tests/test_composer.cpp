@@ -39,6 +39,70 @@ static J command(ThruInstance &t, const std::string &request,
             << t.lastError.data() << "\n";
   std::abort();
 }
+static void testComposerLaneSoundLocks(const std::string &root) {
+  const auto directory=root+"/mixer-locks";
+  std::filesystem::create_directory(directory);
+  auto t=std::make_unique<ThruInstance>();assert(t->prepare(directory.c_str()));t->stopBackgroundWork();
+  t->setPerformanceMode(6);
+  constexpr int ids[]{6,7,8,3867,3871,3872,3873,3874};
+  constexpr float parent[]{.75f,.25f,.5f,-.375f,-3,2,-1,1700};
+  constexpr float child[]{.25f,.5f,.25f,.25f,3,-2,1,900};
+  for(const auto& p:s3g_thru_midi::parameters)if(s3g_thru_sequence::soundDescriptor(p.id)){
+    for(float v:{p.minimum,p.maximum}){auto values=J::object();values[p.key]=s3g_thru_pack::parameterBound(v);
+      s3g_thru_pack::parameters(values,"registered trig",true);}
+  }
+  for(int part=0;part<4;++part){
+    t->selectSplitPart(part);setParam(t.get(),"algorithm","17");setParam(t.get(),"seq_hold","0");
+    setParam(t.get(),"seq_on","1");setParam(t.get(),"seq_burst","2");
+    for(int event:{0,2}){
+      setParam(t.get(),"seq_child",std::to_string(event).c_str());
+      for(int i=0;i<8;++i){const auto* p=s3g_thru_midi::find(ids[i]);assert(p);
+        const auto key=ids[i]==3867?"seq_pan_"+std::to_string(part+1):std::string(p->key);
+        setParam(t.get(),key.c_str(),std::to_string(event?child[i]:parent[i]).c_str());
+        const auto* authored=t->sequenceLive.soundLocks.find(part,0,event,ids[i]);
+        assert(authored&&authored->value==(event?child[i]:parent[i]));
+      }
+    }
+    setParam(t.get(),"seq_hold","-1");
+  }
+  t->selectSplitPart(0);t->stopSequenceAudition();
+  // A live LFO shares the destination without replacing authored trig values.
+  const int dest=t->controlLfoDestinationForKey("part_level");assert(dest>0);
+  setParam(t.get(),"lfo1_dest",std::to_string(dest).c_str());setParam(t.get(),"lfo1_depth","0.4");
+  t->captureActiveClip(true);assert(t->writeMetadataFiles());t->persistentStateDirty=false;
+  assert(command(*t,"mixer-hello","hello").at("ok").boolean());
+  for(int n=0;n<12;++n)drive(*t);
+  assert(t->composerPanelError.empty());
+  const auto frame=s3g_thru_json::parse(s3g_thru_pack::readFile(t->composerPanelPath,4*1024*1024));
+  s3g_thru_pack::validate(frame.at("document"));
+  const auto reply=command(*t,"mixer-read","read","0");assert(reply.at("ok").boolean());
+  s3g_thru_pack::Archive archive(reply.at("result").string());
+  auto restored=std::make_unique<ClipSlot>();ThruInstance::composerDefaultClip(*restored);
+  ThruInstance::composerReadClip(*restored,archive.document.at("clips").arrayValue()[0],120);
+  for(int part=0;part<4;++part)for(int event:{0,2})for(int i=0;i<8;++i){
+    const auto* lock=restored->sequence.soundLocks.find(part,0,event,ids[i]);
+    assert(lock&&lock->value==(event?child[i]:parent[i]));
+  }
+  // Keep rejection of unknown/action/lane-only locks and wrong-scope bases.
+  for(const char* key:{"algorithm","undo","made_up_parameter"}){
+    auto locks=J::object();locks["sound"]=J::object();locks["sound"][key]=1;
+    bool rejected=false;try{s3g_thru_pack::locks(locks,"trig.locks");}catch(const std::exception&){rejected=true;}assert(rejected);
+  }
+  for(int id:ids){const auto* p=s3g_thru_midi::find(id);auto values=J::object();values[p->key]=p->maximum+1;
+    bool rejected=false;try{s3g_thru_pack::parameters(values,"trig.sound",true);}catch(const std::exception&){rejected=true;}assert(rejected);
+    values[p->key]=p->initial;rejected=false;
+    try{s3g_thru_pack::parameters(values,"base");}catch(const std::exception&){rejected=true;}assert(rejected);
+  }
+  if(const char* fixture=std::getenv("THRU_COMPOSER_FIXTURE")){
+    std::filesystem::copy_file(reply.at("result").string(),std::string(fixture)+".mixer.thrupack",std::filesystem::copy_options::overwrite_existing);
+    s3g_thru_pack::atomicFile(std::string(fixture)+".mixer-panel.json",s3g_thru_json::stringify(frame));
+  }
+  assert(t->writeMetadataFiles());t->persistentStateDirty=false;t.reset();
+  auto reopened=std::make_unique<ThruInstance>();assert(reopened->prepare(directory.c_str()));reopened->stopBackgroundWork();
+  for(int part=0;part<4;++part)for(int event:{0,2})for(int i=0;i<8;++i){const auto* lock=reopened->sequenceLive.soundLocks.find(part,0,event,ids[i]);assert(lock&&lock->value==(event?child[i]:parent[i]));}
+  reopened->persistentStateDirty=false;
+  std::cout<<"Composer mixer trig locks: all four lanes, held-pad authoring, Burst overrides, concurrent LFO, panel, export/core import, restart and validation guards: PASS\n";
+}
 int main() {
   {
     auto array = J::array();
@@ -54,6 +118,7 @@ int main() {
   char folder[] = "/tmp/thru-composer-test.XXXXXX";
   assert(mkdtemp(folder));
   const std::string root = folder;
+  testComposerLaneSoundLocks(root);
   auto t = std::make_unique<ThruInstance>();
   assert(t->prepare(folder));
   t->stopBackgroundWork();

@@ -1,18 +1,7 @@
 void removeBackgroundTestDirectory(const std::string& path)
 {
-    for (const auto& folder : {path + "/captures", path}) {
-        DIR* directory = opendir(folder.c_str());
-        assert(directory);
-        while (const dirent* entry = readdir(directory)) {
-            if (entry->d_name[0] == '.') continue;
-            const auto file = folder + "/" + entry->d_name;
-            struct stat status {};
-            assert(stat(file.c_str(), &status) == 0);
-            if (S_ISREG(status.st_mode)) assert(unlink(file.c_str()) == 0);
-        }
-        closedir(directory);
-        assert(rmdir(folder.c_str()) == 0);
-    }
+    assert(path.find("/tmp/")==0);
+    assert(std::filesystem::remove_all(path)>0);
 }
 
 void resumeTestBackgroundWorker(ThruInstance& instance)

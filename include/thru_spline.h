@@ -2,6 +2,7 @@
 #include "thru_spectral.h"
 #include "thru_synth_recipe.h"
 #include "thru_synth_source.h"
+#include "thru_wave_markers.h"
 namespace s3g_thru_synth {
 using Plan = s3g_daisy::ThruSpectralPlan;
 using Table = std::array<float, Plan::size>;
@@ -57,6 +58,8 @@ inline float lookup(const Table &table, double phase) {
 struct Audio {
   std::vector<float> left, right;
   Recipe recipe;
+  std::vector<s3g_thru_wave::Marker> markers;
+  std::string buildInput, buildTarget;
   std::array<float, 112> low{}, high{};
   std::array<char, 225> waveText{};
   std::shared_ptr<const SourceAudio> source, impulse;

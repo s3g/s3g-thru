@@ -4,7 +4,7 @@ const NS='http://www.w3.org/2000/svg',clone=x=>x.map(p=>({...p}));
 const svg=(tag,attributes={})=>{const e=document.createElementNS(NS,tag);for(const[k,v]of Object.entries(attributes))e.setAttribute(k,v);return e;};
 export function normalizedMarkers(rows=[],gap=0){
  const result=[{position:0,label:''}];
- for(const m of Array.isArray(rows)?[...rows].sort((a,b)=>a.position-b.position):[]){if(!Number.isFinite(m.position)||m.position<0||m.position>=1)continue;const point={position:m.position,label:String(m.label||'').slice(0,23)};if(point.position===0){result[0]=point;continue;}if(result.length<64&&point.position-result.at(-1).position>=Math.max(gap,1e-12))result.push(point);}
+ for(const m of Array.isArray(rows)?[...rows].sort((a,b)=>a.position-b.position):[]){if(!Number.isFinite(m.position)||m.position<0||m.position>=1)continue;const point={position:m.position,label:String(m.label||'').slice(0,23)};if(point.position===0){result[0]=point;continue;}if(result.length<128&&point.position-result.at(-1).position>=Math.max(gap,1e-12))result.push(point);}
  return result;
 }
 const SOURCE_NAMES={file:'File markers',edited:'Edited slices',transients:'Detected transients'};
@@ -63,7 +63,7 @@ export class WaveMarkers{
  observe(){if(this.dialog.open&&!this.valid()){this.drag=null;this.stopAudition();this.$('status').textContent='Source, lane or clip changed. Cancel and reopen WAV markers.';this.paint();}}
  edit(action){if(this.busy||!this.valid())return;this.stopAudition();const before=clone(this.points);action();if(JSON.stringify(before)!==JSON.stringify(this.points))this.history.push(before);this.history=this.history.slice(-64);this.paint();}
  move(position){if(!this.selected||!Number.isFinite(position))return;this.points[this.selected].position=Math.max(this.points[this.selected-1].position+this.gap,Math.min((this.points[this.selected+1]?.position??1)-this.gap,position));}
- add(){this.edit(()=>{if(this.points.length>=64)return;const at=this.cursor;if(at<this.gap||this.points.some(p=>Math.abs(p.position-at)<this.gap))return;this.points.push({position:at,label:''});this.points.sort((a,b)=>a.position-b.position);this.selected=this.points.findIndex(p=>p.position===at);});}
+ add(){this.edit(()=>{if(this.points.length>=128)return;const at=this.cursor;if(at<this.gap||this.points.some(p=>Math.abs(p.position-at)<this.gap))return;this.points.push({position:at,label:''});this.points.sort((a,b)=>a.position-b.position);this.selected=this.points.findIndex(p=>p.position===at);});}
  remove(){this.edit(()=>{if(this.selected){this.points.splice(this.selected,1);this.selected=Math.min(this.selected,this.points.length-1);}});}
  status(status){const was=this.auditioning;this.auditioning=!!(this.auditionOwned&&status.sampleLoad?.audition);if(was&&!this.auditioning&&this.auditionOwned&&this.dialog.open&&!this.busy)this.$('status').textContent='Slice audition finished.';this.drawAudition();}
  drawAudition(){
@@ -83,9 +83,9 @@ export class WaveMarkers{
  paint(){
   if(!this.points)return;const enabled=!this.busy&&this.valid(),p=this.points[this.selected];
   for(const e of this.dialog.querySelectorAll('input,select,button'))e.disabled=!enabled;if(!this.busy)this.$('cancel').disabled=false;
-  this.$('position').disabled=!enabled||!this.selected;this.$('delete').disabled=!enabled||!this.selected;this.$('undo').disabled=!enabled||!this.history.length;this.$('add').disabled=!enabled||this.points.length>=64;this.$('seed').disabled=!enabled||!this.maps[this.$('source').value]?.length;this.drawAudition();
+  this.$('position').disabled=!enabled||!this.selected;this.$('delete').disabled=!enabled||!this.selected;this.$('undo').disabled=!enabled||!this.history.length;this.$('add').disabled=!enabled||this.points.length>=128;this.$('seed').disabled=!enabled||!this.maps[this.$('source').value]?.length;this.drawAudition();
   if(document.activeElement!==this.$('position'))this.$('position').value=(p.position*this.duration).toFixed(2);if(document.activeElement!==this.$('label'))this.$('label').value=p.label;
-  this.$('cursor').value=(this.cursor*this.duration).toFixed(2);this.$('cursor').max=this.duration;this.$('position').max=this.duration;this.$('count').textContent=`${this.points.length}/64 slice starts`;
+  this.$('cursor').value=(this.cursor*this.duration).toFixed(2);this.$('cursor').max=this.duration;this.$('position').max=this.duration;this.$('count').textContent=`${this.points.length}/128 slice starts`;
   const list=this.$('list');list.replaceChildren();this.points.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${i+1} · ${(p.position*this.duration).toFixed(1)} ms${p.label?' · '+p.label:''}`;list.append(o);});list.value=this.selected;
   this.$('pan').hidden=this.zoom===1;this.$('pan').max=1-1/this.zoom;this.$('pan').value=this.start;const wave=this.$('wave');wave.replaceChildren();const selectedSlice=selectedMarkerSlice(this.points,this.selected);if(selectedSlice)wave.append(svg('rect',{x:(selectedSlice.start-this.start)*1000*this.zoom,y:0,width:(selectedSlice.end-selectedSlice.start)*1000*this.zoom,height:150,class:'wm-slice-region'}));wave.append(svg('path',{d:waveformPath(this.asset.waveform,this.start,this.start+1/this.zoom,1000,150),class:'wm-trace'}));const x=at=>(at-this.start)*1000*this.zoom;
   this.points.forEach((p,i)=>{if(p.position<this.start||p.position>this.start+1/this.zoom)return;const g=svg('g',{'data-marker':i,class:i===this.selected?'wm-marker selected':'wm-marker'});g.append(svg('line',{x1:x(p.position),x2:x(p.position),y1:0,y2:150}));const t=svg('text',{x:x(p.position)+4,y:16});t.textContent=String(i+1);g.append(t);wave.append(g);});wave.append(svg('line',{x1:x(this.cursor),x2:x(this.cursor),y1:20,y2:150,class:'wm-cursor'}));

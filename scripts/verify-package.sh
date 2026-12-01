@@ -21,7 +21,7 @@ test "$file_count" = "8"
 test -f "$verify_dir/s3g-thru/web_ui.html"
 test -s "$verify_dir/s3g-thru/assets/composer/fonts/IBMPlexMono-Regular.ttf"
 test -f "$verify_dir/s3g-thru/assets/composer/fonts/OFL.txt"
-for helper in app format pack protocol catalog live move-pages workspace workspace-model clock sample-view layers-view sample-picker wave-markers sequence-slices; do
+for helper in app format pack protocol catalog live move-pages workspace workspace-model clock sample-view layers-view sample-picker wave-markers sequence-slices process projects warps; do
   test -f "$verify_dir/s3g-thru/assets/composer/$helper.mjs"
   node --check "$verify_dir/s3g-thru/assets/composer/$helper.mjs"
 done
@@ -41,6 +41,7 @@ assert module["name"] == "s3g Thru"
 assert module["author"] == "s3g"
 PY
 node --check "$verify_dir/s3g-thru/ui.js"
+node "$repo_dir/scripts/stage-ui.mjs" --verify "$verify_dir/s3g-thru"
 for helper in midi-map.mjs; do
   test -f "$verify_dir/s3g-thru/$helper"
   node --check "$verify_dir/s3g-thru/$helper"

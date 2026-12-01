@@ -6,7 +6,7 @@ namespace s3g_thru_lfo {
 inline constexpr int engineCount=22;
 enum class Domain {off,engine,insert,mixer,shared,layers};
 struct DestinationInfo {const char *key,*page,*name;Domain domain;std::uint32_t engines;std::uint8_t modes;int parameter;float low,high,octaves;std::uint8_t condition;bool stepped=false;};
-inline constexpr std::array<DestinationInfo,388> destinations{{
+inline constexpr std::array<DestinationInfo,389> destinations{{
   {"off","Off","Off",Domain::off,0,127,-99,0.0f,1.0f,0.0f,0,false},
   {"speed","ENGINE","Speed",Domain::engine,32767,127,2,0.05f,4.0f,2.0f,0,false},
   {"part_level","MIXER","Level",Domain::mixer,4194303,127,-1,0.0f,2.0f,0.0f,0,false},
@@ -308,7 +308,7 @@ inline constexpr std::array<DestinationInfo,388> destinations{{
   {"lowform_drive","LOWFORM TEXTURE","Lowform Overload",Domain::engine,2097152,127,732,0.0f,100.0f,0.0f,0,false},
   {"lowform_low_return","LOWFORM SHAPE","Foundation Low Return",Domain::engine,2097152,127,733,0.0f,100.0f,0.0f,0,false},
   {"lowform_texture_decay","LOWFORM TEXTURE","Texture Decay",Domain::engine,2097152,127,734,20.0f,12000.0f,1.0f,0,false},
-  {"seq_slice","TRIG / BURST","Slice Number",Domain::engine,32,64,-7,1.0f,64.0f,0.0f,20,false},
+  {"seq_slice","TRIG / BURST","Slice Number",Domain::engine,32,64,-7,1.0f,128.0f,0.0f,20,false},
   {"seq_note","TRIG / BURST","Note Offset",Domain::engine,4194303,64,-8,-48.0f,48.0f,0.0f,23,false},
   {"seq_vel","TRIG / BURST","Trigger Velocity",Domain::engine,4194303,64,-9,1.0f,127.0f,0.0f,23,false},
   {"seq_trig_time_ms","TRIG / BURST","Duration (ms)",Domain::engine,4194303,64,-10,10.0f,30000.0f,2.0f,21,false},
@@ -395,5 +395,6 @@ inline constexpr std::array<DestinationInfo,388> destinations{{
   {"partials_band_30","PARTIALS BANDS","Partial 30 Level",Domain::engine,1048576,127,661,-1.0f,1.0f,0.0f,27,false},
   {"partials_band_31","PARTIALS BANDS","Partial 31 Level",Domain::engine,1048576,127,662,-1.0f,1.0f,0.0f,27,false},
   {"partials_band_32","PARTIALS BANDS","Partial 32 Level",Domain::engine,1048576,127,663,-1.0f,1.0f,0.0f,27,false},
+  {"tempo_bpm","TIMING","Tempo",Domain::shared,4194303,127,-12,1.0f,999.0f,1.0f,0,false},
 }};
 }

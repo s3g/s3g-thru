@@ -9,7 +9,7 @@
         int chainBank=0,chainPlayBank=0;
         std::array<char, kStateTextSize> json {};
         std::array<char,kPersistencePathSize> directory {};
-        std::uint64_t revision = 0u, generation = 0u;
+        std::uint64_t revision = 0u, generation = 0u, observedGeneration = 0u;
         float tempo = 120.0f, swing = 0.5f;
         LaunchQuantize quantize = LaunchQuantize::off;
         std::size_t grainLimit = 8u;
@@ -19,7 +19,10 @@
     struct LaneSnapshot {
         std::size_t lane = 0u, frames = 0u, copied = 0u;
         std::size_t sourceFrames = 0u, firstFrame = 0u;
-        bool editorZoom = false;
+        bool editorZoom = false, material = false;
+        s3g_thru::SliceMap materialMarkers{};
+        s3g_thru_material::Arrangement materialArrangement{};
+        std::uint64_t materialProject = 0;
         std::uint32_t viewToken = 0;
         float viewLow = 0, viewHigh = 1;
         std::uint64_t revision = 0u;
@@ -111,6 +114,8 @@
             || self.projectJob.load(std::memory_order_acquire)==projectRequested
             || self.namingJob.load(std::memory_order_acquire)==2
             || self.liveCaptureJob.load(std::memory_order_acquire)==1) {
+            if(self.processComposerProjectsWorker())continue;
+            if(self.projectReleaseNext.exchange(false,std::memory_order_acq_rel)){self.projectNext.reset();continue;}
             if(self.processLiveCapture())continue;
             if(self.processBankJob())continue;
             if (self.laneJob.load(std::memory_order_acquire) == backgroundRequested) {
@@ -118,6 +123,24 @@
                 auto& job = self.laneSnapshot;
                 const float* left = self.backgroundAudio.get();
                 const float* right = left + self.laneCapacityFrames;
+                if (job.material) {
+                    try {
+                        s3g_thru_synth::SourceAudio source;
+                        source.rate = job.rate;
+                        source.left.assign(left, left + job.frames);
+                        source.right.assign(right, right + job.frames);
+                        source.slices = job.materialMarkers;
+                        job.materialArrangement = s3g_thru_build::arrangeMaterial(source, [&] {
+                            return !self.backgroundRunning.load(std::memory_order_relaxed);
+                        });
+                        job.success = true;
+                    } catch (...) {
+                        job.materialArrangement = {};
+                        job.success = false;
+                    }
+                    self.laneJob.store(backgroundComplete, std::memory_order_release);
+                    continue;
+                }
                 if (!job.editorZoom) analyzeRegions(left, right, job.frames, job.rate, job.regions);
                 analyzeWaveform(left, right, job.frames, job.minimum, job.maximum);
                 job.success = true;
@@ -150,7 +173,8 @@
             }
             if(self.processProjectJob())continue;
             if(self.processNamingJob())continue;
-            if(self.processComposerWorker())continue;
+            if((!self.projectLocked()||self.composerProjectsPacket.load(std::memory_order_acquire))&&self.processComposerWorker())continue;
+            if(self.processComposerProjectsWorker())continue;
             const timespec delay {0, 1000000};
             nanosleep(&delay, nullptr);
         }
@@ -191,54 +215,63 @@
                 && engine.laneFrames(job.lane) == job.sourceFrames
                 && (recordingLaneMask & (1u << job.lane)) == 0u
                 && (pendingClearMask & (1u << job.lane)) == 0u;
-            if (current && job.editorZoom && sliceEditor.active
-                && selectedLane==job.lane && sliceEditor.viewRequest==job.viewToken) {
-                sliceEditor.minimum=job.minimum;sliceEditor.maximum=job.maximum;
-                sliceEditor.readyLow=job.viewLow;sliceEditor.readyHigh=job.viewHigh;
-                sliceEditor.viewLane=job.lane;sliceEditor.viewRevision=job.revision;
-                sliceEditor.viewComplete=job.viewToken;
-            }
-            if (current && !job.editorZoom) {
-                installRegionMap(job.lane, job.regions, false);
-                pendingRegionAnalysisMask &= ~(1u << job.lane);
-                waveMinimum[job.lane] = job.minimum;
-                waveMaximum[job.lane] = job.maximum;
-                waveDirtyMask &= ~(1u << job.lane);
-                waveTextDirty = true;
-                if (job.archive && job.success
-                    && pendingCaptureClips[job.lane] == job.clip) {
-                    pendingCaptureSaveMask &= ~(1u << job.lane);
-                    pendingCaptureClips[job.lane] = -1;
+            if (job.material) {
+                if (current && materialMode && job.clip == activeClip
+                    && job.materialProject == projectSerial) {
+                    materialMaps[job.lane] = {
+                        job.materialArrangement, job.revision, job.clip, job.materialProject, true, !job.success
+                    };
                 }
-            }
-            if (!job.success) {
-                if (current && job.archive && job.collision) {
-                    // A restored counter or external file may collide. Allocate
-                    // another monotonic name without querying storage here.
-                    std::array<char, kPersistencePathSize> path {};
-                    const char* suffix = std::strrchr(job.path.data(), '-');
-                    std::array<char, 32u> kind {};
-                    const char* extension = suffix ? std::strrchr(suffix, '.') : nullptr;
-                    std::snprintf(kind.data(), kind.size(), "%.*s",
-                        extension ? static_cast<int>(extension - suffix - 1) : 5,
-                        suffix ? suffix + 1 : "retry");
-                    std::uint64_t id = 0u;
-                    if (allocateCapturePath(job.clip, job.lane, kind.data(), path.data(), path.size(), &id)) {
-                        currentLaneSourcePaths[job.lane] = path;
-                        clipSlots[static_cast<std::size_t>(job.clip)].laneSourcePaths[job.lane] = path;
-                        if (std::strncmp(laneSourceLabels[job.lane].data(), "TAKE ", 5u) == 0) {
-                            std::snprintf(laneSourceLabels[job.lane].data(), laneSourceLabels[job.lane].size(),
-                                "TAKE %010llu", static_cast<unsigned long long>(id));
-                            clipSlots[static_cast<std::size_t>(job.clip)].laneSourceLabels[job.lane]
-                                = laneSourceLabels[job.lane];
-                        }
-                        markPersistentStateDirty();
+            } else {
+                if (current && job.editorZoom && sliceEditor.active
+                    && selectedLane==job.lane && sliceEditor.viewRequest==job.viewToken) {
+                    sliceEditor.minimum=job.minimum;sliceEditor.maximum=job.maximum;
+                    sliceEditor.readyLow=job.viewLow;sliceEditor.readyHigh=job.viewHigh;
+                    sliceEditor.viewLane=job.lane;sliceEditor.viewRevision=job.revision;
+                    sliceEditor.viewComplete=job.viewToken;
+                }
+                if (current && !job.editorZoom) {
+                    installRegionMap(job.lane, job.regions, false);
+                    pendingRegionAnalysisMask &= ~(1u << job.lane);
+                    waveMinimum[job.lane] = job.minimum;
+                    waveMaximum[job.lane] = job.maximum;
+                    waveDirtyMask &= ~(1u << job.lane);
+                    waveTextDirty = true;
+                    if (job.archive && job.success
+                        && pendingCaptureClips[job.lane] == job.clip) {
+                        pendingCaptureSaveMask &= ~(1u << job.lane);
+                        pendingCaptureClips[job.lane] = -1;
                     }
-                } else {
-                    laneRetryFrame = renderClockSamples.load(std::memory_order_relaxed)
-                        + static_cast<std::uint64_t>(sampleRate * 2.0f);
-                    saveFailed=true;
-                    setError("Recording save failed; take retained in memory");
+                }
+                if (!job.success) {
+                    if (current && job.archive && job.collision) {
+                        // A restored counter or external file may collide. Allocate
+                        // another monotonic name without querying storage here.
+                        std::array<char, kPersistencePathSize> path {};
+                        const char* suffix = std::strrchr(job.path.data(), '-');
+                        std::array<char, 32u> kind {};
+                        const char* extension = suffix ? std::strrchr(suffix, '.') : nullptr;
+                        std::snprintf(kind.data(), kind.size(), "%.*s",
+                            extension ? static_cast<int>(extension - suffix - 1) : 5,
+                            suffix ? suffix + 1 : "retry");
+                        std::uint64_t id = 0u;
+                        if (allocateCapturePath(job.clip, job.lane, kind.data(), path.data(), path.size(), &id)) {
+                            currentLaneSourcePaths[job.lane] = path;
+                            clipSlots[static_cast<std::size_t>(job.clip)].laneSourcePaths[job.lane] = path;
+                            if (std::strncmp(laneSourceLabels[job.lane].data(), "TAKE ", 5u) == 0) {
+                                std::snprintf(laneSourceLabels[job.lane].data(), laneSourceLabels[job.lane].size(),
+                                    "TAKE %010llu", static_cast<unsigned long long>(id));
+                                clipSlots[static_cast<std::size_t>(job.clip)].laneSourceLabels[job.lane]
+                                    = laneSourceLabels[job.lane];
+                            }
+                            markPersistentStateDirty();
+                        }
+                    } else {
+                        laneRetryFrame = renderClockSamples.load(std::memory_order_relaxed)
+                            + static_cast<std::uint64_t>(sampleRate * 2.0f);
+                        saveFailed=true;
+                        setError("Recording save failed; take retained in memory");
+                    }
                 }
             }
             laneJob.store(backgroundIdle, std::memory_order_release);
@@ -263,14 +296,16 @@
         if (!backgroundStarted) return;
         if (clipFinishPending && clipRecording) finishClipRecording();
         consumeBackgroundResults();
-        serviceNaming();
-        serviceComposer();
+        serviceComposerProjects();
+        if(projectApplying)return;
+        if(!projectLocked()){serviceNaming();serviceComposer();}
         if(projectImportInstalled.load(std::memory_order_acquire))return;
         serviceCustomMidiSave();
         auto state = laneJob.load(std::memory_order_acquire);
         if (state == backgroundCopying
             && (laneSnapshot.revision != wavesetSourceRevisions[laneSnapshot.lane]
                 || engine.laneFrames(laneSnapshot.lane) != laneSnapshot.sourceFrames
+                || (laneSnapshot.material && (!materialMode || laneSnapshot.clip != activeClip || laneSnapshot.materialProject != projectSerial))
                 || (laneSnapshot.editorZoom && (!sliceEditor.active || selectedLane!=laneSnapshot.lane || sliceEditor.viewRequest!=laneSnapshot.viewToken))
                 || (recordingLaneMask & (1u << laneSnapshot.lane)) != 0u
                 || (pendingClearMask & (1u << laneSnapshot.lane)) != 0u)) {
@@ -293,7 +328,7 @@
                 }
                 laneSnapshot.lane = lane;
                 laneSnapshot.frames = engine.laneFrames(lane);
-                laneSnapshot.sourceFrames=laneSnapshot.frames;laneSnapshot.firstFrame=0;laneSnapshot.editorZoom=false;
+                laneSnapshot.sourceFrames=laneSnapshot.frames;laneSnapshot.firstFrame=0;laneSnapshot.editorZoom=false;laneSnapshot.material=false;
                 laneSnapshot.rate = engine.laneSampleRate(lane);
                 laneSnapshot.revision = wavesetSourceRevisions[lane];
                 laneSnapshot.copied = 0u;
@@ -313,12 +348,35 @@
             job.firstFrame=std::min(job.sourceFrames-1,static_cast<std::size_t>(sliceEditor.viewLow*job.sourceFrames));
             const auto end=std::min(job.sourceFrames,std::max(job.firstFrame+1,
                 static_cast<std::size_t>(std::ceil(sliceEditor.viewHigh*job.sourceFrames))));
-            job.frames=end-job.firstFrame;job.copied=0;job.editorZoom=true;
+            job.frames=end-job.firstFrame;job.copied=0;job.editorZoom=true;job.material=false;
             job.viewToken=sliceEditor.viewRequest;job.revision=wavesetSourceRevisions[selectedLane];
             job.viewLow=static_cast<float>(job.firstFrame)/job.sourceFrames;
             job.viewHigh=static_cast<float>(end)/job.sourceFrames;
             job.rate=engine.laneSampleRate(selectedLane);job.archive=job.collision=false;job.clip=-1;
             laneJob.store(backgroundCopying,std::memory_order_release);state=backgroundCopying;
+        }
+        if (state == backgroundIdle && materialMode && !sampleLoadBusy()
+            && !clipPreparationInFlight() && !projectLocked()) {
+            // The selected lane is ready first. Other loaded lanes can prepare
+            // in the background so selecting one during play feels immediate.
+            for (std::size_t offset = 0; offset < kLaneCount; ++offset) {
+                const auto lane = (selectedLane + offset) % kLaneCount;
+                if (!materialSourceReady(lane)) continue;
+                auto& job = laneSnapshot;
+                job.lane = lane;
+                job.sourceFrames = job.frames = engine.laneFrames(lane);
+                job.firstFrame = job.copied = 0;
+                job.editorZoom = job.archive = job.collision = false;
+                job.material = true;
+                job.rate = engine.laneSampleRate(lane);
+                job.revision = wavesetSourceRevisions[lane];
+                job.clip = activeClip;
+                job.materialProject = projectSerial;
+                job.materialMarkers = fileSliceMaps[lane];
+                laneJob.store(backgroundCopying, std::memory_order_release);
+                state = backgroundCopying;
+                break;
+            }
         }
         if (state == backgroundCopying) {
             auto& job = laneSnapshot;
@@ -341,7 +399,7 @@
             saveState = backgroundIdle;
         }
         const auto clock = renderClockSamples.load(std::memory_order_relaxed);
-        if (saveState == backgroundIdle && !composerOwned.load(std::memory_order_acquire) && (!namingBusy()||namingJob.load()==1) && persistenceSnapshot && maintenanceRequested
+        if (saveState == backgroundIdle && !projectLoadBlocked && !composerOwned.load(std::memory_order_acquire) && (!namingBusy()||namingJob.load()==1) && persistenceSnapshot && maintenanceRequested
             && persistentStateDirty && !clipRecording && !audioRecording()
             && pendingCaptureSaveMask == 0u
             && clock >= saveRetryFrame
@@ -388,6 +446,7 @@
 
     int saveStatus() const
     {
+        if(projectLoadBlocked)return 4;
         if(!persistenceEnabled)return 0; // No persistent data directory.
         if(saveFailed || bankSaveFailed || customSaveFailed || !backgroundStarted)return 4;
         if(audioRecording() || clipRecording || bankJob.load(std::memory_order_acquire)==1)return 1;

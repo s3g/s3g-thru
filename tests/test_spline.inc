@@ -362,7 +362,7 @@ void testSplineWorkflow() {
 #include "test_synth_session.inc"
 #include "test_synth_audition.inc"
 void testSpline() {
-    testSynthSessionStore();testSynthManualSession();testSynthDrumAudition();
+    testSynthSessionStore();testSynthManualSession();testSynthDrumAudition();testSynthBuildersNative();
     testSplineCore();
     testSplineWorkflow();
     testSynthGeneratorsCore();

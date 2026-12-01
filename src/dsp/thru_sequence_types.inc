@@ -27,7 +27,7 @@ bool buildSequenceRecipe(int part,const s3g_thru_sequence::Lane& base,
     const auto settings=settingsForPart(part);context.root=settings.root;context.scale=0;
     const auto& scale=kScaleDefinitions[std::size_t(settings.scale)];
     for(std::size_t i=0;i<scale.count;++i)context.scale|=std::uint16_t(1u<<scale.intervals[i]);
-    const auto* clip=activeClipSlot();context.stepMs=float(s3g_thru_sequence::rates[base.rate]*60000.0/(std::max(1.f,tempoBpm)*(clip?clampValue(clip->clipRate,.25f,4.f):1.f)));
+    const auto* clip=activeClipSlot();context.stepMs=float(s3g_thru_sequence::rates[base.rate]*60000.0/(std::max(1.f,playbackTempoBpm())*(clip?clampValue(clip->clipRate,.25f,4.f):1.f)));
     mapName="KEEP";
     if(v[map]>0){
         const auto lane=std::size_t(part);
@@ -40,7 +40,7 @@ bool buildSequenceRecipe(int part,const s3g_thru_sequence::Lane& base,
             std::snprintf(status,capacity,requested==2?"TRANSIENTS NOT READY":requested==3?"NO FILE MARKERS":"NO EDITED MAP");return false;
         }
         mapName=kind==1?"TRANS":kind==2?"FILE":kind==3?"EDIT":"EQUAL";
-        for(std::uint32_t i=0;i<source.count;++i){const float p=kind==0?v[low]+source.points[i]*(v[high]-v[low]):source.points[i];if(p>=v[low]&&p<v[high]&&context.count<64)context.points[context.count++]=p;}
+        for(std::uint32_t i=0;i<source.count;++i){const float p=kind==0?v[low]+source.points[i]*(v[high]-v[low]):source.points[i];if(p>=v[low]&&p<v[high]&&context.count<int(context.points.size()))context.points[context.count++]=p;}
         if(!context.count){std::snprintf(status,capacity,"NO STARTS IN RANGE");return false;}
         const float pre=v[preroll]<0?slicePreRoll(lane,kind):v[preroll];context.preRollNormalized=pre*engine.laneSampleRate(lane)/(1000.f*std::max<std::size_t>(1,engine.laneFrames(lane)));
     }
@@ -54,7 +54,7 @@ void initializeSequenceRecipe(int part,const s3g_thru_sequence::Lane* context=nu
         const auto window=sliceSourceWindow(liveControlsForPart(part));recipe.values[10]=window[0];recipe.values[11]=window[1];recipe.ready=true;
     }
     if(recipe.timed!=timing.timeMode){
-        const auto* clip=activeClipSlot();const float step=float(s3g_thru_sequence::rates[timing.rate]*60000.0/(std::max(1.f,tempoBpm)*(clip?clampValue(clip->clipRate,.25f,4.f):1.f)));
+        const auto* clip=activeClipSlot();const float step=float(s3g_thru_sequence::rates[timing.rate]*60000.0/(std::max(1.f,playbackTempoBpm())*(clip?clampValue(clip->clipRate,.25f,4.f):1.f)));
         for(int i:{17,18})recipe.values[i]=clampValue(timing.timeMode?recipe.values[i]*step:recipe.values[i]/step,timing.timeMode?10.f:.01f,timing.timeMode?30000.f:32.f);
         recipe.timed=timing.timeMode;
     }
@@ -149,7 +149,7 @@ void serviceSequenceRecipePlayback(){
         // Recorded bounds already use the unit of their accompanying UNIT
         // gesture. An authored/overridden bound retains its own saved unit.
         if(g.timed!=lane.timeMode){
-            const float step=float(s3g_thru_sequence::rates[lane.rate]*60000.0/(std::max(1.f,tempoBpm)*clampValue(clip->clipRate,.25f,4.f)));
+            const float step=float(s3g_thru_sequence::rates[lane.rate]*60000.0/(std::max(1.f,playbackTempoBpm())*clampValue(clip->clipRate,.25f,4.f)));
             for(int i:{17,18})if(!clip->clipPointCounts[kClipRecipeOffset+p*20+i-1]||sequenceRecipeOverrides[p][i])
                 config.v[i]=clampValue(lane.timeMode?config.v[i]*step:config.v[i]/step,lane.timeMode?10.f:.01f,lane.timeMode?30000.f:32.f);
         }

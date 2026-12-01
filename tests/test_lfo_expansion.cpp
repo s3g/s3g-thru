@@ -56,7 +56,7 @@ static void testDestinations(ThruInstance& t){
  for(auto& p:c.noise.patches){p.v[s3g_thru_noise::type]=0;p.v[s3g_thru_noise::count]=32;}
  for(auto& p:c.partials.patches){p.v[s3g_thru_partials::type]=0;p.v[s3g_thru_partials::count]=32;}
  for(auto& p:c.lowform.patches){p.v[s3g_thru_lowform::texture_type]=1;p.v[s3g_thru_lowform::texture_level]=50;}
- for(int id=306;id<int(destinations.size());++id){const auto& d=destinations[id];int e=0;while(!(d.engines&(1u<<e)))++e;c.algorithm=static_cast<Engine::PlaybackAlgorithm>(e);t.controls=c;
+ for(int id=306;id<int(destinations.size());++id){const auto& d=destinations[id];if(d.domain!=Domain::engine)continue;int e=0;while(!(d.engines&(1u<<e)))++e;c.algorithm=static_cast<Engine::PlaybackAlgorithm>(e);t.controls=c;
   Config cfg;cfg.engine=e;assert(t.controlLfoDestinationAvailable(cfg,id));const float base=valueOf(c,d.parameter);const float amount=base>=(d.low+d.high)*.5f?-.4f:.4f;
   t.controlLfoRuntime={};inject(t,0,0,id,amount,e);auto changed=c;t.applyControlLfoControls(changed,0,Domain::engine);const float value=valueOf(changed,d.parameter);assert(std::isfinite(value)&&value>=d.low&&value<=d.high&&std::abs(value-base)>1e-6f);
   if(d.stepped)assert(value==std::round(value));

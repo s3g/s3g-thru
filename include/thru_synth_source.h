@@ -1,5 +1,6 @@
 #pragma once
 #include "thru_synth_recipe.h"
+#include "thru_slice_model.h"
 #include <cstdio>
 #include <fcntl.h>
 #include <memory>
@@ -10,6 +11,7 @@ namespace s3g_thru_synth {
 struct SourceAudio {
     std::vector<float> left, right;
     float rate = 44100;
+    s3g_thru::SliceMap slices;
 };
 inline std::uint16_t le16(const unsigned char *p) {
     return std::uint16_t(p[0]) | (std::uint16_t(p[1]) << 8);
@@ -33,8 +35,8 @@ inline std::uint32_t sourceChecksum(const SourceAudio &a) {
 }
 template <class Cancel>
 std::shared_ptr<SourceAudio> loadSource(const char *path, bool embedded, float rate,
-                                        Cancel cancel,const char* embeddedTag="sgSo") {
-    if (!path || !path[0] || rate < 8000 || rate > 192000)
+                                        Cancel cancel,const char* embeddedTag="sgSo",float maximumSeconds=12) {
+    if (!path || !path[0] || rate < 8000 || rate > 192000 || !std::isfinite(maximumSeconds) || maximumSeconds<.01f || maximumSeconds>120)
         return {};
     const int fd = ::open(path, O_RDONLY);
     if (fd < 0)
@@ -108,9 +110,9 @@ std::shared_ptr<SourceAudio> loadSource(const char *path, bool embedded, float r
         align < channels * (bits / 8) || align > 64)
         return {};
     const std::size_t sourceFrames =
-                          std::min<std::size_t>(dataSize / align, std::size_t(sourceRate) * 12),
+                          std::min<std::size_t>(dataSize / align, std::size_t(sourceRate * maximumSeconds)),
                       frames = std::min<std::size_t>(
-                          std::size_t(rate * 12),
+                          std::size_t(rate * maximumSeconds),
                           std::size_t(double(sourceFrames) * rate / sourceRate));
     if (!frames)
         return {};
@@ -169,6 +171,7 @@ std::shared_ptr<SourceAudio> loadSource(const char *path, bool embedded, float r
         out->left[i] = float(left / weight);
         out->right[i] = float(right / weight);
     }
+    if(!embedded)out->slices=s3g_thru::readWaveSliceMarkers(bytes,size,double(rate)/sourceRate,frames);
     return out;
 }
 } // namespace s3g_thru_synth

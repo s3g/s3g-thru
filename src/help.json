@@ -373,7 +373,7 @@
             "",
             "For external clock:",
             "Move MIDI Sync In,",
-            "Link Off. MIDI Notes",
+            "Link Off. TIMING:",
             "SYNC Move.",
             "",
             "RUN Tempo Only keeps",
@@ -450,6 +450,46 @@
             "Audition slice plays",
             "the selected draft.",
             "Bank pads: use Move."
+          ]
+        },
+        {
+          "title": "Projects browser",
+          "lines": [
+            "Capture + Menu, then",
+            "Projects. Active",
+            "name",
+            "appears above",
+            "actions.",
+            "",
+            "Open selects a saved",
+            "project. New creates",
+            "a",
+            "blank project. Save",
+            "As",
+            "opens a separate",
+            "copy.",
+            "Rename changes its",
+            "name.",
+            "",
+            "Recover: choose",
+            "project,",
+            "then a dated",
+            "checkpoint.",
+            "It opens a recovered",
+            "copy, keeping",
+            "originals.",
+            "",
+            "Thru keeps 12",
+            "recovery",
+            "versions, including",
+            "audio.",
+            "Failed loads protect",
+            "the current project.",
+            "",
+            "Export .thru for",
+            "backups",
+            "and transfers off",
+            "Move."
           ]
         }
       ]
@@ -1077,7 +1117,7 @@
         {
           "title": "Fade lookahead",
           "lines": [
-            "PERF LOOP knob 7:",
+            "TIMING knob 6:",
             "LOOK OFF or 12ms.",
             "12ms adds about 12ms",
             "to instrument audio.",
@@ -1378,7 +1418,7 @@
             "Auto prefers Edited,",
             "File, then Trans.",
             "",
-            "Up to 64 slices.",
+            "Up to 128 slices.",
             "PRER: 0-30 ms.",
             "New Trans: 3 ms.",
             "File/Equal: 0 ms.",
@@ -1477,11 +1517,51 @@
       "title": "Projects / saving",
       "children": [
         {
+          "title": "Named projects",
+          "lines": [
+            "Capture + Menu, then",
+            "Projects. Active",
+            "name",
+            "appears above",
+            "actions.",
+            "",
+            "Open selects a saved",
+            "project. New creates",
+            "a",
+            "blank project. Save",
+            "As",
+            "opens a separate",
+            "copy.",
+            "Rename changes its",
+            "name.",
+            "",
+            "Recover: choose",
+            "project,",
+            "then a dated",
+            "checkpoint.",
+            "It opens a recovered",
+            "copy, keeping",
+            "originals.",
+            "",
+            "Thru keeps 12",
+            "recovery",
+            "versions, including",
+            "audio.",
+            "Failed loads protect",
+            "the current project.",
+            "",
+            "Export .thru for",
+            "backups",
+            "and transfers off",
+            "Move."
+          ]
+        },
+        {
           "title": "Export a project",
           "lines": [
             "Capture + Menu,",
             "scroll to Projects.",
-            "Click Export Project.",
+            "Choose Export .thru.",
             "",
             "Finish recording",
             "first.",
@@ -1508,7 +1588,8 @@
             "Upload a .thru file to",
             "Samples/Thru",
             "Projects.",
-            "Projects: Import.",
+            "Projects:",
+            "Import .thru.",
             "Choose a file; click.",
             "Left/Right: file page.",
             "Confirm Import.",
@@ -1551,6 +1632,89 @@
             "once.",
             "Keep power on until",
             "Saved is shown."
+          ]
+        },
+        {
+          "title": "Trash and restore",
+          "lines": [
+            "Projects: choose",
+            "Move to Trash. Pick",
+            "an inactive project.",
+            "Check its full name.",
+            "Choose Move to Trash",
+            "and click.",
+            "",
+            "Files stay on Move.",
+            "Open hides the item.",
+            "Choose Trash to see",
+            "it again.",
+            "",
+            "Restore to Open puts",
+            "it back in the list.",
+            "Recover Version opens",
+            "a separate copy.",
+            "",
+            "Open another project",
+            "before trashing the",
+            "active one."
+          ]
+        },
+        {
+          "title": "Free storage",
+          "lines": [
+            "Projects: open Trash.",
+            "Select a project.",
+            "Stop playback and",
+            "finish saving first.",
+            "",
+            "Choose",
+            "Delete Forever.",
+            "Check the full name.",
+            "Cancel is selected.",
+            "Turn to",
+            "Delete Forever",
+            "and click.",
+            "",
+            "This removes its",
+            "files and history.",
+            "It cannot be undone.",
+            "Export .thru first",
+            "if you need a backup.",
+            "",
+            "Shared library files",
+            "and exports stay put.",
+            "Audio Used Elsewhere",
+            "blocks shared paths.",
+            "",
+            "Delete Incomplete:",
+            "retry Delete Forever.",
+            "Keep Move powered on."
+          ]
+        },
+        {
+          "title": "Browser Projects",
+          "lines": [
+            "In the browser live",
+            "panel, click Projects.",
+            "",
+            "Open, New, Save As,",
+            "Rename, Recover and",
+            "Trash match Move.",
+            "",
+            "Export .thru, then",
+            "download the backup.",
+            "Upload and import",
+            "a .thru backup.",
+            "",
+            "Import needs Thru to",
+            "be exited/reopened.",
+            "Then reconnect the",
+            "browser.",
+            "",
+            "Project switches",
+            "refresh the editor.",
+            "Old edits cannot",
+            "change a new project."
           ]
         }
       ]
@@ -1762,6 +1926,61 @@
             "Held FX positions",
             "are captured at the",
             "start of recording."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Material",
+      "children": [
+        {
+          "title": "Play the slice grid",
+          "lines": [
+            "Capture + Menu",
+            "opens Pages.",
+            "Choose Mode, then",
+            "Material.",
+            "",
+            "Shift + Track loads",
+            "a WAV into a lane.",
+            "Track 1-4 selects",
+            "a lane and recalls",
+            "its engine sound.",
+            "",
+            "Menu > Engine > ALG.",
+            "Sample, Grains,",
+            "Weave, Pulsar,",
+            "Texture, Cutups,",
+            "Glitch, Wavesets.",
+            "",
+            "Knob 1: Position.",
+            "Knob 2: Field.",
+            "Knob 3: Speed.",
+            "Knob 8: Lane level.",
+            "Mixer: four lane",
+            "levels and pans."
+          ]
+        },
+        {
+          "title": "Steer and record",
+          "lines": [
+            "Knob 4: Spread.",
+            "Pressure widens it.",
+            "Hold a second pad",
+            "to steer the sound.",
+            "",
+            "Shift + pad latches.",
+            "Repeat to release.",
+            "Engine HOLD sets",
+            "a timed release.",
+            "",
+            "Record captures pads",
+            "and pressure.",
+            "Playback pads light",
+            "cyan on their lane.",
+            "",
+            "Shift + Record",
+            "captures audio."
           ]
         }
       ]
@@ -2004,7 +2223,7 @@
           "title": "Clear recording",
           "lines": [
             "Hold X + Capture,",
-            "or PERF LOOP knob 8,",
+            "or PERF LOOP knob 4,",
             "CLR. Finish recording",
             "first. Removes notes,",
             "gestures and starting",
@@ -2137,6 +2356,107 @@
             "render playing.",
             "Realtime synthesis",
             "is on ENGINE."
+          ]
+        },
+        {
+          "title": "Sample builders",
+          "lines": [
+            "Choose TYPE on",
+            "Process Setup.",
+            "",
+            "ASMB: join fragments",
+            "from a file/folder.",
+            "MOSC: match a folder",
+            "to a target WAV.",
+            "HARV: collect events.",
+            "REWK: reorder slices.",
+            "VARS: new treatments.",
+            "",
+            "Capture: render.",
+            "Edits keep the last",
+            "render available."
+          ]
+        },
+        {
+          "title": "Builder sources",
+          "lines": [
+            "Click main encoder",
+            "for source Actions.",
+            "",
+            "ASMB/MOSC: open a",
+            "folder, then Capture",
+            "uses that folder.",
+            "Click selects a WAV.",
+            "",
+            "At most 32 WAVs.",
+            "First 30s per file.",
+            "120s total input.",
+            "Up to 12s output.",
+            "",
+            "Mosaic needs a",
+            "target.",
+            "VARS CONV needs an",
+            "impulse WAV."
+          ]
+        },
+        {
+          "title": "Build selection",
+          "lines": [
+            "CUTS: up to 128.",
+            "MIN/MAX: event size.",
+            "SENS: onset detail.",
+            "ORDR: sequence/sort.",
+            "JOIN: smooth overlaps.",
+            "MTCH: target match.",
+            "AVD: fewer repeats.",
+            "",
+            "Existing file markers",
+            "take precedence over",
+            "detected boundaries.",
+            "",
+            "SEED repeats results.",
+            "Shift+Loop: new seed",
+            "and render."
+          ]
+        },
+        {
+          "title": "Build variation",
+          "lines": [
+            "RATE: playback speed.",
+            "REV: reverse chance.",
+            "JITR: rate variation.",
+            "NORM: level matching.",
+            "GAP: space between.",
+            "PRE: onset pre-roll.",
+            "",
+            "VARS TRT chooses",
+            "Tone, Rate, Reverse,",
+            "Resynth, Hybrid,",
+            "Convolve or Mix.",
+            "AMT sets the depth."
+          ]
+        },
+        {
+          "title": "Marked WAV output",
+          "lines": [
+            "Loop: hear the bank.",
+            "Output dial 1: slice.",
+            "Pads: audition slices",
+            "in pages of 32.",
+            "",
+            "Click > Name sets",
+            "the saved filename.",
+            "Track: target lane.",
+            "Record: save + load.",
+            "Shift+Record: save.",
+            "",
+            "Choose Slices + FILE",
+            "to play its markers.",
+            "New WAVs carry up to",
+            "128 labelled starts.",
+            "",
+            "Builder recipes need",
+            "their original paths."
           ]
         },
         {
@@ -2484,6 +2804,46 @@
             "preview while",
             "editing."
           ]
+        },
+        {
+          "title": "Browser Process",
+          "lines": [
+            "Open the live",
+            "panel.",
+            "Click Process",
+            "beside",
+            "Samples.",
+            "",
+            "Choose sources and",
+            "settings. Click",
+            "Render",
+            "when ready. Edits",
+            "do",
+            "not render by",
+            "themselves.",
+            "",
+            "Audition plays",
+            "through",
+            "Move. Choose a",
+            "slice",
+            "to audition its",
+            "region.",
+            "",
+            "Name the result and",
+            "choose a folder and",
+            "destination lane.",
+            "Save keeps a new",
+            "WAV.",
+            "Save & Load also",
+            "replaces that lane.",
+            "",
+            "If the clip",
+            "changes,",
+            "confirm the",
+            "destination",
+            "with Use current",
+            "clip."
+          ]
         }
       ]
     },
@@ -2497,7 +2857,7 @@
             "Performance, LFO.",
             "Knob 1 selects one",
             "of eight LFOs. PART",
-            "chooses A-D or FX.",
+            "chooses A-D or GLOB.",
             "All eight can target",
             "one part. Move focus",
             "stays independent.",
@@ -3038,6 +3398,120 @@
             "range and page.",
             "Playing clip stays",
             "the same until launch."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Shared Timing",
+      "children": [
+        {
+          "title": "Clock and launch",
+          "lines": [
+            "From main view:",
+            "click main encoder.",
+            "Or Capture + Menu:",
+            "Performance, TIMING.",
+            "Back returns to play.",
+            "One clock for all",
+            "parts and modes.",
+            "1 BPM, 2 SWNG,",
+            "3 SYNC, 4 RUN,",
+            "5 LNCH, 6 LOOK.",
+            "",
+            "7 WARP, 8 CYCL.",
+            "SEQ LANE RATE stays",
+            "independent. SWNG",
+            "grooves Sequence,",
+            "Beat Sync clips and",
+            "tempo Cutups.",
+            "Live pads stay direct.",
+            "Free clips stay free.",
+            "",
+            "SYNC MOVE follows",
+            "incoming MIDI clock.",
+            "Locked clock owns BPM.",
+            "RUN CLIPS follows",
+            "Start/Stop/Continue."
+          ]
+        },
+        {
+          "title": "BPM dial",
+          "lines": [
+            "Small turns: 1 BPM.",
+            "Shift + knob 1:",
+            "10 BPM steps.",
+            "",
+            "The value responds",
+            "immediately. Other",
+            "dials keep their",
+            "existing sensitivity.",
+            "",
+            "With a tempo LFO,",
+            "the moving BPM stays",
+            "visible; the dial",
+            "edits its base.",
+            "",
+            "External clock owns",
+            "BPM while locked."
+          ]
+        },
+        {
+          "title": "Tempo automation",
+          "lines": [
+            "Record + turn BPM",
+            "captures a tempo",
+            "gesture in the clip.",
+            "Record off: BPM edit",
+            "replaces only that",
+            "tempo curve. Undo",
+            "restores the curve.",
+            "",
+            "LFO PART: GLOB.",
+            "DEST: TIMING, Tempo.",
+            "Recorded BPM is the",
+            "base; LFO adds motion.",
+            "The Timing page shows",
+            "the moving value.",
+            "",
+            "BPM has no trig lock.",
+            "PERF LOOP keeps RATE,",
+            "TIME, MODE and CLR."
+          ]
+        },
+        {
+          "title": "Timing Warps",
+          "lines": [
+            "Capture + Menu:",
+            "Performance.",
+            "WARP VIEW: combined",
+            "curve, all 4 passes.",
+            "WARP 1-4: passes.",
+            "Enable WARP on TIMING.",
+            "CYCL: 1 to 32 beats.",
+            "Clip-owned settings.",
+            "Existing clips: OFF.",
+            "New launch resets;",
+            "repeats keep phase."
+          ]
+        },
+        {
+          "title": "Warp pass controls",
+          "lines": [
+            "1 TYPE: OFF/CURV/EUC",
+            "2 FROM, 3 TO: region.",
+            "4 DIV: curve repeats.",
+            "5 SHAP: 1 is straight.",
+            "6 GRID, 7 PULS: EUC.",
+            "8 MIX: pass strength.",
+            "Squares: unavailable.",
+            "SEQ and Beat clips",
+            "follow warped time.",
+            "Tempo Cutups follows.",
+            "Live pads/Free: same.",
+            "Stored with the clip;",
+            "no locks or LFO.",
+            "no gesture capture."
           ]
         }
       ]

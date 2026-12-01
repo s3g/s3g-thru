@@ -6,6 +6,7 @@ const moveConstants={};
 const moveInputFilter={};
 const os={};
 import * as thruMidi from '../../midi-map.mjs';
+import {compileWarp,warpValues} from './warps.mjs';
 
 function constant(name, fallback) {
     const value = moveConstants[name];
@@ -91,13 +92,13 @@ const setButtonLED = typeof moveInputFilter.setButtonLED === 'function'
         }
     };
 
-const UI_VERSION = '0.34.3';
-const HELP_PAGE_COUNT=8;
+const UI_VERSION = '0.35.0-test.27';
+const HELP_PAGE_COUNT=9;
 const WAVE_BINS = 112;
 const ALGORITHMS = ['MOTION', 'LANES', 'GRAINS', 'CUTUPS', 'SAMPLE', 'SLICES',
     'GLITCH', 'WEAVE', 'WAVESETS', 'PRISM', 'MORPH', 'TEXTURE', 'FORMANT', 'STOCH', 'PULSAR', 'TABLE', 'SCANNED', 'FM', 'NOISE', 'RESON', 'PARTIALS', 'LOWFORM'];
 function isSynthAlgorithm(a){return a===15||a===16||a===17||a===18||a===19||a===20||a===21;}
-const ROLL_DIVISIONS = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'];
+const ROLL_DIVISIONS = ['1/4', '1/9', '1/8T', '1/16', '1/16T', '1/32'];
 const SCALE_LABELS = [
     'CHROMATIC', 'MAJOR', 'MINOR', 'DORIAN', 'MIXOLYDIAN', 'LYDIAN',
     'PHRYGIAN', 'LOCRIAN', 'WHOLE TONE', 'HALF-WHOLE DIM',
@@ -194,7 +195,7 @@ const PARAMS = {
     voice_engine_order:{key:'voice_engine_order',label:'LIST ORDER',shortLabel:'ORDR',min:0,max:5,step:1,value:0,integer:true,labels:['UP','DOWN','RAND','CYC+','CYC-','SHUF']},
     voice_engine_edit:{key:'voice_engine_edit',label:'EDIT SLOT',min:1,max:8,step:1,value:1,integer:true},
     ...Object.fromEntries(Array.from({length:8},(_,i)=>['voice_engine_'+(i+1),{key:'voice_engine_'+(i+1),label:'SLOT '+(i+1),shortLabel:'E'+(i+1),min:0,max:21,step:1,value:0,integer:true,labels:ALGORITHMS}])),
-    split_mode: {key:'split_mode',label:'MODE',min:0,max:6,step:1,value:0,integer:true,labels:['SINGLE','SPLIT','SHARED','QUAD','BANK','LAYERS','SEQUENCE']},
+    split_mode: {key:'split_mode',label:'MODE',min:0,max:7,step:1,value:0,integer:true,labels:['SINGLE','SPLIT','SHARED','QUAD','BANK','LAYERS','SEQUENCE','MATERIAL']},
     split_focus: {key:'split_focus',label:'EDIT PART',min:0,max:3,step:1,value:0,integer:true,labels:['A','B','C','D']},
     split_copy: {key:'split_copy',label:'COPY OTHER',min:0,max:1,step:1,value:0,integer:true,labels:['TURN','COPY'],momentary:true,result:'COPIED OTHER PART'},
     part_mute: {key:'part_mute',label:'MUTE',min:0,max:1,step:1,value:0,integer:true,labels:['OFF','ON']},
@@ -362,7 +363,7 @@ const PARAMS = {
     long_grain_advance: { key: 'long_grain_advance', label: 'ADVANCE', min: 0, max: 1, step: 1, value: 0, integer: true, labels: ['SCAN', 'PER LAYER'] },
     cutups_mode: { key: 'cutups_mode', label: 'MODE', min: 0, max: 5, step: 1, value: 0, integer: true, labels: ['FWD', 'REV', 'PALIN', 'RANDOM', 'WALK', 'RCYC'] },
     cut_clock: { key: 'cut_clock', label: 'CLOCK', min: 0, max: 1, step: 1, value: 1, integer: true, labels: ['FREE', 'TEMPO'] },
-    cut_division: { key: 'cut_division', label: 'DIVISION', min: 0, max: 5, step: 1, value: 3, integer: true, labels: ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'] },
+    cut_division: { key: 'cut_division', label: 'DIVISION', min: 0, max: 5, step: 1, value: 3, integer: true, labels: ['1/4', '1/9', '1/8T', '1/16', '1/16T', '1/32'] },
     cut_rate: { key: 'cut_rate', label: 'FREE RATE', min: 0.25, max: 64, step: 0.25, value: 8 },
     cut_time_variation: { key: 'cut_time_variation', label: 'TIME VAR', min: 0, max: 1, step: 0.01, value: 0 },
     cut_gate: { key: 'cut_gate', label: 'CUT GATE', min: 5, max: 100, step: 1, value: 100, integer: true },
@@ -377,12 +378,12 @@ const PARAMS = {
     cut_region_mode: { key: 'cut_region_mode', label: 'REGION SOURCE', min: 0, max: 4, step: 1, value: 0, integer: true, labels: ['EQUAL', 'TRANS', 'FILE', 'EDIT', 'AUTO'] },
     sample_mode: { key: 'sample_mode', label: 'PLAY MODE', min: 0, max: 3, step: 1, value: 0, integer: true, labels: ['FORWARD', 'REVERSE', 'LOOP', 'PINGPONG'] },
     slice_region_mode: { key: 'slice_region_mode', label: 'SLICE SOURCE', min: 0, max: 4, step: 1, value: 1, integer: true, labels: ['EQUAL', 'TRANS', 'FILE', 'EDIT', 'AUTO'] },
-    slice_map_count: { key:'slice_map_count', label:'ACTIVE SLICE COUNT', shortLabel:'CNT', min:0, max:64, step:1, value:0, integer:true, readOnly:true },
+    slice_map_count: { key:'slice_map_count', label:'ACTIVE SLICE COUNT', shortLabel:'CNT', min:0, max:128, step:1, value:0, integer:true, readOnly:true },
     slice_map_source: { key:'slice_map_source', label:'ACTIVE SLICE MAP', shortLabel:'MAP', min:0, max:3, step:1, value:0, integer:true, labels:['EQL','TRAN','FILE','EDIT'], readOnly:true },
-    slice_regions: { key: 'slice_regions', label: 'EQUAL SLICE COUNT', min: 1, max: 64, step: 1, value: 16, integer: true },
+    slice_regions: { key: 'slice_regions', label: 'EQUAL SLICE COUNT', min: 1, max: 128, step: 1, value: 16, integer: true },
     glitch_mode: { key: 'glitch_mode', label: 'MODE', min: 0, max: 4, step: 1, value: 4, integer: true, labels: ['REPEAT', 'STUTTER', 'SCATTER', 'DIVIDE', 'OVERRIDE'] },
     glitch_clock: { key: 'glitch_clock', label: 'CLOCK', min: 0, max: 1, step: 1, value: 1, integer: true, labels: ['FREE', 'TEMPO'] },
-    glitch_division: { key: 'glitch_division', label: 'DIVISION', min: 0, max: 5, step: 1, value: 3, integer: true, labels: ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'] },
+    glitch_division: { key: 'glitch_division', label: 'DIVISION', min: 0, max: 5, step: 1, value: 3, integer: true, labels: ['1/4', '1/9', '1/8T', '1/16', '1/16T', '1/32'] },
     glitch_rate: { key: 'glitch_rate', label: 'FREE RATE', min: 0.25, max: 64, step: 0.25, value: 8 },
     glitch_slice: { key: 'glitch_slice', label: 'BUFFER MS', min: 2, max: 160, step: 1, value: 32, integer: true },
     glitch_repeats: { key: 'glitch_repeats', label: 'REPEATS', min: 1, max: 16, step: 1, value: 4, integer: true },
@@ -578,7 +579,7 @@ const PADS_SCALE_PAGE = { title: 'PADS & SCALE', keys: ['pad_mode',
     'root_note', 'scale', 'hold_release_ms', 'voice_mode','pressure_mode','voice_engine_mode','voice_engine_order'] };
 const BANK_PADS_PAGE={title:'BANK PADS',keys:['bank_slot','bank_rate','bank_pan','bank_play','bank_choke','hold_release_ms','bank_record_source',null]};
 const BANK_SAMPLE_PAGE={title:'BANK SAMPLE',global:true,scopeLabel:'B ',keys:['bank_start','bank_end','bank_master_rate','bank_reverse','bank_level','bank_attack','bank_release','bank_fade']};
-const MIDI_NOTES_PAGE={title:'MIDI NOTES',global:true,keys:['midi_note_route','midi_note_channel','midi_bend_range','midi_mod_target','midi_velocity_depth','midi_sync_source','midi_sync_transport',null]};
+const MIDI_NOTES_PAGE={title:'MIDI NOTES',global:true,keys:['midi_note_route','midi_note_channel','midi_bend_range','midi_mod_target','midi_velocity_depth',null,null,null]};
 const MIDI_MAPS_PAGE={title:'MIDI MAPS',global:true,customMaps:true,keys:Array(8).fill(null)};
 function isMidiPage(page){return page===MIDI_CONTROL_PAGE||page===MIDI_NOTES_PAGE||page===MIDI_MAPS_PAGE;}
 const MIDI_CONTROL_PAGE = {title:'MIDI CONTROL',global:true,keys:[
@@ -930,9 +931,12 @@ const SAMPLE_PAGE = { title: 'SAMPLE EDIT', keys: ['sample_trim_start',
     'sample_normalize', 'sample_fade'] };
 // Keep the full current/total page count visible in Move's 21-character
 // title row. The manual continues to use the unabbreviated page name.
-const LOOP_PAGE = { title: 'PERF LOOP', global:true,scopeLabel:'',keys: ['clip_rate',
-    'clip_timing', 'launch_quantize', 'tempo_bpm', 'clip_record_mode',
-    'tempo_swing', 'pattern_fade_lookahead', 'clip_clear_recording'] };
+for(const p of thruMidi.MIDI_PARAMETERS.filter(p=>p.key.startsWith('warp'))){PARAMS[p.key]={...p,label:p.short_name,shortLabel:p.short_name,step:p.integer?1:p.key.endsWith('_shape')?.01:.005,value:p.key==='warp_cycle'?2:p.key.endsWith('_to')||p.key.endsWith('_mix')?1:p.key.endsWith('_div')?2:p.key.endsWith('_shape')?1.36:p.key.endsWith('_grid')?8:p.key.endsWith('_pulses')?5:0,...(p.options?{labels:p.options}:{})};}
+const WARP_KEYS=['warp_enabled','warp_cycle',...Array.from({length:4},(_,p)=>['type','from','to','div','shape','grid','pulses','mix'].map(f=>'warp'+(p+1)+'_'+f)).flat()];
+const WARP_OVERVIEW_PAGE={title:'WARP VIEW',global:true,scopeLabel:'',warpOverview:true,keys:[null,null,null,null,null,null,null,null]};
+const WARP_PAGES=Array.from({length:4},(_,p)=>({title:'WARP '+(p+1),global:true,scopeLabel:'',warpPass:p,keys:['type','from','to','div','shape','grid','pulses','mix'].map(f=>'warp'+(p+1)+'_'+f)}));
+const TIMING_PAGE={title:'TIMING',timing:true,global:true,scopeLabel:'',keys:['tempo_bpm','tempo_swing','midi_sync_source','midi_sync_transport','launch_quantize','pattern_fade_lookahead','warp_enabled','warp_cycle']};
+const LOOP_PAGE={title:'PERF LOOP',global:true,scopeLabel:'',keys:['clip_rate','clip_timing','clip_record_mode','clip_clear_recording',null,null,null,null]};
 const PATTERN_FADE_PAGE = { title: 'PATTERN FADE', patternFade: true, global: true,scopeLabel:'', keys: Array(8).fill(null) };
 const FADE_CURVES=['LIN','IN','OUT','SMTH','PWR'];
 const MAX_PATTERN_FADE_MS=30000;
@@ -1239,14 +1243,14 @@ const sliceSourceUi={lane:0,part:0,kind:0,count:0};
 function readSliceSource() {
     if(state.algorithm!==5)return;
     const v=String(getParam('slice_source_state','')).split(',').map(Number);
-    if(v.length!==4||!v.every(Number.isInteger)||v[0]<1||v[0]>4||v[1]<0||v[1]>3||v[2]<0||v[2]>3||v[3]<0||v[3]>64)return;
+    if(v.length!==4||!v.every(Number.isInteger)||v[0]<1||v[0]>4||v[1]<0||v[1]>3||v[2]<0||v[2]>3||v[3]<0||v[3]>128)return;
     Object.assign(sliceSourceUi,{lane:v[0],part:v[1],kind:v[2],count:v[3]});
 }
 function parseRegionState(text) {
     state.regionLane=state.lane;
     const values = String(text || '').split(',').map((item) => Number(item));
     const count = values.length > 0 && Number.isFinite(values[0])
-        ? clamp(values[0] | 0, 0, 64) : 0;
+        ? clamp(values[0] | 0, 0, 128) : 0;
     state.regions = [];
     for (let index = 1; index < values.length && index <= count + 1; index++) {
         if (Number.isFinite(values[index])) {
@@ -1411,6 +1415,8 @@ function parameterEncoderDelta(index, key, delta) {
         motion.key = key;
         motion.remainder = 0;
     }
+    // Tempo uses the encoder's full signed movement; no fractional carry.
+    if(key==='tempo_bpm'){motion.remainder=0;return delta;}
     const response = key === 'chain_bank' ? CHAIN_BANK_ENCODER_RESPONSE : PARAMETER_ENCODER_RESPONSE;
     const scaled = motion.remainder + delta * response;
     const magnitude = Math.floor(Math.abs(scaled) + 0.5);
@@ -1425,12 +1431,50 @@ function parameterEncoderDelta(index, key, delta) {
 const uiPolling={supported:null,cache:new Map(),cached:false,lastFrame:-Infinity,job:0,editorPending:false};
 const uiTiming={last:null,gap:0,query:0,key:'',slow:0,jumps:0,step:-1,lane:-1,length:0,rate:-1,clip:-1};
 let renderProfileRequested=false;
-function resetUiTiming(){Object.assign(uiTiming,{last:null,gap:0,query:0,key:'',slow:0,jumps:0,step:-1,lane:-1,length:0,rate:-1,clip:-1});}
+function resetUiTiming(){Object.assign(uiWork,{total:0,wait:0,count:0,phases:[0,0,0,0],view:''});Object.assign(uiTiming,{last:null,gap:0,query:0,key:'',slow:0,jumps:0,step:-1,lane:-1,length:0,rate:-1,clip:-1});}
 function noteUiFrame(){
     const now=Date.now();
     if(uiTiming.last!==null){const gap=Math.max(0,now-uiTiming.last);uiTiming.gap=Math.max(uiTiming.gap,gap);if(gap>50)uiTiming.slow++;}
     uiTiming.last=now;
 }
+
+const uiWork={active:false,start:0,mark:0,stage:0,queryMs:0,queries:0,current:[0,0,0,0],
+    total:0,wait:0,count:0,phases:[0,0,0,0],view:''};
+function beginUiWork(){uiWork.active=true;uiWork.start=uiWork.mark=Date.now();uiWork.stage=0;uiWork.queryMs=uiWork.queries=0;uiWork.current.fill(0);}
+function markUiWork(stage){const now=Date.now();uiWork.current[uiWork.stage]+=Math.max(0,now-uiWork.mark);uiWork.mark=now;uiWork.stage=stage;}
+function finishUiWork(){
+    markUiWork(uiWork.stage);const total=Math.max(0,Date.now()-uiWork.start);
+    if(total>uiWork.total){uiWork.total=total;uiWork.wait=uiWork.queryMs;uiWork.count=uiWork.queries;uiWork.phases=[...uiWork.current];uiWork.view=state.view;}
+    uiWork.active=false;
+}
+const uiModelCache=new Map();
+function cachedUiModel(key,reader){
+    return function(...args){
+        if(!uiPolling.cached){uiModelCache.delete(key);return reader(...args);}
+        const raw=uiPolling.cache.get(key);
+        const context=[state.activeClip,state.algorithm,state.splitEnabled,state.splitFocus,state.lane,
+            state.sharedDual,state.quadMode,state.bankMode,layersUi.active,sequenceUi.active,
+            sequenceUi.held,sequenceUi.pad,sequenceUi.ownerClip,sequenceUi.ownerPart,
+            sequenceUi.data?.held,sequenceUi.data?.child,PARAMS.voice_engine_edit.value].join('|');
+        const previous=uiModelCache.get(key);
+        if(previous&&previous.raw===raw&&previous.context===context)return previous.result;
+        const result=reader(...args);uiModelCache.set(key,{raw,context,result});return result;
+    };
+}
+// Only immutable incoming model snapshots are memoized. Moving cursors have
+// their own fast path; a cached full Sequence model cannot overwrite them.
+readScanned=cachedUiModel('scanned_state',readScanned);
+readFm=cachedUiModel('fm_state',readFm);
+readNoise=cachedUiModel('noise_state',readNoise);
+readReson=cachedUiModel('reson_state',readReson);
+readPartials=cachedUiModel('partials_state',readPartials);
+readLowform=cachedUiModel('lowform_state',readLowform);
+readTable=cachedUiModel('table_state',readTable);
+readControlLfos=cachedUiModel('lfo_state',readControlLfos);
+readControlLfoLive=cachedUiModel('lfo_live',readControlLfoLive);
+readPlaybackReadout=cachedUiModel('midi_state',readPlaybackReadout);
+readSequenceSound=cachedUiModel('seq_sound_state',readSequenceSound);
+readSequence=cachedUiModel('seq_state',readSequence);
 
 const UI_POLL_JOBS=['sequence','status','composition','sequence','sources','diagnostics','sequence','midi'];
 function fetchUiPoll(group){
@@ -1439,6 +1483,7 @@ function fetchUiPoll(group){
         if(data?.v!==1||!data.values||typeof data.values!=='object'
             ||Object.values(data.values).some(value=>typeof value!=='string'))return false;
         for(const [key,value] of Object.entries(data.values))uiPolling.cache.set(key,value);
+        if(Object.hasOwn(data.values,'warp_state'))readWarpState(true);
         if(uiPolling.cache.has('composer_state'))state.browserPreview=String(uiPolling.cache.get('composer_state')).startsWith('1,');
         return true;
     }catch(_){return false;}
@@ -1458,6 +1503,7 @@ function getParam(key, fallback) {
         return fallback;
     } finally {
         const elapsed=Math.max(0,Date.now()-before);
+        if(uiWork.active){uiWork.queryMs+=elapsed;++uiWork.queries;}
         if(elapsed>uiTiming.query){uiTiming.query=elapsed;uiTiming.key=key;}
     }
 }
@@ -1470,12 +1516,14 @@ function getNumber(key, fallback) {
 }
 
 function setParam(key, value) {
+    uiModelCache.clear();
     try {
         host_module_set_param(key, String(value));
     } catch (error) {}
 }
 
 function setParamBlocking(key, value) {
+    uiModelCache.clear();
     try {
         if (typeof host_module_set_param_blocking === 'function') {
             return host_module_set_param_blocking(key, String(value), 180);
@@ -1496,7 +1544,7 @@ function readEditorSnapshot() {
         &&typeof part.values==='object'&&!Array.isArray(part.values)
         &&Object.keys(part.values).length<=64;
     if(!Number.isInteger(count)||count<1||count>16
-        ||!Number.isInteger(owner)||owner<0||owner>27
+        ||!Number.isInteger(owner)||owner<0||owner>31
         ||!Number.isInteger(clip)||clip<0||clip>63||!valid(first,0))return null;
     const values={...first.values};let latest=first;
     for(let index=1;index<count;++index){
@@ -1584,6 +1632,7 @@ function parseUiState(text) {
     const oldMask = state.mask;
     const oldRecording = state.recording;
     state.lane = clamp(values[0] | 0, 1, 4);
+    if(oldLane!==state.lane&&materialActive())invalidateMaterialEditor();
     state.mask = values[1] | 0;
     state.recording = values[2] !== 0;
     state.meter = clamp(values[3] / 1000, 0, 1);
@@ -1624,16 +1673,17 @@ function playbackDisplayControl(c){
  if(c.lfoField==='rate'){const key=c.key.replace(/_rate$/,'_clock'),clock=thruMidi.MIDI_BY_KEY.get(key),r=d.playback.find(r=>r[0]===-1&&r[1]===clock?.id);if(r)shown.lfoClock=Math.round(r[2]);}
  return shown;
 }
-function lfoActiveParts(){const mode=currentPerformanceMode();return mode===0||mode===5?[0,4]:mode===3||mode===6?[0,1,2,3,4]:[0,1,4];}
+function lfoActiveParts(){const mode=currentPerformanceMode();return mode===0||mode===5||mode===7?[0,4]:mode===3||mode===6?[0,1,2,3,4]:[0,1,4];}
 
 const lfoUi={data:null,live:null,visible:false,picker:null};
 /* LFO_DESTINATIONS_BEGIN */
-const LFO_DESTINATIONS=[{"key":"off","page":"Off","name":"Off","scope":"off","engines":[],"modes":[0,1,2,3,4,5,6],"parameter":-99,"min":0,"max":1,"octaves":0,"id":0,"condition":"always"},{"key":"speed","page":"ENGINE","name":"Speed","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":2,"min":0.05,"max":4,"octaves":2,"id":1,"condition":"always"},{"key":"part_level","page":"MIXER","name":"Level","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[0,1,2,3,4,5,6],"parameter":-1,"min":0,"max":2,"octaves":0,"id":2,"condition":"always"},{"key":"part_pan","page":"MIXER","name":"Pan","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[0,1,2,3,4,5,6],"parameter":-2,"min":-1,"max":1,"octaves":0,"id":3,"condition":"always"},{"key":"part_delay","page":"FX SENDS","name":"Delay Send","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[1,2,3,4,6],"parameter":-3,"min":0,"max":1,"octaves":0,"id":4,"condition":"always"},{"key":"part_reverb","page":"FX SENDS","name":"Reverb Send","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[1,2,3,4,6],"parameter":-4,"min":0,"max":1,"octaves":0,"id":5,"condition":"always"},{"key":"effect_tone","page":"PART COLOR","name":"Tone","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":97,"min":-1,"max":1,"octaves":0,"id":6,"condition":"always"},{"key":"effect_drive","page":"PART COLOR","name":"Drive","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":98,"min":0,"max":1,"octaves":0,"id":7,"condition":"always"},{"key":"effect_bits","page":"PART COLOR","name":"Bit Reduction","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":99,"min":0,"max":1,"octaves":0,"id":8,"condition":"always"},{"key":"effect_rate","page":"PART COLOR","name":"Rate Reduction","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":100,"min":1,"max":16,"octaves":0,"id":9,"condition":"always"},{"key":"stretch_ratio","page":"LANES PLAY","name":"Stretch Factor","scope":"engine","engines":[1,4],"modes":[0,1,2,3,4,5,6],"parameter":14,"min":0.25,"max":4,"octaves":2,"id":10,"condition":"always"},{"key":"grain_size","page":"GRAINS MAIN","name":"Grain Size","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":20,"min":8,"max":1000,"octaves":2,"id":11,"condition":"always"},{"key":"grain_pitch","page":"GRAINS MAIN","name":"Pitch","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":22,"min":0.25,"max":4,"octaves":2,"id":12,"condition":"always"},{"key":"grain_spread","page":"GRAINS MAIN","name":"Stereo Spread","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":24,"min":0,"max":1,"octaves":0,"id":13,"condition":"always"},{"key":"grain_spray","page":"GRAINS CLOUD","name":"Position Spray","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":38,"min":0,"max":1,"octaves":0,"id":14,"condition":"always"},{"key":"grain_bias","page":"GRAINS CLOUD","name":"Position Bias","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":39,"min":0,"max":2,"octaves":0,"id":15,"condition":"always"},{"key":"long_grain_length","page":"WEAVE","name":"Grain Length","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":106,"min":250,"max":12000,"octaves":2,"id":16,"condition":"always"},{"key":"long_grain_pitch","page":"WEAVE","name":"Pitch","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":108,"min":0.25,"max":4,"octaves":2,"id":17,"condition":"always"},{"key":"long_grain_edge","page":"WEAVE","name":"Grain Edge","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":110,"min":5,"max":2000,"octaves":0,"id":18,"condition":"always"},{"key":"long_grain_spread","page":"WEAVE","name":"Stereo Spread","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":111,"min":0,"max":1,"octaves":0,"id":19,"condition":"always"},{"key":"long_grain_spray","page":"WEAVE MOTION","name":"Position Spray","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":113,"min":0,"max":1,"octaves":0,"id":20,"condition":"always"},{"key":"cut_gate","page":"CUTUPS CLOCK","name":"Cut Duration","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":55,"min":5,"max":100,"octaves":0,"id":21,"condition":"always"},{"key":"cut_join","page":"CUTUPS CLOCK","name":"Cut Crossfade","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":56,"min":0,"max":100,"octaves":0,"id":22,"condition":"always"},{"key":"cut_pitch_variation","page":"CUTUPS PATH","name":"Pitch Variation","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":60,"min":0,"max":24,"octaves":0,"id":23,"condition":"always"},{"key":"glitch_mix","page":"GLITCH CLOCK","name":"Glitch Mix","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":88,"min":0,"max":100,"octaves":0,"id":24,"condition":"always"},{"key":"glitch_chance","page":"GLITCH CLOCK","name":"Chance","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":87,"min":0,"max":100,"octaves":0,"id":25,"condition":"always"},{"key":"glitch_pitch","page":"GLITCH PATTERN","name":"Pitch","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":93,"min":0,"max":24,"octaves":0,"id":26,"condition":"always"},{"key":"glitch_decay","page":"GLITCH PATTERN","name":"Decay","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":95,"min":0,"max":100,"octaves":0,"id":27,"condition":"always"},{"key":"prism_pitch","page":"PRISM","name":"Pitch","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":179,"min":-24,"max":24,"octaves":0,"id":28,"condition":"always"},{"key":"prism_tilt","page":"PRISM","name":"Spectral Tilt","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":180,"min":-100,"max":100,"octaves":0,"id":29,"condition":"always"},{"key":"prism_smear","page":"PRISM","name":"Smear","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":181,"min":0,"max":100,"octaves":0,"id":30,"condition":"always"},{"key":"morph_amplitude","page":"MORPH","name":"Amplitude Blend","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":182,"min":0,"max":100,"octaves":0,"id":31,"condition":"always"},{"key":"morph_frequency","page":"MORPH","name":"Frequency Blend","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":183,"min":0,"max":100,"octaves":0,"id":32,"condition":"always"},{"key":"morph_pitch","page":"MORPH","name":"Pitch","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":186,"min":-24,"max":24,"octaves":0,"id":33,"condition":"always"},{"key":"texture_scatter","page":"TEXTURE","name":"Scatter","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":190,"min":0,"max":100,"octaves":0,"id":34,"condition":"always"},{"key":"texture_range","page":"TEXTURE","name":"Pitch Range","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":191,"min":0,"max":24,"octaves":0,"id":35,"condition":"always"},{"key":"texture_spread","page":"TEXTURE","name":"Stereo Spread","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":193,"min":0,"max":100,"octaves":0,"id":36,"condition":"always"},{"key":"formant_pitch","page":"FORMANT","name":"Pitch","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":196,"min":-24,"max":24,"octaves":0,"id":37,"condition":"always"},{"key":"formant_shift","page":"FORMANT","name":"Formant Shift","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":197,"min":-24,"max":24,"octaves":0,"id":38,"condition":"always"},{"key":"formant_sub","page":"FORMANT","name":"Sub Level","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":203,"min":0,"max":100,"octaves":0,"id":39,"condition":"always"},{"key":"stochastic_amplitude","page":"STOCHASTIC","name":"Amplitude Deform","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":206,"min":0,"max":100,"octaves":0,"id":40,"condition":"always"},{"key":"stochastic_timing","page":"STOCHASTIC","name":"Timing Deform","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":207,"min":0,"max":100,"octaves":0,"id":41,"condition":"always"},{"key":"pulsar_form","page":"PULSAR","name":"Form Frequency","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":217,"min":1,"max":2000,"octaves":2,"id":42,"condition":"always"},{"key":"pulsar_size","page":"PULSAR","name":"Pulsaret Size","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":218,"min":0.5,"max":1000,"octaves":2,"id":43,"condition":"always"},{"key":"pulsar_skew","page":"PULSAR","name":"Window Skew","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":220,"min":0,"max":100,"octaves":0,"id":44,"condition":"always"},{"key":"pulsar_omit","page":"PULSAR","name":"Omit","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":221,"min":0,"max":100,"octaves":0,"id":45,"condition":"always"},{"key":"pulsar_spray","page":"PULSAR MOD","name":"Position Spray","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":230,"min":0,"max":100,"octaves":0,"id":46,"condition":"always"},{"key":"effect_cross_pan","page":"STEREO / ROTARY","name":"Stereo Pan","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":124,"min":-100,"max":100,"octaves":0,"id":47,"condition":"always"},{"key":"effect_rotary_rate","page":"STEREO / ROTARY","name":"Rotary Rate","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":125,"min":0,"max":8,"octaves":2,"id":48,"condition":"always"},{"key":"effect_rotary_depth","page":"STEREO / ROTARY","name":"Rotary Depth","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":126,"min":0,"max":100,"octaves":0,"id":49,"condition":"always"},{"key":"effect_rotary_mix","page":"STEREO / ROTARY","name":"Rotary Mix","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":127,"min":0,"max":100,"octaves":0,"id":50,"condition":"always"},{"key":"effect_rotary_balance","page":"STEREO / ROTARY","name":"Horn Drum Balance","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":129,"min":-100,"max":100,"octaves":0,"id":51,"condition":"always"},{"key":"effect_rotary_spread","page":"STEREO / ROTARY","name":"Rotary Spread","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":131,"min":0,"max":100,"octaves":0,"id":52,"condition":"always"},{"key":"effect_delay","page":"DELAY RETURN","name":"Delay Time","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":101,"min":1,"max":750,"octaves":0,"id":53,"condition":"always"},{"key":"effect_feedback","page":"DELAY RETURN","name":"Feedback","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":102,"min":0,"max":90,"octaves":0,"id":54,"condition":"always"},{"key":"effect_width","page":"DELAY RETURN","name":"Stereo Width","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":103,"min":0,"max":100,"octaves":0,"id":55,"condition":"always"},{"key":"effect_mix","page":"DELAY RETURN","name":"Delay Mix Return","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":104,"min":0,"max":100,"octaves":0,"id":56,"condition":"always"},{"key":"effect_reverb_decay","page":"REVERB","name":"Decay","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":153,"min":0.2,"max":20,"octaves":2,"id":57,"condition":"always"},{"key":"effect_reverb_damp","page":"REVERB","name":"Damping","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":155,"min":500,"max":18000,"octaves":2,"id":58,"condition":"always"},{"key":"effect_reverb_diff","page":"REVERB","name":"Diffusion","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":156,"min":0,"max":100,"octaves":0,"id":59,"condition":"always"},{"key":"effect_reverb_width","page":"REVERB","name":"Stereo Width","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":158,"min":0,"max":100,"octaves":0,"id":60,"condition":"always"},{"key":"effect_reverb_mix","page":"REVERB","name":"Reverb Mix Return","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":159,"min":0,"max":100,"octaves":0,"id":61,"condition":"always"},{"key":"effect_tape_drive","page":"TAPE","name":"Drive","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":133,"min":0,"max":100,"octaves":0,"id":62,"condition":"always"},{"key":"effect_tape_age","page":"TAPE","name":"Age","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":140,"min":0,"max":100,"octaves":0,"id":63,"condition":"always"},{"key":"effect_tape_hiss","page":"TAPE","name":"Hiss Level","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":138,"min":-84,"max":-54,"octaves":0,"id":64,"condition":"always"},{"key":"effect_tape_mix","page":"TAPE","name":"Tape Mix","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":139,"min":0,"max":100,"octaves":0,"id":65,"condition":"always"},{"key":"split_blend","page":"FX SENDS","name":"A B Crossfade","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[1,2,4],"parameter":162,"min":0,"max":1,"octaves":0,"id":66,"condition":"always"},{"key":"layers_fx_x","page":"LAYERS","name":"FX X Position","scope":"layers","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[5],"parameter":-5,"min":0,"max":1,"octaves":0,"id":67,"condition":"always"},{"key":"layers_fx_y","page":"LAYERS","name":"FX Y Position","scope":"layers","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[5],"parameter":-6,"min":0,"max":1,"octaves":0,"id":68,"condition":"always"},{"key":"join","page":"ENGINE","name":"Crossfade","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":6,"min":0,"max":1,"octaves":0,"id":69,"condition":"join"},{"key":"motion_travel","page":"MOTION PATH","name":"Travel","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":26,"min":0,"max":1,"octaves":0,"id":70,"condition":"always"},{"key":"motion_jitter","page":"MOTION PATH","name":"Jitter","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":27,"min":0,"max":1,"octaves":0,"id":71,"condition":"always"},{"key":"motion_rate","page":"PACKETS","name":"Event Rate","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":10,"min":0.25,"max":20,"octaves":2,"id":72,"condition":"packets"},{"key":"packet_duty","page":"PACKETS","name":"Duty","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":28,"min":2,"max":98,"octaves":0,"id":73,"condition":"packets-events"},{"key":"motor_rate","page":"MOTOR","name":"Motor Rate","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":29,"min":0.05,"max":20,"octaves":2,"id":74,"condition":"motor"},{"key":"motor_symmetry","page":"MOTOR","name":"Symmetry","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":30,"min":5,"max":95,"octaves":0,"id":75,"condition":"motor-events"},{"key":"segment_rate","page":"EVENT CLOCK","name":"Event Rate","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":75,"min":0.25,"max":80,"octaves":2,"id":76,"condition":"events-clock"},{"key":"segment_step","page":"EVENT CLOCK","name":"Event Step","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":77,"min":0,"max":1,"octaves":0,"id":77,"condition":"events"},{"key":"segment_pitch","page":"EVENT SHAPE","name":"Pitch Scatter","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":78,"min":0,"max":12,"octaves":0,"id":78,"condition":"events"},{"key":"segment_level","page":"EVENT SHAPE","name":"Level Variation","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":79,"min":0,"max":1,"octaves":0,"id":79,"condition":"events"},{"key":"segment_curve","page":"EVENT SHAPE","name":"Interval Curve","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":80,"min":-1,"max":1,"octaves":0,"id":80,"condition":"events-clock"},{"key":"grain_pitch_spray","page":"GRAINS CLOUD","name":"Pitch Spray","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":40,"min":0,"max":24,"octaves":0,"id":81,"condition":"always"},{"key":"grain_reverse","page":"GRAINS CLOUD","name":"Reverse Chance","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":41,"min":0,"max":100,"octaves":0,"id":82,"condition":"always"},{"key":"grain_size_variation","page":"GRAINS CLOUD","name":"Size Variation","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":42,"min":0,"max":1,"octaves":0,"id":83,"condition":"always"},{"key":"grain_level_variation","page":"GRAINS CLOUD","name":"Level Variation","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":43,"min":0,"max":1,"octaves":0,"id":84,"condition":"always"},{"key":"grain_timing_scatter","page":"GRAINS CLOUD","name":"Timing Scatter","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":45,"min":0,"max":1,"octaves":0,"id":85,"condition":"always"},{"key":"grain_process_amount","page":"GRAINS PROCESS","name":"Process Amount","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":48,"min":0,"max":1,"octaves":0,"id":86,"condition":"grain-process"},{"key":"grain_envelope_skew","page":"GRAINS PROCESS","name":"Envelope Skew","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":46,"min":-1,"max":1,"octaves":0,"id":87,"condition":"always"},{"key":"cut_rate","page":"CUTUPS CLOCK","name":"Cut Rate","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":53,"min":0.25,"max":64,"octaves":2,"id":88,"condition":"cut-hz"},{"key":"cut_time_variation","page":"CUTUPS CLOCK","name":"Time Variation","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":54,"min":0,"max":1,"octaves":0,"id":89,"condition":"always"},{"key":"cut_repeats","page":"CUTUPS PATH","name":"Repeats","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":58,"min":1,"max":16,"octaves":0,"id":90,"condition":"always"},{"key":"cut_reverse","page":"CUTUPS PATH","name":"Reverse Chance","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":59,"min":0,"max":100,"octaves":0,"id":91,"condition":"always"},{"key":"cut_level_variation","page":"CUTUPS PATH","name":"Level Variation","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":61,"min":0,"max":1,"octaves":0,"id":92,"condition":"always"},{"key":"glitch_rate","page":"GLITCH CLOCK","name":"Glitch Rate","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":84,"min":0.25,"max":64,"octaves":2,"id":93,"condition":"glitch-hz"},{"key":"glitch_slice","page":"GLITCH CLOCK","name":"Slice Length","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":85,"min":2,"max":160,"octaves":0,"id":94,"condition":"always"},{"key":"glitch_reverse","page":"GLITCH PATTERN","name":"Reverse Chance","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":94,"min":0,"max":100,"octaves":0,"id":95,"condition":"always"},{"key":"long_grain_reverse","page":"WEAVE","name":"Reverse Chance","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":112,"min":0,"max":100,"octaves":0,"id":96,"condition":"always"},{"key":"long_grain_duration_variation","page":"WEAVE MOTION","name":"Duration Variation","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":115,"min":0,"max":1,"octaves":0,"id":97,"condition":"always"},{"key":"long_grain_pitch_spray","page":"WEAVE MOTION","name":"Pitch Spray","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":116,"min":0,"max":24,"octaves":0,"id":98,"condition":"always"},{"key":"long_grain_level_variation","page":"WEAVE MOTION","name":"Level Variation","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":117,"min":0,"max":1,"octaves":0,"id":99,"condition":"always"},{"key":"long_grain_phase","page":"WEAVE MOTION","name":"Phase Scatter","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":118,"min":0,"max":1,"octaves":0,"id":100,"condition":"always"},{"key":"waveset_repeats","page":"WAVESETS","name":"Repeats","scope":"engine","engines":[8],"modes":[0,1,2,3,4,5,6],"parameter":145,"min":1,"max":16,"octaves":0,"id":101,"condition":"always"},{"key":"waveset_stride","page":"WAVESETS","name":"Stride","scope":"engine","engines":[8],"modes":[0,1,2,3,4,5,6],"parameter":146,"min":1,"max":16,"octaves":0,"id":102,"condition":"always"},{"key":"waveset_amount","page":"WAVESETS","name":"Process Amount","scope":"engine","engines":[8],"modes":[0,1,2,3,4,5,6],"parameter":150,"min":0,"max":100,"octaves":0,"id":103,"condition":"waveset-process"},{"key":"prism_blur","page":"PRISM","name":"Blur Time","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":177,"min":0,"max":2000,"octaves":2,"id":104,"condition":"always"},{"key":"prism_decay","page":"PRISM","name":"Decay Time","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":178,"min":50,"max":20000,"octaves":2,"id":105,"condition":"prism-freeze"},{"key":"morph_offset","page":"MORPH","name":"Source Offset","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":184,"min":-100,"max":100,"octaves":0,"id":106,"condition":"always"},{"key":"morph_blur","page":"MORPH","name":"Blur Time","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":185,"min":0,"max":2000,"octaves":2,"id":107,"condition":"always"},{"key":"texture_rate","page":"TEXTURE","name":"Event Rate","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":188,"min":0.25,"max":24,"octaves":2,"id":108,"condition":"always"},{"key":"texture_length","page":"TEXTURE","name":"Event Length","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":189,"min":20,"max":2000,"octaves":2,"id":109,"condition":"always"},{"key":"formant_smoothing","page":"FORMANT","name":"Smoothing","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":198,"min":5,"max":200,"octaves":2,"id":110,"condition":"always"},{"key":"formant_tune","page":"FORMANT","name":"Tune","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":199,"min":0,"max":100,"octaves":0,"id":111,"condition":"always"},{"key":"formant_keytrack","page":"FORMANT","name":"Key Tracking","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":201,"min":-100,"max":100,"octaves":0,"id":112,"condition":"always"},{"key":"formant_rough","page":"FORMANT","name":"Roughness","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":202,"min":0,"max":100,"octaves":0,"id":113,"condition":"always"},{"key":"stochastic_memory","page":"STOCHASTIC","name":"Memory","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":209,"min":0,"max":100,"octaves":0,"id":114,"condition":"always"},{"key":"stochastic_pull","page":"STOCHASTIC","name":"Source Pull","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":210,"min":0,"max":100,"octaves":0,"id":115,"condition":"stochastic-manual"},{"key":"stochastic_capture","page":"STOCHASTIC","name":"Listener Capture","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":215,"min":0,"max":100,"octaves":0,"id":116,"condition":"stochastic-listener"},{"key":"stochastic_drift","page":"STOCHASTIC","name":"Drift","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":212,"min":0,"max":100,"octaves":0,"id":117,"condition":"always"},{"key":"pulsar_rate","page":"PULSAR","name":"Pulse Rate","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":216,"min":0.1,"max":2000,"octaves":2,"id":118,"condition":"always"},{"key":"pulsar_jitter","page":"PULSAR","name":"Timing Jitter","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":223,"min":0,"max":100,"octaves":0,"id":119,"condition":"always"},{"key":"pulsar_emit_mod_rate","page":"PULSAR MOD","name":"Emission Mod Rate","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":226,"min":0.01,"max":20,"octaves":2,"id":120,"condition":"always"},{"key":"pulsar_emit_mod_depth","page":"PULSAR MOD","name":"Emission Mod Depth","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":227,"min":0,"max":24,"octaves":0,"id":121,"condition":"always"},{"key":"pulsar_form_mod_rate","page":"PULSAR MOD","name":"Form Mod Rate","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":228,"min":0.01,"max":20,"octaves":2,"id":122,"condition":"always"},{"key":"pulsar_form_mod_depth","page":"PULSAR MOD","name":"Form Mod Depth","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":229,"min":0,"max":24,"octaves":0,"id":123,"condition":"always"},{"key":"pulsar_form_variation","page":"PULSAR MOD","name":"Form Variation","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":231,"min":0,"max":24,"octaves":0,"id":124,"condition":"always"},{"key":"pulsar_reverse","page":"PULSAR MOD","name":"Reverse Chance","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":232,"min":0,"max":100,"octaves":0,"id":125,"condition":"always"},{"key":"pulsar_keytrack","page":"PULSAR MOD","name":"Key Tracking","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":233,"min":0,"max":100,"octaves":0,"id":126,"condition":"always"},{"key":"locus","page":"ENGINE","name":"Sample Position","scope":"engine","engines":[0,1,2,3,4,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":0,"min":0,"max":1,"octaves":0,"id":127,"condition":"window"},{"key":"field","page":"ENGINE","name":"Field Width","scope":"engine","engines":[0,1,2,3,4,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":1,"min":0.02,"max":1,"octaves":0,"id":128,"condition":"window"},{"key":"stochastic_size","page":"STOCHASTIC","name":"Source Group Size","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":205,"min":1,"max":64,"octaves":0,"id":129,"condition":"always"},{"key":"stochastic_evolution","page":"STOCHASTIC","name":"Evolution Rate","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":208,"min":0,"max":1023,"octaves":2,"id":130,"condition":"always"},{"id":131,"key":"table_tune","page":"TABLE","name":"Transpose","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":257,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":132,"key":"table_width","page":"TABLE","name":"Stereo Width","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":258,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":133,"key":"table_level","page":"TABLE","name":"Generator Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":259,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":134,"key":"table_decay","page":"TABLE","name":"Hit Decay","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":261,"min":10,"max":12000,"octaves":2,"condition":"table-hit"},{"id":135,"key":"table_noise","page":"TABLE","name":"Noise Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":262,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":136,"key":"table_drive","page":"TABLE","name":"Drive","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":263,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":137,"key":"table_pulse","page":"TABLE WAVE","name":"Pulse Width","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":265,"min":5,"max":95,"octaves":0,"condition":"table-wave"},{"id":138,"key":"table_detune","page":"TABLE WAVE","name":"Wave Detune","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":266,"min":0,"max":50,"octaves":0,"condition":"table-wave"},{"id":139,"key":"table_sub","page":"TABLE WAVE","name":"Wave Sub Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":267,"min":0,"max":100,"octaves":0,"condition":"table-wave"},{"id":140,"key":"table_cutoff","page":"TABLE WAVE","name":"Filter Cutoff","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":268,"min":20,"max":20000,"octaves":2,"condition":"table-wave"},{"id":141,"key":"table_resonance","page":"TABLE WAVE","name":"Filter Resonance","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":269,"min":0,"max":95,"octaves":0,"condition":"table-wave"},{"id":142,"key":"table_points","page":"TABLE SPLINE","name":"Spline Points","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":270,"min":1,"max":32,"octaves":0,"condition":"table-spline"},{"id":143,"key":"table_evolution","page":"TABLE SPLINE","name":"Spline Evolution","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":271,"min":1,"max":4096,"octaves":2,"condition":"table-spline"},{"id":144,"key":"table_curve","page":"TABLE SPLINE","name":"Spline Curvature","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":272,"min":0,"max":100,"octaves":0,"condition":"table-spline"},{"id":145,"key":"table_drift","page":"TABLE SPLINE","name":"Spline Pitch Drift","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":273,"min":0,"max":12,"octaves":0,"condition":"table-spline"},{"id":146,"key":"table_drift_rate","page":"TABLE SPLINE","name":"Spline Drift Time","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":274,"min":1,"max":1000,"octaves":2,"condition":"table-spline"},{"id":147,"key":"table_dynamics","page":"TABLE SPLINE","name":"Spline Dynamics","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":275,"min":0,"max":100,"octaves":0,"condition":"table-spline"},{"id":148,"key":"table_pos_a","page":"TABLE WT OSC","name":"Oscillator A Position","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":279,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":149,"key":"table_pos_b","page":"TABLE WT OSC","name":"Oscillator B Position","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":281,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":150,"key":"table_blend","page":"TABLE WT OSC","name":"Oscillator Blend","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":282,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":151,"key":"table_ratio","page":"TABLE WT OSC","name":"Oscillator Ratio","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":283,"min":0.125,"max":16,"octaves":2,"condition":"table-drum"},{"id":152,"key":"table_fm","page":"TABLE WT OSC","name":"Phase Modulation","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":284,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":153,"key":"table_wt_detune","page":"TABLE WT COLOR","name":"Drum Detune","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":285,"min":0,"max":50,"octaves":0,"condition":"table-drum"},{"id":154,"key":"table_bend","page":"TABLE WT HIT","name":"Pitch Sweep","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":286,"min":-48,"max":48,"octaves":0,"condition":"table-drum"},{"id":155,"key":"table_pitch_decay","page":"TABLE WT HIT","name":"Pitch Sweep Time","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":287,"min":1,"max":2000,"octaves":2,"condition":"table-drum"},{"id":156,"key":"table_scan","page":"TABLE WT HIT","name":"Table Sweep","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":288,"min":-100,"max":100,"octaves":0,"condition":"table-drum"},{"id":157,"key":"table_scan_decay","page":"TABLE WT HIT","name":"Table Sweep Time","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":289,"min":1,"max":4000,"octaves":2,"condition":"table-drum"},{"id":158,"key":"table_wt_sub","page":"TABLE WT HIT","name":"Drum Sub Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":290,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":159,"key":"table_impact","page":"TABLE WT HIT","name":"Impact Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":291,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":160,"key":"table_noise_decay","page":"TABLE WT HIT","name":"Noise Decay","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":292,"min":1,"max":4000,"octaves":2,"condition":"table-drum"},{"id":161,"key":"table_tone","page":"TABLE WT COLOR","name":"Drum Brightness","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":294,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":162,"key":"table_compression","page":"TABLE WT COLOR","name":"Drum Compression","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":295,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":163,"key":"scanned_tune","page":"SCANNED","name":"Transpose","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":323,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":164,"key":"scanned_motion","page":"SCANNED","name":"Mechanical Motion","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":324,"min":0.05,"max":6,"octaves":2,"condition":"always"},{"id":165,"key":"scanned_damping","page":"SCANNED","name":"Mechanical Damping","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":325,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":166,"key":"scanned_brightness","page":"SCANNED","name":"Readout Brightness","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":326,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":167,"key":"scanned_width","page":"SCANNED","name":"Stereo Width","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":327,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":168,"key":"scanned_mass","page":"SCAN BODY","name":"Mass Variation","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":328,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":169,"key":"scanned_tension","page":"SCAN BODY","name":"Spring Variation","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":329,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":170,"key":"scanned_center","page":"SCAN BODY","name":"Centering Springs","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":330,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":171,"key":"scanned_force","page":"SCAN BODY","name":"Continuous Force","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":332,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":172,"key":"scanned_pressure","page":"SCAN BODY","name":"Pressure Force Depth","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":333,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":173,"key":"scanned_decay","page":"SCAN HIT","name":"Percussion Decay","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":339,"min":10,"max":4000,"octaves":2,"condition":"always"},{"id":174,"key":"scanned_bend","page":"SCAN HIT","name":"Pitch Sweep","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":340,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":175,"key":"scanned_sweep_time","page":"SCAN HIT","name":"Pitch Sweep Time","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":341,"min":5,"max":2000,"octaves":2,"condition":"always"},{"id":176,"key":"scanned_loss","page":"SCAN HIT","name":"Harmonic Decay","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":342,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":177,"key":"scanned_amp_gain","page":"SCAN AMP","name":"Amp Gain","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":344,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":178,"key":"scanned_amp_bass","page":"SCAN AMP","name":"Amp Bass","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":345,"min":-12,"max":12,"octaves":0,"condition":"always"},{"id":179,"key":"scanned_amp_mid","page":"SCAN AMP","name":"Amp Midrange","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":346,"min":-20,"max":10,"octaves":0,"condition":"always"},{"id":180,"key":"scanned_amp_treble","page":"SCAN AMP","name":"Amp Treble","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":348,"min":-20,"max":15,"octaves":0,"condition":"always"},{"id":181,"key":"scanned_amp_cab","page":"SCAN AMP","name":"Cabinet Amount","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":349,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":182,"key":"scanned_amp_level","page":"SCAN AMP","name":"Amp Output","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":350,"min":-18,"max":6,"octaves":0,"condition":"always"},{"id":183,"key":"fm_tune","page":"FM","name":"FM Transpose","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":385,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":184,"key":"fm_width","page":"FM","name":"FM Stereo Width","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":386,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":185,"key":"fm_level","page":"FM","name":"FM Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":387,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":186,"key":"fm_ratio1","page":"FM","name":"Modulator 1 Ratio","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":389,"min":0.125,"max":32,"octaves":0,"condition":"always"},{"id":187,"key":"fm_index1","page":"FM","name":"Modulator 1 Index","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":390,"min":0,"max":12,"octaves":0,"condition":"always"},{"id":188,"key":"fm_feedback","page":"FM","name":"FM Feedback","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":391,"min":0,"max":90,"octaves":0,"condition":"always"},{"id":189,"key":"fm_ratio2","page":"FM COLOR","name":"Modulator 2 Ratio","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":392,"min":0.125,"max":32,"octaves":0,"condition":"always"},{"id":190,"key":"fm_index2","page":"FM COLOR","name":"Modulator 2 Index","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":393,"min":0,"max":12,"octaves":0,"condition":"always"},{"id":191,"key":"fm_detune","page":"FM COLOR","name":"FM Stereo Detune","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":394,"min":0,"max":30,"octaves":0,"condition":"always"},{"id":192,"key":"fm_mix","page":"FM COLOR","name":"FM Wet Mix","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":395,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":193,"key":"fm_cutoff","page":"FM COLOR","name":"FM Filter Cutoff","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":396,"min":20,"max":20000,"octaves":2,"condition":"always"},{"id":194,"key":"fm_resonance","page":"FM COLOR","name":"FM Filter Resonance","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":397,"min":0,"max":85,"octaves":0,"condition":"always"},{"id":195,"key":"fm_drive","page":"FM COLOR","name":"FM Drive","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":398,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":196,"key":"fm_decay","page":"FM HIT","name":"FM Drum Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":399,"min":10,"max":8000,"octaves":2,"condition":"always"},{"id":197,"key":"fm_fm_decay","page":"FM HIT","name":"FM Index Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":400,"min":2,"max":4000,"octaves":2,"condition":"always"},{"id":198,"key":"fm_bend","page":"FM HIT","name":"FM Pitch Sweep","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":401,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":199,"key":"fm_sweep_time","page":"FM HIT","name":"FM Pitch Sweep Time","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":402,"min":1,"max":2000,"octaves":2,"condition":"always"},{"id":200,"key":"fm_noise","page":"FM HIT","name":"FM Noise Body","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":404,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":201,"key":"fm_noise_decay","page":"FM HIT","name":"FM Noise Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":405,"min":1,"max":4000,"octaves":2,"condition":"always"},{"id":202,"key":"fm_harm","page":"FM COLOR","name":"Operator Harmonics","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":407,"min":-100,"max":100,"octaves":0,"condition":"always"},{"id":203,"key":"fm_attack1","page":"FM ENVS","name":"Modulator 1 Attack","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":408,"min":0,"max":4000,"octaves":0,"condition":"always"},{"id":204,"key":"fm_decay1","page":"FM ENVS","name":"Modulator 1 Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":409,"min":1,"max":8000,"octaves":0,"condition":"always"},{"id":205,"key":"fm_end1","page":"FM ENVS","name":"Modulator 1 End Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":410,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":206,"key":"fm_attack2","page":"FM ENVS","name":"Modulator 2 Attack","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":412,"min":0,"max":4000,"octaves":0,"condition":"always"},{"id":207,"key":"fm_decay2","page":"FM ENVS","name":"Modulator 2 Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":413,"min":1,"max":8000,"octaves":0,"condition":"always"},{"id":208,"key":"fm_end2","page":"FM ENVS","name":"Modulator 2 End Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":414,"min":0,"max":100,"octaves":0,"condition":"always"},{"key":"noise_width","page":"NOISE","name":"Noise Stereo Width","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":450,"min":0,"max":100,"octaves":0,"id":209,"condition":"always"},{"key":"noise_level","page":"NOISE","name":"Noise Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":451,"min":0,"max":100,"octaves":0,"id":210,"condition":"always"},{"key":"noise_tone","page":"NOISE","name":"Noise Low Pass","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":453,"min":20,"max":20000,"octaves":1,"id":211,"condition":"always"},{"key":"noise_bits","page":"NOISE","name":"Noise Resolution","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":454,"min":2,"max":24,"octaves":0,"id":212,"condition":"always"},{"key":"noise_count","page":"NOISE BANK","name":"Band Count","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":456,"min":1,"max":32,"octaves":0,"id":213,"condition":"always"},{"key":"noise_bandwidth","page":"NOISE BANK","name":"Band Width","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":457,"min":0.1,"max":48,"octaves":1,"id":214,"condition":"always"},{"key":"noise_tilt","page":"NOISE BANK","name":"Band Tilt","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":458,"min":-24,"max":12,"octaves":0,"id":215,"condition":"always"},{"key":"noise_stretch","page":"NOISE BANK","name":"Band Stretch","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":459,"min":0.25,"max":4,"octaves":0,"id":216,"condition":"always"},{"key":"noise_motion","page":"NOISE BANK","name":"Band Motion","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":460,"min":0,"max":24,"octaves":0,"id":217,"condition":"always"},{"key":"noise_motion_rate","page":"NOISE BANK","name":"Band Motion Rate","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":461,"min":0.01,"max":20,"octaves":1,"id":218,"condition":"always"},{"key":"noise_leak","page":"NOISE BANK","name":"Unfiltered Noise","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":462,"min":0,"max":100,"octaves":0,"id":219,"condition":"always"},{"key":"noise_rate","page":"NOISE EVENTS","name":"Event Rate","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":464,"min":0.1,"max":2000,"octaves":1,"id":220,"condition":"always"},{"key":"noise_size","page":"NOISE EVENTS","name":"Event Size","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":465,"min":0.02,"max":500,"octaves":1,"id":221,"condition":"always"},{"key":"noise_clump","page":"NOISE EVENTS","name":"Event Clustering","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":466,"min":0,"max":100,"octaves":0,"id":222,"condition":"always"},{"key":"noise_edge","page":"NOISE EVENTS","name":"Event Edge","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":467,"min":0,"max":100,"octaves":0,"id":223,"condition":"always"},{"key":"noise_variation","page":"NOISE EVENTS","name":"Event Variation","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":468,"min":0,"max":100,"octaves":0,"id":224,"condition":"always"},{"key":"noise_bed","page":"NOISE EVENTS","name":"Noise Bed","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":469,"min":0,"max":100,"octaves":0,"id":225,"condition":"always"},{"key":"noise_fault","page":"NOISE EVENTS","name":"Data Variation","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":471,"min":0,"max":100,"octaves":0,"id":226,"condition":"always"},{"key":"reson_width","page":"RESON","name":"Reson Stereo Width","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":546,"min":0,"max":100,"octaves":0,"id":227,"condition":"always"},{"key":"reson_level","page":"RESON","name":"Reson Level","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":547,"min":0,"max":100,"octaves":0,"id":228,"condition":"always"},{"key":"reson_decay","page":"RESON","name":"Reson Ring Decay","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":549,"min":10,"max":8000,"octaves":1,"id":229,"condition":"always"},{"key":"reson_brightness","page":"RESON","name":"Modal Brightness","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":550,"min":0,"max":100,"octaves":0,"id":230,"condition":"always"},{"key":"reson_damping","page":"RESON","name":"Upper Mode Damping","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":551,"min":0,"max":100,"octaves":0,"id":231,"condition":"always"},{"key":"reson_stretch","page":"RESON BODY","name":"Modal Stretch","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":552,"min":0.5,"max":2,"octaves":0,"id":232,"condition":"always"},{"key":"reson_inharmonic","page":"RESON BODY","name":"Body Inharmonicity","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":553,"min":0,"max":100,"octaves":0,"id":233,"condition":"always"},{"key":"reson_mass","page":"RESON BODY","name":"Body Mass","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":554,"min":0,"max":100,"octaves":0,"id":234,"condition":"always"},{"key":"reson_bend","page":"RESON BODY","name":"Strike Pitch Sweep","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":555,"min":-48,"max":48,"octaves":0,"id":235,"condition":"always"},{"key":"reson_sweep","page":"RESON BODY","name":"Pitch Sweep Time","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":556,"min":1,"max":2000,"octaves":1,"id":236,"condition":"always"},{"key":"reson_noise","page":"RESON BODY","name":"Body Noise","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":557,"min":0,"max":100,"octaves":0,"id":237,"condition":"always"},{"key":"reson_noise_decay","page":"RESON BODY","name":"Body Noise Decay","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":558,"min":1,"max":4000,"octaves":1,"id":238,"condition":"always"},{"key":"reson_color","page":"RESON BODY","name":"Body Noise Color","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":559,"min":0,"max":100,"octaves":0,"id":239,"condition":"always"},{"key":"reson_hit","page":"RESON HIT","name":"Strike Level","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":560,"min":0,"max":100,"octaves":0,"id":240,"condition":"always"},{"key":"reson_hardness","page":"RESON HIT","name":"Beater Hardness","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":561,"min":0,"max":100,"octaves":0,"id":241,"condition":"always"},{"key":"reson_hit_decay","page":"RESON HIT","name":"Strike Decay","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":562,"min":0.2,"max":100,"octaves":1,"id":242,"condition":"always"},{"key":"reson_punch","page":"RESON HIT","name":"Attack Punch","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":563,"min":0,"max":100,"octaves":0,"id":243,"condition":"always"},{"key":"reson_position","page":"RESON HIT","name":"Strike Position","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":564,"min":0,"max":100,"octaves":0,"id":244,"condition":"always"},{"key":"reson_coupling","page":"RESON HIT","name":"Mode Coupling","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":565,"min":0,"max":100,"octaves":0,"id":245,"condition":"always"},{"key":"reson_detune","page":"RESON HIT","name":"Modal Stereo Detune","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":566,"min":0,"max":30,"octaves":0,"id":246,"condition":"always"},{"key":"reson_drive","page":"RESON DRIVE","name":"Overload Drive","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":568,"min":0,"max":100,"octaves":0,"id":247,"condition":"always"},{"key":"reson_clip","page":"RESON DRIVE","name":"Overload Shape","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":569,"min":0,"max":100,"octaves":0,"id":248,"condition":"always"},{"key":"reson_bias","page":"RESON DRIVE","name":"Overload Asymmetry","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":570,"min":-100,"max":100,"octaves":0,"id":249,"condition":"always"},{"key":"reson_sag","page":"RESON DRIVE","name":"Overload Sag","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":571,"min":0,"max":100,"octaves":0,"id":250,"condition":"always"},{"key":"reson_recovery","page":"RESON DRIVE","name":"Sag Recovery","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":572,"min":5,"max":500,"octaves":1,"id":251,"condition":"always"},{"key":"reson_tone","page":"RESON DRIVE","name":"Overload Low Pass","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":573,"min":200,"max":20000,"octaves":1,"id":252,"condition":"always"},{"key":"reson_mix","page":"RESON DRIVE","name":"Overload Mix","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":574,"min":0,"max":100,"octaves":0,"id":253,"condition":"always"},{"key":"reson_output","page":"RESON DRIVE","name":"Overload Output","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":575,"min":-18,"max":12,"octaves":0,"id":254,"condition":"always"},{"key":"partials_width","page":"PARTIALS","name":"Partials Stereo Width","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":578,"min":0,"max":100,"octaves":0,"id":255,"condition":"always"},{"key":"partials_level","page":"PARTIALS","name":"Partials Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":579,"min":0,"max":100,"octaves":0,"id":256,"condition":"always"},{"key":"partials_count","page":"PARTIALS","name":"Partial Count","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":580,"min":1,"max":32,"octaves":0,"id":257,"condition":"always"},{"key":"partials_tilt","page":"PARTIALS","name":"Spectral Tilt","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":581,"min":-24,"max":12,"octaves":0,"id":258,"condition":"always"},{"key":"partials_stretch","page":"PARTIALS","name":"Partial Stretch","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":582,"min":0.25,"max":4,"octaves":0,"id":259,"condition":"always"},{"key":"partials_harmonics","page":"PARTIALS TONE","name":"Harmonic Count","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":584,"min":1,"max":16,"octaves":0,"id":260,"condition":"always"},{"key":"partials_subs","page":"PARTIALS TONE","name":"Subharmonic Count","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":585,"min":0,"max":16,"octaves":0,"id":261,"condition":"always"},{"key":"partials_balance","page":"PARTIALS TONE","name":"Subharmonic Balance","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":586,"min":0,"max":100,"octaves":0,"id":262,"condition":"always"},{"key":"partials_detune","page":"PARTIALS TONE","name":"Partial Detune","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":587,"min":0,"max":30,"octaves":0,"id":263,"condition":"always"},{"key":"partials_drift","page":"PARTIALS TONE","name":"Partial Pitch Drift","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":588,"min":0,"max":30,"octaves":0,"id":264,"condition":"always"},{"key":"partials_drift_rate","page":"PARTIALS TONE","name":"Partial Drift Rate","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":589,"min":0.01,"max":20,"octaves":1,"id":265,"condition":"always"},{"key":"partials_damping","page":"PARTIALS TONE","name":"Upper Partial Decay","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":590,"min":0,"max":100,"octaves":0,"id":266,"condition":"always"},{"key":"partials_time","page":"PARTIALS TONE","name":"Spectral Decay Time","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":591,"min":10,"max":12000,"octaves":1,"id":267,"condition":"always"},{"key":"partials_gap","page":"PARTIALS PACKET","name":"Packet Interval","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":592,"min":10,"max":2000,"octaves":1,"id":268,"condition":"always"},{"key":"partials_scatter","page":"PARTIALS PACKET","name":"Packet Timing Scatter","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":593,"min":0,"max":100,"octaves":0,"id":269,"condition":"always"},{"key":"partials_rise","page":"PARTIALS PACKET","name":"Packet Rise","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":594,"min":0.5,"max":200,"octaves":1,"id":270,"condition":"always"},{"key":"partials_sustain","page":"PARTIALS PACKET","name":"Packet Sustain","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":595,"min":0,"max":1000,"octaves":0,"id":271,"condition":"always"},{"key":"partials_decay","page":"PARTIALS PACKET","name":"Packet Decay","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":596,"min":1,"max":4000,"octaves":1,"id":272,"condition":"always"},{"key":"partials_variation","page":"PARTIALS PACKET","name":"Packet Variation","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":597,"min":0,"max":100,"octaves":0,"id":273,"condition":"always"},{"key":"partials_pitch_jitter","page":"PARTIALS PACKET","name":"Packet Pitch Variatio","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":598,"min":0,"max":12,"octaves":0,"id":274,"condition":"always"},{"key":"partials_shape","page":"PARTIALS PACKET","name":"Packet Envelope Shape","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":599,"min":0.25,"max":4,"octaves":0,"id":275,"condition":"always"},{"key":"lowform_width","page":"LOWFORM","name":"Lowform Stereo Width","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":706,"min":0,"max":100,"octaves":0,"id":276,"condition":"always"},{"key":"lowform_level","page":"LOWFORM","name":"Lowform Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":707,"min":0,"max":100,"octaves":0,"id":277,"condition":"always"},{"key":"lowform_foundation_level","page":"LOWFORM","name":"Foundation Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":710,"min":0,"max":100,"octaves":0,"id":278,"condition":"always"},{"key":"lowform_body_level","page":"LOWFORM","name":"Body Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":711,"min":0,"max":100,"octaves":0,"id":279,"condition":"always"},{"key":"lowform_a","page":"LOWFORM BODY","name":"Body Control A","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":712,"min":0,"max":100,"octaves":0,"id":280,"condition":"always"},{"key":"lowform_b","page":"LOWFORM BODY","name":"Body Control B","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":713,"min":0,"max":100,"octaves":0,"id":281,"condition":"always"},{"key":"lowform_c","page":"LOWFORM BODY","name":"Body Control C","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":714,"min":0,"max":100,"octaves":0,"id":282,"condition":"always"},{"key":"lowform_d","page":"LOWFORM BODY","name":"Body Control D","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":715,"min":0,"max":100,"octaves":0,"id":283,"condition":"always"},{"key":"lowform_e","page":"LOWFORM BODY","name":"Body Control E","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":716,"min":0,"max":100,"octaves":0,"id":284,"condition":"always"},{"key":"lowform_body_decay","page":"LOWFORM BODY","name":"Body Decay","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":717,"min":20,"max":12000,"octaves":1,"id":285,"condition":"always"},{"key":"lowform_texture_level","page":"LOWFORM TEXTURE","name":"Texture Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":719,"min":0,"max":100,"octaves":0,"id":286,"condition":"always"},{"key":"lowform_texture_color","page":"LOWFORM TEXTURE","name":"Texture Colour","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":720,"min":0,"max":100,"octaves":0,"id":287,"condition":"always"},{"key":"lowform_texture_track","page":"LOWFORM TEXTURE","name":"Texture Pitch Track","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":721,"min":0,"max":100,"octaves":0,"id":288,"condition":"always"},{"key":"lowform_texture_width","page":"LOWFORM TEXTURE","name":"Texture Width","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":722,"min":0,"max":100,"octaves":0,"id":289,"condition":"always"},{"key":"lowform_cutoff","page":"LOWFORM","name":"Filter Cutoff","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":724,"min":20,"max":18000,"octaves":1,"id":290,"condition":"always"},{"key":"lowform_resonance","page":"LOWFORM","name":"Filter Resonance","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":725,"min":0,"max":95,"octaves":0,"id":291,"condition":"always"},{"key":"lowform_filter_drive","page":"LOWFORM SHAPE","name":"Filter Drive","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":726,"min":0,"max":100,"octaves":0,"id":292,"condition":"always"},{"key":"lowform_keytrack","page":"LOWFORM SHAPE","name":"Filter Key Track","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":727,"min":-100,"max":100,"octaves":0,"id":293,"condition":"always"},{"key":"lowform_filter_env","page":"LOWFORM SHAPE","name":"Filter Envelope","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":728,"min":-8,"max":8,"octaves":0,"id":294,"condition":"always"},{"key":"lowform_filter_decay","page":"LOWFORM SHAPE","name":"Filter Envelope Decay","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":729,"min":5,"max":4000,"octaves":1,"id":295,"condition":"always"},{"key":"lowform_punch","page":"LOWFORM BODY","name":"Pitch Punch","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":730,"min":-24,"max":48,"octaves":0,"id":296,"condition":"always"},{"key":"lowform_punch_time","page":"LOWFORM BODY","name":"Pitch Punch Time","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":731,"min":1,"max":1000,"octaves":1,"id":297,"condition":"always"},{"key":"lowform_drive","page":"LOWFORM TEXTURE","name":"Lowform Overload","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":732,"min":0,"max":100,"octaves":0,"id":298,"condition":"always"},{"key":"lowform_low_return","page":"LOWFORM SHAPE","name":"Foundation Low Return","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":733,"min":0,"max":100,"octaves":0,"id":299,"condition":"always"},{"key":"lowform_texture_decay","page":"LOWFORM TEXTURE","name":"Texture Decay","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":734,"min":20,"max":12000,"octaves":1,"id":300,"condition":"always"},{"key":"seq_slice","page":"TRIG / BURST","name":"Slice Number","scope":"engine","engines":[5],"modes":[6],"parameter":-7,"min":1,"max":64,"octaves":0,"id":301,"condition":"sequence-slices"},{"key":"seq_note","page":"TRIG / BURST","name":"Note Offset","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-8,"min":-48,"max":48,"octaves":0,"id":302,"condition":"sequence-trig"},{"key":"seq_vel","page":"TRIG / BURST","name":"Trigger Velocity","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-9,"min":1,"max":127,"octaves":0,"id":303,"condition":"sequence-trig"},{"key":"seq_trig_time_ms","page":"TRIG / BURST","name":"Duration (ms)","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-10,"min":10,"max":30000,"octaves":2,"id":304,"condition":"sequence-time"},{"key":"seq_trig_gate","page":"TRIG / BURST","name":"Duration (steps)","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-11,"min":0.01,"max":32,"octaves":2,"id":305,"condition":"sequence-steps"},{"key":"reson_tune","page":"RESON","name":"Transpose","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":545,"min":-48,"max":48,"octaves":0,"id":306,"condition":"always"},{"key":"noise_tune","page":"NOISE","name":"Transpose","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":449,"min":-48,"max":48,"octaves":0,"id":307,"condition":"always"},{"key":"partials_tune","page":"PARTIALS","name":"Transpose","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":577,"min":-48,"max":48,"octaves":0,"id":308,"condition":"always"},{"key":"lowform_tune","page":"LOWFORM","name":"Transpose","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":705,"min":-48,"max":48,"octaves":0,"id":309,"condition":"always"},{"key":"fm_impact","page":"FM HIT","name":"Impact Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":403,"min":0,"max":100,"octaves":0,"id":310,"condition":"always"},{"key":"fm_hardness","page":"FM HIT","name":"Impact Hardness","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":406,"min":0,"max":100,"octaves":0,"id":311,"condition":"always"},{"key":"glitch_jump","page":"GLITCH PATTERN","name":"History Jump","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":92,"min":0,"max":160,"octaves":0,"id":312,"condition":"glitch-jump"},{"key":"glitch_repeats","page":"GLITCH CLOCK","name":"Repeat Count","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":86,"min":1,"max":16,"octaves":0,"id":313,"condition":"always","stepped":true},{"key":"glitch_pulses","page":"GLITCH PATTERN","name":"Pattern Pulses","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":90,"min":0,"max":16,"octaves":0,"id":314,"condition":"always","stepped":true},{"key":"glitch_rotate","page":"GLITCH PATTERN","name":"Pattern Rotation","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":91,"min":0,"max":15,"octaves":0,"id":315,"condition":"always","stepped":true},{"key":"texture_group","page":"TEXTURE","name":"Group Size","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":192,"min":2,"max":8,"octaves":0,"id":316,"condition":"texture-group","stepped":true},{"key":"segment_repeats","page":"EVENT CLOCK","name":"Event Repeats","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":76,"min":1,"max":16,"octaves":0,"id":317,"condition":"events","stepped":true},{"key":"pulsar_burst","page":"PULSAR","name":"Burst Pattern","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":222,"min":0,"max":8,"octaves":0,"id":318,"condition":"always","stepped":true},{"key":"scanned_pick","page":"SCANNED","name":"Excitation Position","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":321,"min":1,"max":99,"octaves":0,"id":319,"condition":"always"},{"key":"scanned_hit","page":"SCANNED","name":"Initial Energy","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":322,"min":0,"max":100,"octaves":0,"id":320,"condition":"always"},{"key":"scanned_impact","page":"SCAN HIT","name":"Impact Level","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":337,"min":0,"max":100,"octaves":0,"id":321,"condition":"always"},{"key":"scanned_hardness","page":"SCAN HIT","name":"Hammer Hardness","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":338,"min":0,"max":100,"octaves":0,"id":322,"condition":"always"},{"key":"lowform_texture_attack","page":"LOWFORM TEXTURE","name":"Texture Attack","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":735,"min":0,"max":2000,"octaves":0,"id":323,"condition":"always"},{"key":"noise_band_1","page":"NOISE BANDS","name":"Band 1 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":504,"min":-1,"max":1,"octaves":0,"id":324,"condition":"noise-band"},{"key":"noise_band_2","page":"NOISE BANDS","name":"Band 2 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":505,"min":-1,"max":1,"octaves":0,"id":325,"condition":"noise-band"},{"key":"noise_band_3","page":"NOISE BANDS","name":"Band 3 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":506,"min":-1,"max":1,"octaves":0,"id":326,"condition":"noise-band"},{"key":"noise_band_4","page":"NOISE BANDS","name":"Band 4 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":507,"min":-1,"max":1,"octaves":0,"id":327,"condition":"noise-band"},{"key":"noise_band_5","page":"NOISE BANDS","name":"Band 5 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":508,"min":-1,"max":1,"octaves":0,"id":328,"condition":"noise-band"},{"key":"noise_band_6","page":"NOISE BANDS","name":"Band 6 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":509,"min":-1,"max":1,"octaves":0,"id":329,"condition":"noise-band"},{"key":"noise_band_7","page":"NOISE BANDS","name":"Band 7 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":510,"min":-1,"max":1,"octaves":0,"id":330,"condition":"noise-band"},{"key":"noise_band_8","page":"NOISE BANDS","name":"Band 8 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":511,"min":-1,"max":1,"octaves":0,"id":331,"condition":"noise-band"},{"key":"noise_band_9","page":"NOISE BANDS","name":"Band 9 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":512,"min":-1,"max":1,"octaves":0,"id":332,"condition":"noise-band"},{"key":"noise_band_10","page":"NOISE BANDS","name":"Band 10 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":513,"min":-1,"max":1,"octaves":0,"id":333,"condition":"noise-band"},{"key":"noise_band_11","page":"NOISE BANDS","name":"Band 11 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":514,"min":-1,"max":1,"octaves":0,"id":334,"condition":"noise-band"},{"key":"noise_band_12","page":"NOISE BANDS","name":"Band 12 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":515,"min":-1,"max":1,"octaves":0,"id":335,"condition":"noise-band"},{"key":"noise_band_13","page":"NOISE BANDS","name":"Band 13 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":516,"min":-1,"max":1,"octaves":0,"id":336,"condition":"noise-band"},{"key":"noise_band_14","page":"NOISE BANDS","name":"Band 14 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":517,"min":-1,"max":1,"octaves":0,"id":337,"condition":"noise-band"},{"key":"noise_band_15","page":"NOISE BANDS","name":"Band 15 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":518,"min":-1,"max":1,"octaves":0,"id":338,"condition":"noise-band"},{"key":"noise_band_16","page":"NOISE BANDS","name":"Band 16 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":519,"min":-1,"max":1,"octaves":0,"id":339,"condition":"noise-band"},{"key":"noise_band_17","page":"NOISE BANDS","name":"Band 17 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":520,"min":-1,"max":1,"octaves":0,"id":340,"condition":"noise-band"},{"key":"noise_band_18","page":"NOISE BANDS","name":"Band 18 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":521,"min":-1,"max":1,"octaves":0,"id":341,"condition":"noise-band"},{"key":"noise_band_19","page":"NOISE BANDS","name":"Band 19 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":522,"min":-1,"max":1,"octaves":0,"id":342,"condition":"noise-band"},{"key":"noise_band_20","page":"NOISE BANDS","name":"Band 20 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":523,"min":-1,"max":1,"octaves":0,"id":343,"condition":"noise-band"},{"key":"noise_band_21","page":"NOISE BANDS","name":"Band 21 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":524,"min":-1,"max":1,"octaves":0,"id":344,"condition":"noise-band"},{"key":"noise_band_22","page":"NOISE BANDS","name":"Band 22 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":525,"min":-1,"max":1,"octaves":0,"id":345,"condition":"noise-band"},{"key":"noise_band_23","page":"NOISE BANDS","name":"Band 23 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":526,"min":-1,"max":1,"octaves":0,"id":346,"condition":"noise-band"},{"key":"noise_band_24","page":"NOISE BANDS","name":"Band 24 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":527,"min":-1,"max":1,"octaves":0,"id":347,"condition":"noise-band"},{"key":"noise_band_25","page":"NOISE BANDS","name":"Band 25 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":528,"min":-1,"max":1,"octaves":0,"id":348,"condition":"noise-band"},{"key":"noise_band_26","page":"NOISE BANDS","name":"Band 26 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":529,"min":-1,"max":1,"octaves":0,"id":349,"condition":"noise-band"},{"key":"noise_band_27","page":"NOISE BANDS","name":"Band 27 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":530,"min":-1,"max":1,"octaves":0,"id":350,"condition":"noise-band"},{"key":"noise_band_28","page":"NOISE BANDS","name":"Band 28 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":531,"min":-1,"max":1,"octaves":0,"id":351,"condition":"noise-band"},{"key":"noise_band_29","page":"NOISE BANDS","name":"Band 29 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":532,"min":-1,"max":1,"octaves":0,"id":352,"condition":"noise-band"},{"key":"noise_band_30","page":"NOISE BANDS","name":"Band 30 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":533,"min":-1,"max":1,"octaves":0,"id":353,"condition":"noise-band"},{"key":"noise_band_31","page":"NOISE BANDS","name":"Band 31 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":534,"min":-1,"max":1,"octaves":0,"id":354,"condition":"noise-band"},{"key":"noise_band_32","page":"NOISE BANDS","name":"Band 32 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":535,"min":-1,"max":1,"octaves":0,"id":355,"condition":"noise-band"},{"key":"partials_band_1","page":"PARTIALS BANDS","name":"Partial 1 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":632,"min":-1,"max":1,"octaves":0,"id":356,"condition":"partials-band"},{"key":"partials_band_2","page":"PARTIALS BANDS","name":"Partial 2 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":633,"min":-1,"max":1,"octaves":0,"id":357,"condition":"partials-band"},{"key":"partials_band_3","page":"PARTIALS BANDS","name":"Partial 3 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":634,"min":-1,"max":1,"octaves":0,"id":358,"condition":"partials-band"},{"key":"partials_band_4","page":"PARTIALS BANDS","name":"Partial 4 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":635,"min":-1,"max":1,"octaves":0,"id":359,"condition":"partials-band"},{"key":"partials_band_5","page":"PARTIALS BANDS","name":"Partial 5 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":636,"min":-1,"max":1,"octaves":0,"id":360,"condition":"partials-band"},{"key":"partials_band_6","page":"PARTIALS BANDS","name":"Partial 6 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":637,"min":-1,"max":1,"octaves":0,"id":361,"condition":"partials-band"},{"key":"partials_band_7","page":"PARTIALS BANDS","name":"Partial 7 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":638,"min":-1,"max":1,"octaves":0,"id":362,"condition":"partials-band"},{"key":"partials_band_8","page":"PARTIALS BANDS","name":"Partial 8 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":639,"min":-1,"max":1,"octaves":0,"id":363,"condition":"partials-band"},{"key":"partials_band_9","page":"PARTIALS BANDS","name":"Partial 9 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":640,"min":-1,"max":1,"octaves":0,"id":364,"condition":"partials-band"},{"key":"partials_band_10","page":"PARTIALS BANDS","name":"Partial 10 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":641,"min":-1,"max":1,"octaves":0,"id":365,"condition":"partials-band"},{"key":"partials_band_11","page":"PARTIALS BANDS","name":"Partial 11 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":642,"min":-1,"max":1,"octaves":0,"id":366,"condition":"partials-band"},{"key":"partials_band_12","page":"PARTIALS BANDS","name":"Partial 12 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":643,"min":-1,"max":1,"octaves":0,"id":367,"condition":"partials-band"},{"key":"partials_band_13","page":"PARTIALS BANDS","name":"Partial 13 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":644,"min":-1,"max":1,"octaves":0,"id":368,"condition":"partials-band"},{"key":"partials_band_14","page":"PARTIALS BANDS","name":"Partial 14 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":645,"min":-1,"max":1,"octaves":0,"id":369,"condition":"partials-band"},{"key":"partials_band_15","page":"PARTIALS BANDS","name":"Partial 15 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":646,"min":-1,"max":1,"octaves":0,"id":370,"condition":"partials-band"},{"key":"partials_band_16","page":"PARTIALS BANDS","name":"Partial 16 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":647,"min":-1,"max":1,"octaves":0,"id":371,"condition":"partials-band"},{"key":"partials_band_17","page":"PARTIALS BANDS","name":"Partial 17 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":648,"min":-1,"max":1,"octaves":0,"id":372,"condition":"partials-band"},{"key":"partials_band_18","page":"PARTIALS BANDS","name":"Partial 18 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":649,"min":-1,"max":1,"octaves":0,"id":373,"condition":"partials-band"},{"key":"partials_band_19","page":"PARTIALS BANDS","name":"Partial 19 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":650,"min":-1,"max":1,"octaves":0,"id":374,"condition":"partials-band"},{"key":"partials_band_20","page":"PARTIALS BANDS","name":"Partial 20 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":651,"min":-1,"max":1,"octaves":0,"id":375,"condition":"partials-band"},{"key":"partials_band_21","page":"PARTIALS BANDS","name":"Partial 21 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":652,"min":-1,"max":1,"octaves":0,"id":376,"condition":"partials-band"},{"key":"partials_band_22","page":"PARTIALS BANDS","name":"Partial 22 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":653,"min":-1,"max":1,"octaves":0,"id":377,"condition":"partials-band"},{"key":"partials_band_23","page":"PARTIALS BANDS","name":"Partial 23 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":654,"min":-1,"max":1,"octaves":0,"id":378,"condition":"partials-band"},{"key":"partials_band_24","page":"PARTIALS BANDS","name":"Partial 24 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":655,"min":-1,"max":1,"octaves":0,"id":379,"condition":"partials-band"},{"key":"partials_band_25","page":"PARTIALS BANDS","name":"Partial 25 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":656,"min":-1,"max":1,"octaves":0,"id":380,"condition":"partials-band"},{"key":"partials_band_26","page":"PARTIALS BANDS","name":"Partial 26 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":657,"min":-1,"max":1,"octaves":0,"id":381,"condition":"partials-band"},{"key":"partials_band_27","page":"PARTIALS BANDS","name":"Partial 27 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":658,"min":-1,"max":1,"octaves":0,"id":382,"condition":"partials-band"},{"key":"partials_band_28","page":"PARTIALS BANDS","name":"Partial 28 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":659,"min":-1,"max":1,"octaves":0,"id":383,"condition":"partials-band"},{"key":"partials_band_29","page":"PARTIALS BANDS","name":"Partial 29 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":660,"min":-1,"max":1,"octaves":0,"id":384,"condition":"partials-band"},{"key":"partials_band_30","page":"PARTIALS BANDS","name":"Partial 30 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":661,"min":-1,"max":1,"octaves":0,"id":385,"condition":"partials-band"},{"key":"partials_band_31","page":"PARTIALS BANDS","name":"Partial 31 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":662,"min":-1,"max":1,"octaves":0,"id":386,"condition":"partials-band"},{"key":"partials_band_32","page":"PARTIALS BANDS","name":"Partial 32 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":663,"min":-1,"max":1,"octaves":0,"id":387,"condition":"partials-band"}];
+const LFO_DESTINATIONS=[{"key":"off","page":"Off","name":"Off","scope":"off","engines":[],"modes":[0,1,2,3,4,5,6],"parameter":-99,"min":0,"max":1,"octaves":0,"id":0,"condition":"always"},{"key":"speed","page":"ENGINE","name":"Speed","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":2,"min":0.05,"max":4,"octaves":2,"id":1,"condition":"always"},{"key":"part_level","page":"MIXER","name":"Level","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[0,1,2,3,4,5,6],"parameter":-1,"min":0,"max":2,"octaves":0,"id":2,"condition":"always"},{"key":"part_pan","page":"MIXER","name":"Pan","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[0,1,2,3,4,5,6],"parameter":-2,"min":-1,"max":1,"octaves":0,"id":3,"condition":"always"},{"key":"part_delay","page":"FX SENDS","name":"Delay Send","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[1,2,3,4,6],"parameter":-3,"min":0,"max":1,"octaves":0,"id":4,"condition":"always"},{"key":"part_reverb","page":"FX SENDS","name":"Reverb Send","scope":"mixer","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[1,2,3,4,6],"parameter":-4,"min":0,"max":1,"octaves":0,"id":5,"condition":"always"},{"key":"effect_tone","page":"PART COLOR","name":"Tone","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":97,"min":-1,"max":1,"octaves":0,"id":6,"condition":"always"},{"key":"effect_drive","page":"PART COLOR","name":"Drive","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":98,"min":0,"max":1,"octaves":0,"id":7,"condition":"always"},{"key":"effect_bits","page":"PART COLOR","name":"Bit Reduction","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":99,"min":0,"max":1,"octaves":0,"id":8,"condition":"always"},{"key":"effect_rate","page":"PART COLOR","name":"Rate Reduction","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":100,"min":1,"max":16,"octaves":0,"id":9,"condition":"always"},{"key":"stretch_ratio","page":"LANES PLAY","name":"Stretch Factor","scope":"engine","engines":[1,4],"modes":[0,1,2,3,4,5,6],"parameter":14,"min":0.25,"max":4,"octaves":2,"id":10,"condition":"always"},{"key":"grain_size","page":"GRAINS MAIN","name":"Grain Size","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":20,"min":8,"max":1000,"octaves":2,"id":11,"condition":"always"},{"key":"grain_pitch","page":"GRAINS MAIN","name":"Pitch","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":22,"min":0.25,"max":4,"octaves":2,"id":12,"condition":"always"},{"key":"grain_spread","page":"GRAINS MAIN","name":"Stereo Spread","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":24,"min":0,"max":1,"octaves":0,"id":13,"condition":"always"},{"key":"grain_spray","page":"GRAINS CLOUD","name":"Position Spray","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":38,"min":0,"max":1,"octaves":0,"id":14,"condition":"always"},{"key":"grain_bias","page":"GRAINS CLOUD","name":"Position Bias","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":39,"min":0,"max":2,"octaves":0,"id":15,"condition":"always"},{"key":"long_grain_length","page":"WEAVE","name":"Grain Length","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":106,"min":250,"max":12000,"octaves":2,"id":16,"condition":"always"},{"key":"long_grain_pitch","page":"WEAVE","name":"Pitch","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":108,"min":0.25,"max":4,"octaves":2,"id":17,"condition":"always"},{"key":"long_grain_edge","page":"WEAVE","name":"Grain Edge","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":110,"min":5,"max":2000,"octaves":0,"id":18,"condition":"always"},{"key":"long_grain_spread","page":"WEAVE","name":"Stereo Spread","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":111,"min":0,"max":1,"octaves":0,"id":19,"condition":"always"},{"key":"long_grain_spray","page":"WEAVE MOTION","name":"Position Spray","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":113,"min":0,"max":1,"octaves":0,"id":20,"condition":"always"},{"key":"cut_gate","page":"CUTUPS CLOCK","name":"Cut Duration","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":55,"min":5,"max":100,"octaves":0,"id":21,"condition":"always"},{"key":"cut_join","page":"CUTUPS CLOCK","name":"Cut Crossfade","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":56,"min":0,"max":100,"octaves":0,"id":22,"condition":"always"},{"key":"cut_pitch_variation","page":"CUTUPS PATH","name":"Pitch Variation","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":60,"min":0,"max":24,"octaves":0,"id":23,"condition":"always"},{"key":"glitch_mix","page":"GLITCH CLOCK","name":"Glitch Mix","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":88,"min":0,"max":100,"octaves":0,"id":24,"condition":"always"},{"key":"glitch_chance","page":"GLITCH CLOCK","name":"Chance","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":87,"min":0,"max":100,"octaves":0,"id":25,"condition":"always"},{"key":"glitch_pitch","page":"GLITCH PATTERN","name":"Pitch","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":93,"min":0,"max":24,"octaves":0,"id":26,"condition":"always"},{"key":"glitch_decay","page":"GLITCH PATTERN","name":"Decay","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":95,"min":0,"max":100,"octaves":0,"id":27,"condition":"always"},{"key":"prism_pitch","page":"PRISM","name":"Pitch","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":179,"min":-24,"max":24,"octaves":0,"id":28,"condition":"always"},{"key":"prism_tilt","page":"PRISM","name":"Spectral Tilt","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":180,"min":-100,"max":100,"octaves":0,"id":29,"condition":"always"},{"key":"prism_smear","page":"PRISM","name":"Smear","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":181,"min":0,"max":100,"octaves":0,"id":30,"condition":"always"},{"key":"morph_amplitude","page":"MORPH","name":"Amplitude Blend","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":182,"min":0,"max":100,"octaves":0,"id":31,"condition":"always"},{"key":"morph_frequency","page":"MORPH","name":"Frequency Blend","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":183,"min":0,"max":100,"octaves":0,"id":32,"condition":"always"},{"key":"morph_pitch","page":"MORPH","name":"Pitch","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":186,"min":-24,"max":24,"octaves":0,"id":33,"condition":"always"},{"key":"texture_scatter","page":"TEXTURE","name":"Scatter","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":190,"min":0,"max":100,"octaves":0,"id":34,"condition":"always"},{"key":"texture_range","page":"TEXTURE","name":"Pitch Range","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":191,"min":0,"max":24,"octaves":0,"id":35,"condition":"always"},{"key":"texture_spread","page":"TEXTURE","name":"Stereo Spread","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":193,"min":0,"max":100,"octaves":0,"id":36,"condition":"always"},{"key":"formant_pitch","page":"FORMANT","name":"Pitch","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":196,"min":-24,"max":24,"octaves":0,"id":37,"condition":"always"},{"key":"formant_shift","page":"FORMANT","name":"Formant Shift","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":197,"min":-24,"max":24,"octaves":0,"id":38,"condition":"always"},{"key":"formant_sub","page":"FORMANT","name":"Sub Level","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":203,"min":0,"max":100,"octaves":0,"id":39,"condition":"always"},{"key":"stochastic_amplitude","page":"STOCHASTIC","name":"Amplitude Deform","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":206,"min":0,"max":100,"octaves":0,"id":40,"condition":"always"},{"key":"stochastic_timing","page":"STOCHASTIC","name":"Timing Deform","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":207,"min":0,"max":100,"octaves":0,"id":41,"condition":"always"},{"key":"pulsar_form","page":"PULSAR","name":"Form Frequency","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":217,"min":1,"max":2000,"octaves":2,"id":42,"condition":"always"},{"key":"pulsar_size","page":"PULSAR","name":"Pulsaret Size","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":218,"min":0.5,"max":1000,"octaves":2,"id":43,"condition":"always"},{"key":"pulsar_skew","page":"PULSAR","name":"Window Skew","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":220,"min":0,"max":100,"octaves":0,"id":44,"condition":"always"},{"key":"pulsar_omit","page":"PULSAR","name":"Omit","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":221,"min":0,"max":100,"octaves":0,"id":45,"condition":"always"},{"key":"pulsar_spray","page":"PULSAR MOD","name":"Position Spray","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":230,"min":0,"max":100,"octaves":0,"id":46,"condition":"always"},{"key":"effect_cross_pan","page":"STEREO / ROTARY","name":"Stereo Pan","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":124,"min":-100,"max":100,"octaves":0,"id":47,"condition":"always"},{"key":"effect_rotary_rate","page":"STEREO / ROTARY","name":"Rotary Rate","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":125,"min":0,"max":8,"octaves":2,"id":48,"condition":"always"},{"key":"effect_rotary_depth","page":"STEREO / ROTARY","name":"Rotary Depth","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":126,"min":0,"max":100,"octaves":0,"id":49,"condition":"always"},{"key":"effect_rotary_mix","page":"STEREO / ROTARY","name":"Rotary Mix","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":127,"min":0,"max":100,"octaves":0,"id":50,"condition":"always"},{"key":"effect_rotary_balance","page":"STEREO / ROTARY","name":"Horn Drum Balance","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":129,"min":-100,"max":100,"octaves":0,"id":51,"condition":"always"},{"key":"effect_rotary_spread","page":"STEREO / ROTARY","name":"Rotary Spread","scope":"insert","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":131,"min":0,"max":100,"octaves":0,"id":52,"condition":"always"},{"key":"effect_delay","page":"DELAY RETURN","name":"Delay Time","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":101,"min":1,"max":750,"octaves":0,"id":53,"condition":"always"},{"key":"effect_feedback","page":"DELAY RETURN","name":"Feedback","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":102,"min":0,"max":90,"octaves":0,"id":54,"condition":"always"},{"key":"effect_width","page":"DELAY RETURN","name":"Stereo Width","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":103,"min":0,"max":100,"octaves":0,"id":55,"condition":"always"},{"key":"effect_mix","page":"DELAY RETURN","name":"Delay Mix Return","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":104,"min":0,"max":100,"octaves":0,"id":56,"condition":"always"},{"key":"effect_reverb_decay","page":"REVERB","name":"Decay","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":153,"min":0.2,"max":20,"octaves":2,"id":57,"condition":"always"},{"key":"effect_reverb_damp","page":"REVERB","name":"Damping","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":155,"min":500,"max":18000,"octaves":2,"id":58,"condition":"always"},{"key":"effect_reverb_diff","page":"REVERB","name":"Diffusion","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":156,"min":0,"max":100,"octaves":0,"id":59,"condition":"always"},{"key":"effect_reverb_width","page":"REVERB","name":"Stereo Width","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":158,"min":0,"max":100,"octaves":0,"id":60,"condition":"always"},{"key":"effect_reverb_mix","page":"REVERB","name":"Reverb Mix Return","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":159,"min":0,"max":100,"octaves":0,"id":61,"condition":"always"},{"key":"effect_tape_drive","page":"TAPE","name":"Drive","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":133,"min":0,"max":100,"octaves":0,"id":62,"condition":"always"},{"key":"effect_tape_age","page":"TAPE","name":"Age","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":140,"min":0,"max":100,"octaves":0,"id":63,"condition":"always"},{"key":"effect_tape_hiss","page":"TAPE","name":"Hiss Level","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":138,"min":-84,"max":-54,"octaves":0,"id":64,"condition":"always"},{"key":"effect_tape_mix","page":"TAPE","name":"Tape Mix","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,6],"parameter":139,"min":0,"max":100,"octaves":0,"id":65,"condition":"always"},{"key":"split_blend","page":"FX SENDS","name":"A B Crossfade","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[1,2,4],"parameter":162,"min":0,"max":1,"octaves":0,"id":66,"condition":"always"},{"key":"layers_fx_x","page":"LAYERS","name":"FX X Position","scope":"layers","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[5],"parameter":-5,"min":0,"max":1,"octaves":0,"id":67,"condition":"always"},{"key":"layers_fx_y","page":"LAYERS","name":"FX Y Position","scope":"layers","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[5],"parameter":-6,"min":0,"max":1,"octaves":0,"id":68,"condition":"always"},{"key":"join","page":"ENGINE","name":"Crossfade","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":6,"min":0,"max":1,"octaves":0,"id":69,"condition":"join"},{"key":"motion_travel","page":"MOTION PATH","name":"Travel","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":26,"min":0,"max":1,"octaves":0,"id":70,"condition":"always"},{"key":"motion_jitter","page":"MOTION PATH","name":"Jitter","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":27,"min":0,"max":1,"octaves":0,"id":71,"condition":"always"},{"key":"motion_rate","page":"PACKETS","name":"Event Rate","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":10,"min":0.25,"max":20,"octaves":2,"id":72,"condition":"packets"},{"key":"packet_duty","page":"PACKETS","name":"Duty","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":28,"min":2,"max":98,"octaves":0,"id":73,"condition":"packets-events"},{"key":"motor_rate","page":"MOTOR","name":"Motor Rate","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":29,"min":0.05,"max":20,"octaves":2,"id":74,"condition":"motor"},{"key":"motor_symmetry","page":"MOTOR","name":"Symmetry","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":30,"min":5,"max":95,"octaves":0,"id":75,"condition":"motor-events"},{"key":"segment_rate","page":"EVENT CLOCK","name":"Event Rate","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":75,"min":0.25,"max":80,"octaves":2,"id":76,"condition":"events-clock"},{"key":"segment_step","page":"EVENT CLOCK","name":"Event Step","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":77,"min":0,"max":1,"octaves":0,"id":77,"condition":"events"},{"key":"segment_pitch","page":"EVENT SHAPE","name":"Pitch Scatter","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":78,"min":0,"max":12,"octaves":0,"id":78,"condition":"events"},{"key":"segment_level","page":"EVENT SHAPE","name":"Level Variation","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":79,"min":0,"max":1,"octaves":0,"id":79,"condition":"events"},{"key":"segment_curve","page":"EVENT SHAPE","name":"Interval Curve","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":80,"min":-1,"max":1,"octaves":0,"id":80,"condition":"events-clock"},{"key":"grain_pitch_spray","page":"GRAINS CLOUD","name":"Pitch Spray","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":40,"min":0,"max":24,"octaves":0,"id":81,"condition":"always"},{"key":"grain_reverse","page":"GRAINS CLOUD","name":"Reverse Chance","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":41,"min":0,"max":100,"octaves":0,"id":82,"condition":"always"},{"key":"grain_size_variation","page":"GRAINS CLOUD","name":"Size Variation","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":42,"min":0,"max":1,"octaves":0,"id":83,"condition":"always"},{"key":"grain_level_variation","page":"GRAINS CLOUD","name":"Level Variation","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":43,"min":0,"max":1,"octaves":0,"id":84,"condition":"always"},{"key":"grain_timing_scatter","page":"GRAINS CLOUD","name":"Timing Scatter","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":45,"min":0,"max":1,"octaves":0,"id":85,"condition":"always"},{"key":"grain_process_amount","page":"GRAINS PROCESS","name":"Process Amount","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":48,"min":0,"max":1,"octaves":0,"id":86,"condition":"grain-process"},{"key":"grain_envelope_skew","page":"GRAINS PROCESS","name":"Envelope Skew","scope":"engine","engines":[2],"modes":[0,1,2,3,4,5,6],"parameter":46,"min":-1,"max":1,"octaves":0,"id":87,"condition":"always"},{"key":"cut_rate","page":"CUTUPS CLOCK","name":"Cut Rate","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":53,"min":0.25,"max":64,"octaves":2,"id":88,"condition":"cut-hz"},{"key":"cut_time_variation","page":"CUTUPS CLOCK","name":"Time Variation","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":54,"min":0,"max":1,"octaves":0,"id":89,"condition":"always"},{"key":"cut_repeats","page":"CUTUPS PATH","name":"Repeats","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":58,"min":1,"max":16,"octaves":0,"id":90,"condition":"always"},{"key":"cut_reverse","page":"CUTUPS PATH","name":"Reverse Chance","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":59,"min":0,"max":100,"octaves":0,"id":91,"condition":"always"},{"key":"cut_level_variation","page":"CUTUPS PATH","name":"Level Variation","scope":"engine","engines":[3],"modes":[0,1,2,3,4,5,6],"parameter":61,"min":0,"max":1,"octaves":0,"id":92,"condition":"always"},{"key":"glitch_rate","page":"GLITCH CLOCK","name":"Glitch Rate","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":84,"min":0.25,"max":64,"octaves":2,"id":93,"condition":"glitch-hz"},{"key":"glitch_slice","page":"GLITCH CLOCK","name":"Slice Length","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":85,"min":2,"max":160,"octaves":0,"id":94,"condition":"always"},{"key":"glitch_reverse","page":"GLITCH PATTERN","name":"Reverse Chance","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":94,"min":0,"max":100,"octaves":0,"id":95,"condition":"always"},{"key":"long_grain_reverse","page":"WEAVE","name":"Reverse Chance","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":112,"min":0,"max":100,"octaves":0,"id":96,"condition":"always"},{"key":"long_grain_duration_variation","page":"WEAVE MOTION","name":"Duration Variation","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":115,"min":0,"max":1,"octaves":0,"id":97,"condition":"always"},{"key":"long_grain_pitch_spray","page":"WEAVE MOTION","name":"Pitch Spray","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":116,"min":0,"max":24,"octaves":0,"id":98,"condition":"always"},{"key":"long_grain_level_variation","page":"WEAVE MOTION","name":"Level Variation","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":117,"min":0,"max":1,"octaves":0,"id":99,"condition":"always"},{"key":"long_grain_phase","page":"WEAVE MOTION","name":"Phase Scatter","scope":"engine","engines":[7],"modes":[0,1,2,3,4,5,6],"parameter":118,"min":0,"max":1,"octaves":0,"id":100,"condition":"always"},{"key":"waveset_repeats","page":"WAVESETS","name":"Repeats","scope":"engine","engines":[8],"modes":[0,1,2,3,4,5,6],"parameter":145,"min":1,"max":16,"octaves":0,"id":101,"condition":"always"},{"key":"waveset_stride","page":"WAVESETS","name":"Stride","scope":"engine","engines":[8],"modes":[0,1,2,3,4,5,6],"parameter":146,"min":1,"max":16,"octaves":0,"id":102,"condition":"always"},{"key":"waveset_amount","page":"WAVESETS","name":"Process Amount","scope":"engine","engines":[8],"modes":[0,1,2,3,4,5,6],"parameter":150,"min":0,"max":100,"octaves":0,"id":103,"condition":"waveset-process"},{"key":"prism_blur","page":"PRISM","name":"Blur Time","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":177,"min":0,"max":2000,"octaves":2,"id":104,"condition":"always"},{"key":"prism_decay","page":"PRISM","name":"Decay Time","scope":"engine","engines":[9],"modes":[0,1,2,3,4,5,6],"parameter":178,"min":50,"max":20000,"octaves":2,"id":105,"condition":"prism-freeze"},{"key":"morph_offset","page":"MORPH","name":"Source Offset","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":184,"min":-100,"max":100,"octaves":0,"id":106,"condition":"always"},{"key":"morph_blur","page":"MORPH","name":"Blur Time","scope":"engine","engines":[10],"modes":[0,1,2,3,4,5,6],"parameter":185,"min":0,"max":2000,"octaves":2,"id":107,"condition":"always"},{"key":"texture_rate","page":"TEXTURE","name":"Event Rate","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":188,"min":0.25,"max":24,"octaves":2,"id":108,"condition":"always"},{"key":"texture_length","page":"TEXTURE","name":"Event Length","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":189,"min":20,"max":2000,"octaves":2,"id":109,"condition":"always"},{"key":"formant_smoothing","page":"FORMANT","name":"Smoothing","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":198,"min":5,"max":200,"octaves":2,"id":110,"condition":"always"},{"key":"formant_tune","page":"FORMANT","name":"Tune","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":199,"min":0,"max":100,"octaves":0,"id":111,"condition":"always"},{"key":"formant_keytrack","page":"FORMANT","name":"Key Tracking","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":201,"min":-100,"max":100,"octaves":0,"id":112,"condition":"always"},{"key":"formant_rough","page":"FORMANT","name":"Roughness","scope":"engine","engines":[12],"modes":[0,1,2,3,4,5,6],"parameter":202,"min":0,"max":100,"octaves":0,"id":113,"condition":"always"},{"key":"stochastic_memory","page":"STOCHASTIC","name":"Memory","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":209,"min":0,"max":100,"octaves":0,"id":114,"condition":"always"},{"key":"stochastic_pull","page":"STOCHASTIC","name":"Source Pull","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":210,"min":0,"max":100,"octaves":0,"id":115,"condition":"stochastic-manual"},{"key":"stochastic_capture","page":"STOCHASTIC","name":"Listener Capture","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":215,"min":0,"max":100,"octaves":0,"id":116,"condition":"stochastic-listener"},{"key":"stochastic_drift","page":"STOCHASTIC","name":"Drift","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":212,"min":0,"max":100,"octaves":0,"id":117,"condition":"always"},{"key":"pulsar_rate","page":"PULSAR","name":"Pulse Rate","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":216,"min":0.1,"max":2000,"octaves":2,"id":118,"condition":"always"},{"key":"pulsar_jitter","page":"PULSAR","name":"Timing Jitter","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":223,"min":0,"max":100,"octaves":0,"id":119,"condition":"always"},{"key":"pulsar_emit_mod_rate","page":"PULSAR MOD","name":"Emission Mod Rate","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":226,"min":0.01,"max":20,"octaves":2,"id":120,"condition":"always"},{"key":"pulsar_emit_mod_depth","page":"PULSAR MOD","name":"Emission Mod Depth","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":227,"min":0,"max":24,"octaves":0,"id":121,"condition":"always"},{"key":"pulsar_form_mod_rate","page":"PULSAR MOD","name":"Form Mod Rate","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":228,"min":0.01,"max":20,"octaves":2,"id":122,"condition":"always"},{"key":"pulsar_form_mod_depth","page":"PULSAR MOD","name":"Form Mod Depth","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":229,"min":0,"max":24,"octaves":0,"id":123,"condition":"always"},{"key":"pulsar_form_variation","page":"PULSAR MOD","name":"Form Variation","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":231,"min":0,"max":24,"octaves":0,"id":124,"condition":"always"},{"key":"pulsar_reverse","page":"PULSAR MOD","name":"Reverse Chance","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":232,"min":0,"max":100,"octaves":0,"id":125,"condition":"always"},{"key":"pulsar_keytrack","page":"PULSAR MOD","name":"Key Tracking","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":233,"min":0,"max":100,"octaves":0,"id":126,"condition":"always"},{"key":"locus","page":"ENGINE","name":"Sample Position","scope":"engine","engines":[0,1,2,3,4,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":0,"min":0,"max":1,"octaves":0,"id":127,"condition":"window"},{"key":"field","page":"ENGINE","name":"Field Width","scope":"engine","engines":[0,1,2,3,4,6,7,8,9,10,11,12,13,14],"modes":[0,1,2,3,4,5,6],"parameter":1,"min":0.02,"max":1,"octaves":0,"id":128,"condition":"window"},{"key":"stochastic_size","page":"STOCHASTIC","name":"Source Group Size","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":205,"min":1,"max":64,"octaves":0,"id":129,"condition":"always"},{"key":"stochastic_evolution","page":"STOCHASTIC","name":"Evolution Rate","scope":"engine","engines":[13],"modes":[0,1,2,3,4,5,6],"parameter":208,"min":0,"max":1023,"octaves":2,"id":130,"condition":"always"},{"id":131,"key":"table_tune","page":"TABLE","name":"Transpose","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":257,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":132,"key":"table_width","page":"TABLE","name":"Stereo Width","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":258,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":133,"key":"table_level","page":"TABLE","name":"Generator Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":259,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":134,"key":"table_decay","page":"TABLE","name":"Hit Decay","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":261,"min":10,"max":12000,"octaves":2,"condition":"table-hit"},{"id":135,"key":"table_noise","page":"TABLE","name":"Noise Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":262,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":136,"key":"table_drive","page":"TABLE","name":"Drive","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":263,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":137,"key":"table_pulse","page":"TABLE WAVE","name":"Pulse Width","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":265,"min":5,"max":95,"octaves":0,"condition":"table-wave"},{"id":138,"key":"table_detune","page":"TABLE WAVE","name":"Wave Detune","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":266,"min":0,"max":50,"octaves":0,"condition":"table-wave"},{"id":139,"key":"table_sub","page":"TABLE WAVE","name":"Wave Sub Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":267,"min":0,"max":100,"octaves":0,"condition":"table-wave"},{"id":140,"key":"table_cutoff","page":"TABLE WAVE","name":"Filter Cutoff","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":268,"min":20,"max":20000,"octaves":2,"condition":"table-wave"},{"id":141,"key":"table_resonance","page":"TABLE WAVE","name":"Filter Resonance","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":269,"min":0,"max":95,"octaves":0,"condition":"table-wave"},{"id":142,"key":"table_points","page":"TABLE SPLINE","name":"Spline Points","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":270,"min":1,"max":32,"octaves":0,"condition":"table-spline"},{"id":143,"key":"table_evolution","page":"TABLE SPLINE","name":"Spline Evolution","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":271,"min":1,"max":4096,"octaves":2,"condition":"table-spline"},{"id":144,"key":"table_curve","page":"TABLE SPLINE","name":"Spline Curvature","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":272,"min":0,"max":100,"octaves":0,"condition":"table-spline"},{"id":145,"key":"table_drift","page":"TABLE SPLINE","name":"Spline Pitch Drift","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":273,"min":0,"max":12,"octaves":0,"condition":"table-spline"},{"id":146,"key":"table_drift_rate","page":"TABLE SPLINE","name":"Spline Drift Time","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":274,"min":1,"max":1000,"octaves":2,"condition":"table-spline"},{"id":147,"key":"table_dynamics","page":"TABLE SPLINE","name":"Spline Dynamics","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":275,"min":0,"max":100,"octaves":0,"condition":"table-spline"},{"id":148,"key":"table_pos_a","page":"TABLE WT OSC","name":"Oscillator A Position","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":279,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":149,"key":"table_pos_b","page":"TABLE WT OSC","name":"Oscillator B Position","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":281,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":150,"key":"table_blend","page":"TABLE WT OSC","name":"Oscillator Blend","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":282,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":151,"key":"table_ratio","page":"TABLE WT OSC","name":"Oscillator Ratio","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":283,"min":0.125,"max":16,"octaves":2,"condition":"table-drum"},{"id":152,"key":"table_fm","page":"TABLE WT OSC","name":"Phase Modulation","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":284,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":153,"key":"table_wt_detune","page":"TABLE WT COLOR","name":"Drum Detune","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":285,"min":0,"max":50,"octaves":0,"condition":"table-drum"},{"id":154,"key":"table_bend","page":"TABLE WT HIT","name":"Pitch Sweep","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":286,"min":-48,"max":48,"octaves":0,"condition":"table-drum"},{"id":155,"key":"table_pitch_decay","page":"TABLE WT HIT","name":"Pitch Sweep Time","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":287,"min":1,"max":2000,"octaves":2,"condition":"table-drum"},{"id":156,"key":"table_scan","page":"TABLE WT HIT","name":"Table Sweep","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":288,"min":-100,"max":100,"octaves":0,"condition":"table-drum"},{"id":157,"key":"table_scan_decay","page":"TABLE WT HIT","name":"Table Sweep Time","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":289,"min":1,"max":4000,"octaves":2,"condition":"table-drum"},{"id":158,"key":"table_wt_sub","page":"TABLE WT HIT","name":"Drum Sub Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":290,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":159,"key":"table_impact","page":"TABLE WT HIT","name":"Impact Level","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":291,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":160,"key":"table_noise_decay","page":"TABLE WT HIT","name":"Noise Decay","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":292,"min":1,"max":4000,"octaves":2,"condition":"table-drum"},{"id":161,"key":"table_tone","page":"TABLE WT COLOR","name":"Drum Brightness","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":294,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":162,"key":"table_compression","page":"TABLE WT COLOR","name":"Drum Compression","scope":"engine","engines":[15],"modes":[0,1,2,3,4,5,6],"parameter":295,"min":0,"max":100,"octaves":0,"condition":"table-drum"},{"id":163,"key":"scanned_tune","page":"SCANNED","name":"Transpose","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":323,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":164,"key":"scanned_motion","page":"SCANNED","name":"Mechanical Motion","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":324,"min":0.05,"max":6,"octaves":2,"condition":"always"},{"id":165,"key":"scanned_damping","page":"SCANNED","name":"Mechanical Damping","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":325,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":166,"key":"scanned_brightness","page":"SCANNED","name":"Readout Brightness","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":326,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":167,"key":"scanned_width","page":"SCANNED","name":"Stereo Width","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":327,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":168,"key":"scanned_mass","page":"SCAN BODY","name":"Mass Variation","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":328,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":169,"key":"scanned_tension","page":"SCAN BODY","name":"Spring Variation","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":329,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":170,"key":"scanned_center","page":"SCAN BODY","name":"Centering Springs","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":330,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":171,"key":"scanned_force","page":"SCAN BODY","name":"Continuous Force","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":332,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":172,"key":"scanned_pressure","page":"SCAN BODY","name":"Pressure Force Depth","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":333,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":173,"key":"scanned_decay","page":"SCAN HIT","name":"Percussion Decay","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":339,"min":10,"max":4000,"octaves":2,"condition":"always"},{"id":174,"key":"scanned_bend","page":"SCAN HIT","name":"Pitch Sweep","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":340,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":175,"key":"scanned_sweep_time","page":"SCAN HIT","name":"Pitch Sweep Time","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":341,"min":5,"max":2000,"octaves":2,"condition":"always"},{"id":176,"key":"scanned_loss","page":"SCAN HIT","name":"Harmonic Decay","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":342,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":177,"key":"scanned_amp_gain","page":"SCAN AMP","name":"Amp Gain","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":344,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":178,"key":"scanned_amp_bass","page":"SCAN AMP","name":"Amp Bass","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":345,"min":-12,"max":12,"octaves":0,"condition":"always"},{"id":179,"key":"scanned_amp_mid","page":"SCAN AMP","name":"Amp Midrange","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":346,"min":-20,"max":10,"octaves":0,"condition":"always"},{"id":180,"key":"scanned_amp_treble","page":"SCAN AMP","name":"Amp Treble","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":348,"min":-20,"max":15,"octaves":0,"condition":"always"},{"id":181,"key":"scanned_amp_cab","page":"SCAN AMP","name":"Cabinet Amount","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":349,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":182,"key":"scanned_amp_level","page":"SCAN AMP","name":"Amp Output","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":350,"min":-18,"max":6,"octaves":0,"condition":"always"},{"id":183,"key":"fm_tune","page":"FM","name":"FM Transpose","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":385,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":184,"key":"fm_width","page":"FM","name":"FM Stereo Width","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":386,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":185,"key":"fm_level","page":"FM","name":"FM Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":387,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":186,"key":"fm_ratio1","page":"FM","name":"Modulator 1 Ratio","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":389,"min":0.125,"max":32,"octaves":0,"condition":"always"},{"id":187,"key":"fm_index1","page":"FM","name":"Modulator 1 Index","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":390,"min":0,"max":12,"octaves":0,"condition":"always"},{"id":188,"key":"fm_feedback","page":"FM","name":"FM Feedback","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":391,"min":0,"max":90,"octaves":0,"condition":"always"},{"id":189,"key":"fm_ratio2","page":"FM COLOR","name":"Modulator 2 Ratio","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":392,"min":0.125,"max":32,"octaves":0,"condition":"always"},{"id":190,"key":"fm_index2","page":"FM COLOR","name":"Modulator 2 Index","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":393,"min":0,"max":12,"octaves":0,"condition":"always"},{"id":191,"key":"fm_detune","page":"FM COLOR","name":"FM Stereo Detune","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":394,"min":0,"max":30,"octaves":0,"condition":"always"},{"id":192,"key":"fm_mix","page":"FM COLOR","name":"FM Wet Mix","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":395,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":193,"key":"fm_cutoff","page":"FM COLOR","name":"FM Filter Cutoff","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":396,"min":20,"max":20000,"octaves":2,"condition":"always"},{"id":194,"key":"fm_resonance","page":"FM COLOR","name":"FM Filter Resonance","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":397,"min":0,"max":85,"octaves":0,"condition":"always"},{"id":195,"key":"fm_drive","page":"FM COLOR","name":"FM Drive","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":398,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":196,"key":"fm_decay","page":"FM HIT","name":"FM Drum Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":399,"min":10,"max":8000,"octaves":2,"condition":"always"},{"id":197,"key":"fm_fm_decay","page":"FM HIT","name":"FM Index Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":400,"min":2,"max":4000,"octaves":2,"condition":"always"},{"id":198,"key":"fm_bend","page":"FM HIT","name":"FM Pitch Sweep","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":401,"min":-48,"max":48,"octaves":0,"condition":"always"},{"id":199,"key":"fm_sweep_time","page":"FM HIT","name":"FM Pitch Sweep Time","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":402,"min":1,"max":2000,"octaves":2,"condition":"always"},{"id":200,"key":"fm_noise","page":"FM HIT","name":"FM Noise Body","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":404,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":201,"key":"fm_noise_decay","page":"FM HIT","name":"FM Noise Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":405,"min":1,"max":4000,"octaves":2,"condition":"always"},{"id":202,"key":"fm_harm","page":"FM COLOR","name":"Operator Harmonics","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":407,"min":-100,"max":100,"octaves":0,"condition":"always"},{"id":203,"key":"fm_attack1","page":"FM ENVS","name":"Modulator 1 Attack","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":408,"min":0,"max":4000,"octaves":0,"condition":"always"},{"id":204,"key":"fm_decay1","page":"FM ENVS","name":"Modulator 1 Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":409,"min":1,"max":8000,"octaves":0,"condition":"always"},{"id":205,"key":"fm_end1","page":"FM ENVS","name":"Modulator 1 End Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":410,"min":0,"max":100,"octaves":0,"condition":"always"},{"id":206,"key":"fm_attack2","page":"FM ENVS","name":"Modulator 2 Attack","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":412,"min":0,"max":4000,"octaves":0,"condition":"always"},{"id":207,"key":"fm_decay2","page":"FM ENVS","name":"Modulator 2 Decay","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":413,"min":1,"max":8000,"octaves":0,"condition":"always"},{"id":208,"key":"fm_end2","page":"FM ENVS","name":"Modulator 2 End Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":414,"min":0,"max":100,"octaves":0,"condition":"always"},{"key":"noise_width","page":"NOISE","name":"Noise Stereo Width","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":450,"min":0,"max":100,"octaves":0,"id":209,"condition":"always"},{"key":"noise_level","page":"NOISE","name":"Noise Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":451,"min":0,"max":100,"octaves":0,"id":210,"condition":"always"},{"key":"noise_tone","page":"NOISE","name":"Noise Low Pass","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":453,"min":20,"max":20000,"octaves":1,"id":211,"condition":"always"},{"key":"noise_bits","page":"NOISE","name":"Noise Resolution","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":454,"min":2,"max":24,"octaves":0,"id":212,"condition":"always"},{"key":"noise_count","page":"NOISE BANK","name":"Band Count","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":456,"min":1,"max":32,"octaves":0,"id":213,"condition":"always"},{"key":"noise_bandwidth","page":"NOISE BANK","name":"Band Width","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":457,"min":0.1,"max":48,"octaves":1,"id":214,"condition":"always"},{"key":"noise_tilt","page":"NOISE BANK","name":"Band Tilt","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":458,"min":-24,"max":12,"octaves":0,"id":215,"condition":"always"},{"key":"noise_stretch","page":"NOISE BANK","name":"Band Stretch","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":459,"min":0.25,"max":4,"octaves":0,"id":216,"condition":"always"},{"key":"noise_motion","page":"NOISE BANK","name":"Band Motion","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":460,"min":0,"max":24,"octaves":0,"id":217,"condition":"always"},{"key":"noise_motion_rate","page":"NOISE BANK","name":"Band Motion Rate","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":461,"min":0.01,"max":20,"octaves":1,"id":218,"condition":"always"},{"key":"noise_leak","page":"NOISE BANK","name":"Unfiltered Noise","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":462,"min":0,"max":100,"octaves":0,"id":219,"condition":"always"},{"key":"noise_rate","page":"NOISE EVENTS","name":"Event Rate","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":464,"min":0.1,"max":2000,"octaves":1,"id":220,"condition":"always"},{"key":"noise_size","page":"NOISE EVENTS","name":"Event Size","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":465,"min":0.02,"max":500,"octaves":1,"id":221,"condition":"always"},{"key":"noise_clump","page":"NOISE EVENTS","name":"Event Clustering","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":466,"min":0,"max":100,"octaves":0,"id":222,"condition":"always"},{"key":"noise_edge","page":"NOISE EVENTS","name":"Event Edge","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":467,"min":0,"max":100,"octaves":0,"id":223,"condition":"always"},{"key":"noise_variation","page":"NOISE EVENTS","name":"Event Variation","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":468,"min":0,"max":100,"octaves":0,"id":224,"condition":"always"},{"key":"noise_bed","page":"NOISE EVENTS","name":"Noise Bed","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":469,"min":0,"max":100,"octaves":0,"id":225,"condition":"always"},{"key":"noise_fault","page":"NOISE EVENTS","name":"Data Variation","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":471,"min":0,"max":100,"octaves":0,"id":226,"condition":"always"},{"key":"reson_width","page":"RESON","name":"Reson Stereo Width","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":546,"min":0,"max":100,"octaves":0,"id":227,"condition":"always"},{"key":"reson_level","page":"RESON","name":"Reson Level","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":547,"min":0,"max":100,"octaves":0,"id":228,"condition":"always"},{"key":"reson_decay","page":"RESON","name":"Reson Ring Decay","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":549,"min":10,"max":8000,"octaves":1,"id":229,"condition":"always"},{"key":"reson_brightness","page":"RESON","name":"Modal Brightness","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":550,"min":0,"max":100,"octaves":0,"id":230,"condition":"always"},{"key":"reson_damping","page":"RESON","name":"Upper Mode Damping","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":551,"min":0,"max":100,"octaves":0,"id":231,"condition":"always"},{"key":"reson_stretch","page":"RESON BODY","name":"Modal Stretch","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":552,"min":0.5,"max":2,"octaves":0,"id":232,"condition":"always"},{"key":"reson_inharmonic","page":"RESON BODY","name":"Body Inharmonicity","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":553,"min":0,"max":100,"octaves":0,"id":233,"condition":"always"},{"key":"reson_mass","page":"RESON BODY","name":"Body Mass","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":554,"min":0,"max":100,"octaves":0,"id":234,"condition":"always"},{"key":"reson_bend","page":"RESON BODY","name":"Strike Pitch Sweep","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":555,"min":-48,"max":48,"octaves":0,"id":235,"condition":"always"},{"key":"reson_sweep","page":"RESON BODY","name":"Pitch Sweep Time","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":556,"min":1,"max":2000,"octaves":1,"id":236,"condition":"always"},{"key":"reson_noise","page":"RESON BODY","name":"Body Noise","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":557,"min":0,"max":100,"octaves":0,"id":237,"condition":"always"},{"key":"reson_noise_decay","page":"RESON BODY","name":"Body Noise Decay","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":558,"min":1,"max":4000,"octaves":1,"id":238,"condition":"always"},{"key":"reson_color","page":"RESON BODY","name":"Body Noise Color","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":559,"min":0,"max":100,"octaves":0,"id":239,"condition":"always"},{"key":"reson_hit","page":"RESON HIT","name":"Strike Level","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":560,"min":0,"max":100,"octaves":0,"id":240,"condition":"always"},{"key":"reson_hardness","page":"RESON HIT","name":"Beater Hardness","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":561,"min":0,"max":100,"octaves":0,"id":241,"condition":"always"},{"key":"reson_hit_decay","page":"RESON HIT","name":"Strike Decay","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":562,"min":0.2,"max":100,"octaves":1,"id":242,"condition":"always"},{"key":"reson_punch","page":"RESON HIT","name":"Attack Punch","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":563,"min":0,"max":100,"octaves":0,"id":243,"condition":"always"},{"key":"reson_position","page":"RESON HIT","name":"Strike Position","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":564,"min":0,"max":100,"octaves":0,"id":244,"condition":"always"},{"key":"reson_coupling","page":"RESON HIT","name":"Mode Coupling","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":565,"min":0,"max":100,"octaves":0,"id":245,"condition":"always"},{"key":"reson_detune","page":"RESON HIT","name":"Modal Stereo Detune","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":566,"min":0,"max":30,"octaves":0,"id":246,"condition":"always"},{"key":"reson_drive","page":"RESON DRIVE","name":"Overload Drive","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":568,"min":0,"max":100,"octaves":0,"id":247,"condition":"always"},{"key":"reson_clip","page":"RESON DRIVE","name":"Overload Shape","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":569,"min":0,"max":100,"octaves":0,"id":248,"condition":"always"},{"key":"reson_bias","page":"RESON DRIVE","name":"Overload Asymmetry","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":570,"min":-100,"max":100,"octaves":0,"id":249,"condition":"always"},{"key":"reson_sag","page":"RESON DRIVE","name":"Overload Sag","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":571,"min":0,"max":100,"octaves":0,"id":250,"condition":"always"},{"key":"reson_recovery","page":"RESON DRIVE","name":"Sag Recovery","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":572,"min":5,"max":500,"octaves":1,"id":251,"condition":"always"},{"key":"reson_tone","page":"RESON DRIVE","name":"Overload Low Pass","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":573,"min":200,"max":20000,"octaves":1,"id":252,"condition":"always"},{"key":"reson_mix","page":"RESON DRIVE","name":"Overload Mix","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":574,"min":0,"max":100,"octaves":0,"id":253,"condition":"always"},{"key":"reson_output","page":"RESON DRIVE","name":"Overload Output","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":575,"min":-18,"max":12,"octaves":0,"id":254,"condition":"always"},{"key":"partials_width","page":"PARTIALS","name":"Partials Stereo Width","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":578,"min":0,"max":100,"octaves":0,"id":255,"condition":"always"},{"key":"partials_level","page":"PARTIALS","name":"Partials Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":579,"min":0,"max":100,"octaves":0,"id":256,"condition":"always"},{"key":"partials_count","page":"PARTIALS","name":"Partial Count","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":580,"min":1,"max":32,"octaves":0,"id":257,"condition":"always"},{"key":"partials_tilt","page":"PARTIALS","name":"Spectral Tilt","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":581,"min":-24,"max":12,"octaves":0,"id":258,"condition":"always"},{"key":"partials_stretch","page":"PARTIALS","name":"Partial Stretch","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":582,"min":0.25,"max":4,"octaves":0,"id":259,"condition":"always"},{"key":"partials_harmonics","page":"PARTIALS TONE","name":"Harmonic Count","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":584,"min":1,"max":16,"octaves":0,"id":260,"condition":"always"},{"key":"partials_subs","page":"PARTIALS TONE","name":"Subharmonic Count","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":585,"min":0,"max":16,"octaves":0,"id":261,"condition":"always"},{"key":"partials_balance","page":"PARTIALS TONE","name":"Subharmonic Balance","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":586,"min":0,"max":100,"octaves":0,"id":262,"condition":"always"},{"key":"partials_detune","page":"PARTIALS TONE","name":"Partial Detune","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":587,"min":0,"max":30,"octaves":0,"id":263,"condition":"always"},{"key":"partials_drift","page":"PARTIALS TONE","name":"Partial Pitch Drift","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":588,"min":0,"max":30,"octaves":0,"id":264,"condition":"always"},{"key":"partials_drift_rate","page":"PARTIALS TONE","name":"Partial Drift Rate","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":589,"min":0.01,"max":20,"octaves":1,"id":265,"condition":"always"},{"key":"partials_damping","page":"PARTIALS TONE","name":"Upper Partial Decay","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":590,"min":0,"max":100,"octaves":0,"id":266,"condition":"always"},{"key":"partials_time","page":"PARTIALS TONE","name":"Spectral Decay Time","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":591,"min":10,"max":12000,"octaves":1,"id":267,"condition":"always"},{"key":"partials_gap","page":"PARTIALS PACKET","name":"Packet Interval","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":592,"min":10,"max":2000,"octaves":1,"id":268,"condition":"always"},{"key":"partials_scatter","page":"PARTIALS PACKET","name":"Packet Timing Scatter","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":593,"min":0,"max":100,"octaves":0,"id":269,"condition":"always"},{"key":"partials_rise","page":"PARTIALS PACKET","name":"Packet Rise","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":594,"min":0.5,"max":200,"octaves":1,"id":270,"condition":"always"},{"key":"partials_sustain","page":"PARTIALS PACKET","name":"Packet Sustain","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":595,"min":0,"max":1000,"octaves":0,"id":271,"condition":"always"},{"key":"partials_decay","page":"PARTIALS PACKET","name":"Packet Decay","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":596,"min":1,"max":4000,"octaves":1,"id":272,"condition":"always"},{"key":"partials_variation","page":"PARTIALS PACKET","name":"Packet Variation","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":597,"min":0,"max":100,"octaves":0,"id":273,"condition":"always"},{"key":"partials_pitch_jitter","page":"PARTIALS PACKET","name":"Packet Pitch Variatio","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":598,"min":0,"max":12,"octaves":0,"id":274,"condition":"always"},{"key":"partials_shape","page":"PARTIALS PACKET","name":"Packet Envelope Shape","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":599,"min":0.25,"max":4,"octaves":0,"id":275,"condition":"always"},{"key":"lowform_width","page":"LOWFORM","name":"Lowform Stereo Width","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":706,"min":0,"max":100,"octaves":0,"id":276,"condition":"always"},{"key":"lowform_level","page":"LOWFORM","name":"Lowform Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":707,"min":0,"max":100,"octaves":0,"id":277,"condition":"always"},{"key":"lowform_foundation_level","page":"LOWFORM","name":"Foundation Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":710,"min":0,"max":100,"octaves":0,"id":278,"condition":"always"},{"key":"lowform_body_level","page":"LOWFORM","name":"Body Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":711,"min":0,"max":100,"octaves":0,"id":279,"condition":"always"},{"key":"lowform_a","page":"LOWFORM BODY","name":"Body Control A","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":712,"min":0,"max":100,"octaves":0,"id":280,"condition":"always"},{"key":"lowform_b","page":"LOWFORM BODY","name":"Body Control B","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":713,"min":0,"max":100,"octaves":0,"id":281,"condition":"always"},{"key":"lowform_c","page":"LOWFORM BODY","name":"Body Control C","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":714,"min":0,"max":100,"octaves":0,"id":282,"condition":"always"},{"key":"lowform_d","page":"LOWFORM BODY","name":"Body Control D","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":715,"min":0,"max":100,"octaves":0,"id":283,"condition":"always"},{"key":"lowform_e","page":"LOWFORM BODY","name":"Body Control E","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":716,"min":0,"max":100,"octaves":0,"id":284,"condition":"always"},{"key":"lowform_body_decay","page":"LOWFORM BODY","name":"Body Decay","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":717,"min":20,"max":12000,"octaves":1,"id":285,"condition":"always"},{"key":"lowform_texture_level","page":"LOWFORM TEXTURE","name":"Texture Level","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":719,"min":0,"max":100,"octaves":0,"id":286,"condition":"always"},{"key":"lowform_texture_color","page":"LOWFORM TEXTURE","name":"Texture Colour","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":720,"min":0,"max":100,"octaves":0,"id":287,"condition":"always"},{"key":"lowform_texture_track","page":"LOWFORM TEXTURE","name":"Texture Pitch Track","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":721,"min":0,"max":100,"octaves":0,"id":288,"condition":"always"},{"key":"lowform_texture_width","page":"LOWFORM TEXTURE","name":"Texture Width","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":722,"min":0,"max":100,"octaves":0,"id":289,"condition":"always"},{"key":"lowform_cutoff","page":"LOWFORM","name":"Filter Cutoff","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":724,"min":20,"max":18000,"octaves":1,"id":290,"condition":"always"},{"key":"lowform_resonance","page":"LOWFORM","name":"Filter Resonance","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":725,"min":0,"max":95,"octaves":0,"id":291,"condition":"always"},{"key":"lowform_filter_drive","page":"LOWFORM SHAPE","name":"Filter Drive","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":726,"min":0,"max":100,"octaves":0,"id":292,"condition":"always"},{"key":"lowform_keytrack","page":"LOWFORM SHAPE","name":"Filter Key Track","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":727,"min":-100,"max":100,"octaves":0,"id":293,"condition":"always"},{"key":"lowform_filter_env","page":"LOWFORM SHAPE","name":"Filter Envelope","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":728,"min":-8,"max":8,"octaves":0,"id":294,"condition":"always"},{"key":"lowform_filter_decay","page":"LOWFORM SHAPE","name":"Filter Envelope Decay","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":729,"min":5,"max":4000,"octaves":1,"id":295,"condition":"always"},{"key":"lowform_punch","page":"LOWFORM BODY","name":"Pitch Punch","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":730,"min":-24,"max":48,"octaves":0,"id":296,"condition":"always"},{"key":"lowform_punch_time","page":"LOWFORM BODY","name":"Pitch Punch Time","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":731,"min":1,"max":1000,"octaves":1,"id":297,"condition":"always"},{"key":"lowform_drive","page":"LOWFORM TEXTURE","name":"Lowform Overload","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":732,"min":0,"max":100,"octaves":0,"id":298,"condition":"always"},{"key":"lowform_low_return","page":"LOWFORM SHAPE","name":"Foundation Low Return","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":733,"min":0,"max":100,"octaves":0,"id":299,"condition":"always"},{"key":"lowform_texture_decay","page":"LOWFORM TEXTURE","name":"Texture Decay","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":734,"min":20,"max":12000,"octaves":1,"id":300,"condition":"always"},{"key":"seq_slice","page":"TRIG / BURST","name":"Slice Number","scope":"engine","engines":[5],"modes":[6],"parameter":-7,"min":1,"max":128,"octaves":0,"id":301,"condition":"sequence-slices"},{"key":"seq_note","page":"TRIG / BURST","name":"Note Offset","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-8,"min":-48,"max":48,"octaves":0,"id":302,"condition":"sequence-trig"},{"key":"seq_vel","page":"TRIG / BURST","name":"Trigger Velocity","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-9,"min":1,"max":127,"octaves":0,"id":303,"condition":"sequence-trig"},{"key":"seq_trig_time_ms","page":"TRIG / BURST","name":"Duration (ms)","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-10,"min":10,"max":30000,"octaves":2,"id":304,"condition":"sequence-time"},{"key":"seq_trig_gate","page":"TRIG / BURST","name":"Duration (steps)","scope":"engine","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[6],"parameter":-11,"min":0.01,"max":32,"octaves":2,"id":305,"condition":"sequence-steps"},{"key":"reson_tune","page":"RESON","name":"Transpose","scope":"engine","engines":[19],"modes":[0,1,2,3,4,5,6],"parameter":545,"min":-48,"max":48,"octaves":0,"id":306,"condition":"always"},{"key":"noise_tune","page":"NOISE","name":"Transpose","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":449,"min":-48,"max":48,"octaves":0,"id":307,"condition":"always"},{"key":"partials_tune","page":"PARTIALS","name":"Transpose","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":577,"min":-48,"max":48,"octaves":0,"id":308,"condition":"always"},{"key":"lowform_tune","page":"LOWFORM","name":"Transpose","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":705,"min":-48,"max":48,"octaves":0,"id":309,"condition":"always"},{"key":"fm_impact","page":"FM HIT","name":"Impact Level","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":403,"min":0,"max":100,"octaves":0,"id":310,"condition":"always"},{"key":"fm_hardness","page":"FM HIT","name":"Impact Hardness","scope":"engine","engines":[17],"modes":[0,1,2,3,4,5,6],"parameter":406,"min":0,"max":100,"octaves":0,"id":311,"condition":"always"},{"key":"glitch_jump","page":"GLITCH PATTERN","name":"History Jump","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":92,"min":0,"max":160,"octaves":0,"id":312,"condition":"glitch-jump"},{"key":"glitch_repeats","page":"GLITCH CLOCK","name":"Repeat Count","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":86,"min":1,"max":16,"octaves":0,"id":313,"condition":"always","stepped":true},{"key":"glitch_pulses","page":"GLITCH PATTERN","name":"Pattern Pulses","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":90,"min":0,"max":16,"octaves":0,"id":314,"condition":"always","stepped":true},{"key":"glitch_rotate","page":"GLITCH PATTERN","name":"Pattern Rotation","scope":"engine","engines":[6],"modes":[0,1,2,3,4,5,6],"parameter":91,"min":0,"max":15,"octaves":0,"id":315,"condition":"always","stepped":true},{"key":"texture_group","page":"TEXTURE","name":"Group Size","scope":"engine","engines":[11],"modes":[0,1,2,3,4,5,6],"parameter":192,"min":2,"max":8,"octaves":0,"id":316,"condition":"texture-group","stepped":true},{"key":"segment_repeats","page":"EVENT CLOCK","name":"Event Repeats","scope":"engine","engines":[0],"modes":[0,1,2,3,4,5,6],"parameter":76,"min":1,"max":16,"octaves":0,"id":317,"condition":"events","stepped":true},{"key":"pulsar_burst","page":"PULSAR","name":"Burst Pattern","scope":"engine","engines":[14],"modes":[0,1,2,3,4,5,6],"parameter":222,"min":0,"max":8,"octaves":0,"id":318,"condition":"always","stepped":true},{"key":"scanned_pick","page":"SCANNED","name":"Excitation Position","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":321,"min":1,"max":99,"octaves":0,"id":319,"condition":"always"},{"key":"scanned_hit","page":"SCANNED","name":"Initial Energy","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":322,"min":0,"max":100,"octaves":0,"id":320,"condition":"always"},{"key":"scanned_impact","page":"SCAN HIT","name":"Impact Level","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":337,"min":0,"max":100,"octaves":0,"id":321,"condition":"always"},{"key":"scanned_hardness","page":"SCAN HIT","name":"Hammer Hardness","scope":"engine","engines":[16],"modes":[0,1,2,3,4,5,6],"parameter":338,"min":0,"max":100,"octaves":0,"id":322,"condition":"always"},{"key":"lowform_texture_attack","page":"LOWFORM TEXTURE","name":"Texture Attack","scope":"engine","engines":[21],"modes":[0,1,2,3,4,5,6],"parameter":735,"min":0,"max":2000,"octaves":0,"id":323,"condition":"always"},{"key":"noise_band_1","page":"NOISE BANDS","name":"Band 1 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":504,"min":-1,"max":1,"octaves":0,"id":324,"condition":"noise-band"},{"key":"noise_band_2","page":"NOISE BANDS","name":"Band 2 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":505,"min":-1,"max":1,"octaves":0,"id":325,"condition":"noise-band"},{"key":"noise_band_3","page":"NOISE BANDS","name":"Band 3 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":506,"min":-1,"max":1,"octaves":0,"id":326,"condition":"noise-band"},{"key":"noise_band_4","page":"NOISE BANDS","name":"Band 4 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":507,"min":-1,"max":1,"octaves":0,"id":327,"condition":"noise-band"},{"key":"noise_band_5","page":"NOISE BANDS","name":"Band 5 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":508,"min":-1,"max":1,"octaves":0,"id":328,"condition":"noise-band"},{"key":"noise_band_6","page":"NOISE BANDS","name":"Band 6 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":509,"min":-1,"max":1,"octaves":0,"id":329,"condition":"noise-band"},{"key":"noise_band_7","page":"NOISE BANDS","name":"Band 7 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":510,"min":-1,"max":1,"octaves":0,"id":330,"condition":"noise-band"},{"key":"noise_band_8","page":"NOISE BANDS","name":"Band 8 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":511,"min":-1,"max":1,"octaves":0,"id":331,"condition":"noise-band"},{"key":"noise_band_9","page":"NOISE BANDS","name":"Band 9 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":512,"min":-1,"max":1,"octaves":0,"id":332,"condition":"noise-band"},{"key":"noise_band_10","page":"NOISE BANDS","name":"Band 10 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":513,"min":-1,"max":1,"octaves":0,"id":333,"condition":"noise-band"},{"key":"noise_band_11","page":"NOISE BANDS","name":"Band 11 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":514,"min":-1,"max":1,"octaves":0,"id":334,"condition":"noise-band"},{"key":"noise_band_12","page":"NOISE BANDS","name":"Band 12 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":515,"min":-1,"max":1,"octaves":0,"id":335,"condition":"noise-band"},{"key":"noise_band_13","page":"NOISE BANDS","name":"Band 13 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":516,"min":-1,"max":1,"octaves":0,"id":336,"condition":"noise-band"},{"key":"noise_band_14","page":"NOISE BANDS","name":"Band 14 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":517,"min":-1,"max":1,"octaves":0,"id":337,"condition":"noise-band"},{"key":"noise_band_15","page":"NOISE BANDS","name":"Band 15 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":518,"min":-1,"max":1,"octaves":0,"id":338,"condition":"noise-band"},{"key":"noise_band_16","page":"NOISE BANDS","name":"Band 16 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":519,"min":-1,"max":1,"octaves":0,"id":339,"condition":"noise-band"},{"key":"noise_band_17","page":"NOISE BANDS","name":"Band 17 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":520,"min":-1,"max":1,"octaves":0,"id":340,"condition":"noise-band"},{"key":"noise_band_18","page":"NOISE BANDS","name":"Band 18 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":521,"min":-1,"max":1,"octaves":0,"id":341,"condition":"noise-band"},{"key":"noise_band_19","page":"NOISE BANDS","name":"Band 19 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":522,"min":-1,"max":1,"octaves":0,"id":342,"condition":"noise-band"},{"key":"noise_band_20","page":"NOISE BANDS","name":"Band 20 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":523,"min":-1,"max":1,"octaves":0,"id":343,"condition":"noise-band"},{"key":"noise_band_21","page":"NOISE BANDS","name":"Band 21 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":524,"min":-1,"max":1,"octaves":0,"id":344,"condition":"noise-band"},{"key":"noise_band_22","page":"NOISE BANDS","name":"Band 22 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":525,"min":-1,"max":1,"octaves":0,"id":345,"condition":"noise-band"},{"key":"noise_band_23","page":"NOISE BANDS","name":"Band 23 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":526,"min":-1,"max":1,"octaves":0,"id":346,"condition":"noise-band"},{"key":"noise_band_24","page":"NOISE BANDS","name":"Band 24 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":527,"min":-1,"max":1,"octaves":0,"id":347,"condition":"noise-band"},{"key":"noise_band_25","page":"NOISE BANDS","name":"Band 25 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":528,"min":-1,"max":1,"octaves":0,"id":348,"condition":"noise-band"},{"key":"noise_band_26","page":"NOISE BANDS","name":"Band 26 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":529,"min":-1,"max":1,"octaves":0,"id":349,"condition":"noise-band"},{"key":"noise_band_27","page":"NOISE BANDS","name":"Band 27 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":530,"min":-1,"max":1,"octaves":0,"id":350,"condition":"noise-band"},{"key":"noise_band_28","page":"NOISE BANDS","name":"Band 28 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":531,"min":-1,"max":1,"octaves":0,"id":351,"condition":"noise-band"},{"key":"noise_band_29","page":"NOISE BANDS","name":"Band 29 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":532,"min":-1,"max":1,"octaves":0,"id":352,"condition":"noise-band"},{"key":"noise_band_30","page":"NOISE BANDS","name":"Band 30 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":533,"min":-1,"max":1,"octaves":0,"id":353,"condition":"noise-band"},{"key":"noise_band_31","page":"NOISE BANDS","name":"Band 31 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":534,"min":-1,"max":1,"octaves":0,"id":354,"condition":"noise-band"},{"key":"noise_band_32","page":"NOISE BANDS","name":"Band 32 Level","scope":"engine","engines":[18],"modes":[0,1,2,3,4,5,6],"parameter":535,"min":-1,"max":1,"octaves":0,"id":355,"condition":"noise-band"},{"key":"partials_band_1","page":"PARTIALS BANDS","name":"Partial 1 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":632,"min":-1,"max":1,"octaves":0,"id":356,"condition":"partials-band"},{"key":"partials_band_2","page":"PARTIALS BANDS","name":"Partial 2 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":633,"min":-1,"max":1,"octaves":0,"id":357,"condition":"partials-band"},{"key":"partials_band_3","page":"PARTIALS BANDS","name":"Partial 3 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":634,"min":-1,"max":1,"octaves":0,"id":358,"condition":"partials-band"},{"key":"partials_band_4","page":"PARTIALS BANDS","name":"Partial 4 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":635,"min":-1,"max":1,"octaves":0,"id":359,"condition":"partials-band"},{"key":"partials_band_5","page":"PARTIALS BANDS","name":"Partial 5 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":636,"min":-1,"max":1,"octaves":0,"id":360,"condition":"partials-band"},{"key":"partials_band_6","page":"PARTIALS BANDS","name":"Partial 6 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":637,"min":-1,"max":1,"octaves":0,"id":361,"condition":"partials-band"},{"key":"partials_band_7","page":"PARTIALS BANDS","name":"Partial 7 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":638,"min":-1,"max":1,"octaves":0,"id":362,"condition":"partials-band"},{"key":"partials_band_8","page":"PARTIALS BANDS","name":"Partial 8 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":639,"min":-1,"max":1,"octaves":0,"id":363,"condition":"partials-band"},{"key":"partials_band_9","page":"PARTIALS BANDS","name":"Partial 9 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":640,"min":-1,"max":1,"octaves":0,"id":364,"condition":"partials-band"},{"key":"partials_band_10","page":"PARTIALS BANDS","name":"Partial 10 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":641,"min":-1,"max":1,"octaves":0,"id":365,"condition":"partials-band"},{"key":"partials_band_11","page":"PARTIALS BANDS","name":"Partial 11 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":642,"min":-1,"max":1,"octaves":0,"id":366,"condition":"partials-band"},{"key":"partials_band_12","page":"PARTIALS BANDS","name":"Partial 12 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":643,"min":-1,"max":1,"octaves":0,"id":367,"condition":"partials-band"},{"key":"partials_band_13","page":"PARTIALS BANDS","name":"Partial 13 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":644,"min":-1,"max":1,"octaves":0,"id":368,"condition":"partials-band"},{"key":"partials_band_14","page":"PARTIALS BANDS","name":"Partial 14 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":645,"min":-1,"max":1,"octaves":0,"id":369,"condition":"partials-band"},{"key":"partials_band_15","page":"PARTIALS BANDS","name":"Partial 15 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":646,"min":-1,"max":1,"octaves":0,"id":370,"condition":"partials-band"},{"key":"partials_band_16","page":"PARTIALS BANDS","name":"Partial 16 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":647,"min":-1,"max":1,"octaves":0,"id":371,"condition":"partials-band"},{"key":"partials_band_17","page":"PARTIALS BANDS","name":"Partial 17 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":648,"min":-1,"max":1,"octaves":0,"id":372,"condition":"partials-band"},{"key":"partials_band_18","page":"PARTIALS BANDS","name":"Partial 18 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":649,"min":-1,"max":1,"octaves":0,"id":373,"condition":"partials-band"},{"key":"partials_band_19","page":"PARTIALS BANDS","name":"Partial 19 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":650,"min":-1,"max":1,"octaves":0,"id":374,"condition":"partials-band"},{"key":"partials_band_20","page":"PARTIALS BANDS","name":"Partial 20 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":651,"min":-1,"max":1,"octaves":0,"id":375,"condition":"partials-band"},{"key":"partials_band_21","page":"PARTIALS BANDS","name":"Partial 21 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":652,"min":-1,"max":1,"octaves":0,"id":376,"condition":"partials-band"},{"key":"partials_band_22","page":"PARTIALS BANDS","name":"Partial 22 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":653,"min":-1,"max":1,"octaves":0,"id":377,"condition":"partials-band"},{"key":"partials_band_23","page":"PARTIALS BANDS","name":"Partial 23 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":654,"min":-1,"max":1,"octaves":0,"id":378,"condition":"partials-band"},{"key":"partials_band_24","page":"PARTIALS BANDS","name":"Partial 24 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":655,"min":-1,"max":1,"octaves":0,"id":379,"condition":"partials-band"},{"key":"partials_band_25","page":"PARTIALS BANDS","name":"Partial 25 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":656,"min":-1,"max":1,"octaves":0,"id":380,"condition":"partials-band"},{"key":"partials_band_26","page":"PARTIALS BANDS","name":"Partial 26 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":657,"min":-1,"max":1,"octaves":0,"id":381,"condition":"partials-band"},{"key":"partials_band_27","page":"PARTIALS BANDS","name":"Partial 27 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":658,"min":-1,"max":1,"octaves":0,"id":382,"condition":"partials-band"},{"key":"partials_band_28","page":"PARTIALS BANDS","name":"Partial 28 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":659,"min":-1,"max":1,"octaves":0,"id":383,"condition":"partials-band"},{"key":"partials_band_29","page":"PARTIALS BANDS","name":"Partial 29 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":660,"min":-1,"max":1,"octaves":0,"id":384,"condition":"partials-band"},{"key":"partials_band_30","page":"PARTIALS BANDS","name":"Partial 30 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":661,"min":-1,"max":1,"octaves":0,"id":385,"condition":"partials-band"},{"key":"partials_band_31","page":"PARTIALS BANDS","name":"Partial 31 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":662,"min":-1,"max":1,"octaves":0,"id":386,"condition":"partials-band"},{"key":"partials_band_32","page":"PARTIALS BANDS","name":"Partial 32 Level","scope":"engine","engines":[20],"modes":[0,1,2,3,4,5,6],"parameter":663,"min":-1,"max":1,"octaves":0,"id":387,"condition":"partials-band"},{"id":388,"key":"tempo_bpm","page":"TIMING","name":"Tempo","scope":"shared","engines":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"modes":[0,1,2,3,4,5,6],"parameter":-12,"min":1,"max":999,"octaves":1,"condition":"always"}];
 /* LFO_DESTINATIONS_END */
+const SHARED_LFO_KEYS=new Set(LFO_DESTINATIONS.filter(d=>d.scope==='shared'||d.scope==='layers').map(d=>d.key));
 const LFO_FIELDS=['dest','wave','clock','rate','depth','mode','phase','smooth','flow','target','engine','offset'];
 const LFO_BEATS=[.0625,1/12,.125,1/6,.25,1/3,.5,2/3,1,1.5,2,3,4,6,8,12,16,24,32,48,64,96,128,192,256];
-const LFO_BEAT_NAMES=['1/64','1/32T','1/32','1/16T','1/16','1/8T','1/8','1/4T','1/4','1/4D','1/2','1/2D','1BAR','1.5BAR','2BAR','3BAR','4BAR','6BAR','8BAR','12BAR','16BAR','24BAR','32BAR','48BAR','64BAR'];
-const LFO_LABELS=[null,['SINE','TRI','SAW','RAMP','PULS','RAND','DRFT'],['BEAT','HZ'],null,null,['FREE','PLAY','TRIG','ONE'],null,null,['CLIP','LIVE'],['A','B','C','D','FX'],null,['BASE','AUTO']];
+const LFO_BEAT_NAMES=['1/64','1/32T','1/32','1/16T','1/16','1/8T','1/9','1/4T','1/4','1/4D','1/2','1/2D','1BAR','1.5BAR','2BAR','3BAR','4BAR','6BAR','8BAR','12BAR','16BAR','24BAR','32BAR','48BAR','64BAR'];
+const LFO_LABELS=[null,['SINE','TRI','SAW','RAMP','PULS','RAND','DRFT'],['BEAT','HZ'],null,null,['FREE','PLAY','TRIG','ONE'],null,null,['CLIP','LIVE'],['A','B','C','D','GLOB'],null,['BASE','AUTO']];
 const LFO_SHORT=['DEST','WAVE','CLCK','RATE','DPTH','MODE','PHAS','SMTH','FLOW','PART','ENG','OFST'];
 const LFO_ENGINE_NAMES=['MOTN','LANE','GRNS','CUTS','SMPL','SLIC','GLCH','WEAV','WSET','PRSM','MORF','TXTR','FORM','STOC','PLSR','TABLE','SCAN','FM','NOIS','RSN','PART','LOWF'];
 PARAMS.lfo_select={key:'lfo_select',label:'LFO',shortLabel:'LFO',min:1,max:8,step:1,value:1,integer:true,lfoField:'select'};
@@ -1649,7 +1699,7 @@ function lfoScopePage(){return state.view==='settings'&&currentSettingsPage()?.l
 function readLfoScope(cachedOnly=false){
  let p;try{p=JSON.parse(String(cachedOnly?uiPolling.cache.get('lfo_scope_state'):getParam('lfo_scope_state','{}')));}catch(_){return;}
  if(p?.v!==1||p.enabled!==1||!Number.isInteger(p.epoch)||!Number.isInteger(p.tick)||p.clip!==state.activeClip||p.mode!==currentPerformanceMode()||p.ms!==32||!Array.isArray(p.rows)||p.rows.length!==8)return;
- if(p.rows.some(r=>!Number.isInteger(r.target)||r.target<0||r.target>4||!Number.isInteger(r.dest)||r.dest<0||r.dest>=LFO_DESTINATIONS.length||!Number.isInteger(r.engine)||r.engine< -1||r.engine>21||![0,1].includes(r.available)||![0,1].includes(r.running)||!Number.isFinite(r.phase)||r.phase<0||r.phase>1||!Number.isFinite(r.output)||Math.abs(r.output)>1.00001||!Number.isFinite(r.rate)||r.rate<1/256||r.rate>16||![0,1].includes(r.clock)||!Number.isFinite(r.depth)||Math.abs(r.depth)>1||!Number.isInteger(r.slice)||r.slice<0||r.slice>64||!Number.isInteger(r.count)||r.count<0||r.count>64||typeof r.hit!=='string'||!/^\d+$/.test(r.hit)||typeof r.history!=='string'||r.history.length>256||r.history.length%4||!/^[0-9a-f]*$/.test(r.history)||typeof r.hits!=='string'||r.hits.length!==r.history.length/4||!/^[01]*$/.test(r.hits)))return;
+ if(p.rows.some(r=>!Number.isInteger(r.target)||r.target<0||r.target>4||!Number.isInteger(r.dest)||r.dest<0||r.dest>=LFO_DESTINATIONS.length||!Number.isInteger(r.engine)||r.engine< -1||r.engine>21||![0,1].includes(r.available)||![0,1].includes(r.running)||!Number.isFinite(r.phase)||r.phase<0||r.phase>1||!Number.isFinite(r.output)||Math.abs(r.output)>1.00001||!Number.isFinite(r.rate)||r.rate<1/256||r.rate>16||![0,1].includes(r.clock)||!Number.isFinite(r.depth)||Math.abs(r.depth)>1||!Number.isInteger(r.slice)||r.slice<0||r.slice>128||!Number.isInteger(r.count)||r.count<0||r.count>128||typeof r.hit!=='string'||!/^\d+$/.test(r.hit)||typeof r.history!=='string'||r.history.length>256||r.history.length%4||!/^[0-9a-f]*$/.test(r.history)||typeof r.hits!=='string'||r.hits.length!==r.history.length/4||!/^[01]*$/.test(r.hits)))return;
  // An older response cannot replace a newer history within one capture session.
  if(lfoScopeUi.packet&&(p.epoch<lfoScopeUi.packet.epoch||p.epoch===lfoScopeUi.packet.epoch&&p.tick<lfoScopeUi.packet.tick))return;
  lfoScopeUi.packet=p;
@@ -1756,11 +1806,12 @@ function readControlLfoLive(cachedOnly=false){let d;try{d=JSON.parse(String(cach
 }
 function lfoDisplayControl(c){
  if(arguments[0]?.trigLocked&&!['seq_slice','seq_note','seq_vel','seq_trig_time_ms','seq_trig_gate'].includes(arguments[0].key))return arguments[0];
+ if(c?.key==='tempo_bpm'&&Number.isFinite(state.timingBpm))return {...c,value:state.timingBpm,baseValue:c.value,automated:!!(state.timingFlags&1),modulated:!!(state.timingFlags&2)};
  c=playbackDisplayControl(c);
- if(!c||c.lfoField||c.modulated||!lfoUi.live||lfoUi.live.owner!==(state.splitEnabled?state.splitFocus:0))return c;
+ if(!c||c.lfoField||c.modulated||!lfoUi.live?.v?.length||lfoUi.live.owner!==(state.splitEnabled?state.splitFocus:0))return c;
  let owner=state.splitEnabled?state.splitFocus:0;
  const p=c.key.match(/^seq_pan_([1-4])$/),s=c.key.match(/^split_(?:level|delay|reverb)_([abcd])$/);
- if(p)owner=Number(p[1])-1;else if(s)owner='abcd'.indexOf(s[1]);else if(LFO_DESTINATIONS.some(d=>d.key===c.key&&(d.scope==='shared'||d.scope==='layers')))owner=4;
+ if(p)owner=Number(p[1])-1;else if(s)owner='abcd'.indexOf(s[1]);else if(SHARED_LFO_KEYS.has(c.key))owner=4;
  const row=lfoUi.live.v.find(r=>r[0]===owner&&r[1]===c.key);if(!row)return c;
  return {...c,value:clamp(row[2],c.min,c.max),baseValue:c.baseValue??c.value,modulated:true};
 }
@@ -1790,19 +1841,27 @@ function adjustControlLfo(index,delta){const page=currentSettingsPage();if(page.
 function lfoDestinationPage(d){if(d.page==='PACKETS'){const sound=lfoUi.data?.motionSound||0;return sound===2?'MOTOR':sound>=3?'EVENT SHAPE':'PACKETS';}if(d.key==='motor_symmetry'&&(lfoUi.data?.motionSound||0)>=3)return 'EVENT SHAPE';if(!state.splitEnabled&&(d.page==='PART COLOR'||d.page==='DELAY RETURN'))return 'EFFECTS';const cfg=lfoUi.data?.values?.[lfoUi.data.selected];if(d.key==='stretch_ratio'&&((cfg?.[10]??-1)===4||(cfg?.[10]===-1&&lfoUi.data?.primary===4)))return 'SAMPLE PLAY';return d.page;}
 function lfoDestinationName(d){if(d.key==='effect_mix')return state.splitEnabled?'Delay Return':'Delay Mix';if(d.key==='effect_reverb_mix')return state.splitEnabled?'Reverb Return':'Reverb Mix';return d.name;}
 function lfoDestContext(d=lfoUi.data){if(!d)return '';const c=d.values[d.selected];return [d.selected,c[9],c[10],d.primary,d.motionSound,...d.allowed].join(':');}
+const lfoDestCache={context:'',groups:null,rows:new Map(),builds:0};
 function lfoDestGroups(){
+ const context=Number(state.splitEnabled)+':'+lfoDestContext();
+ if(lfoDestCache.groups&&context===lfoDestCache.context)return lfoDestCache.groups;
  const groups=[{name:'Off',ids:[0]}],cfg=lfoUi.data?.values?.[lfoUi.data.selected],primary=cfg?.[10]>=0?cfg[10]:lfoUi.data?.primary;
  for(const id of lfoUi.data?.allowed||[]){if(!id)continue;const d=LFO_DESTINATIONS[id],name=lfoDestinationPage(d);let group=groups.find(g=>g.name===name);if(!group){group={name,ids:[]};groups.push(group);}group.ids.push(id);}
  const rank=g=>g.ids[0]===0?-1:g.ids.every(id=>LFO_DESTINATIONS[id].scope==='engine')?(g.name==='ENGINE'?0:g.ids.some(id=>LFO_DESTINATIONS[id].engines.includes(primary))?1:2):3;
  groups.sort((a,b)=>rank(a)-rank(b));
  for(const g of groups)if(g.ids.every(id=>LFO_DESTINATIONS[id].scope==='engine'))g.ids.sort((a,b)=>g.name==='TRIG / BURST'?a-b:LFO_DESTINATIONS[a].parameter-LFO_DESTINATIONS[b].parameter);
- return groups;
+ lfoDestCache.context=context;lfoDestCache.groups=groups;lfoDestCache.rows.clear();++lfoDestCache.builds;return groups;
 }
 function openLfoDestPicker(){if(!lfoUi.data)return;const cfg=lfoUi.data.values[lfoUi.data.selected],groups=lfoDestGroups();lfoUi.picker={context:lfoDestContext(),slot:lfoUi.data.selected,stage:'groups',group:Math.max(0,groups.findIndex(g=>g.ids.includes(Math.round(cfg[0])))),selection:Math.max(0,groups.findIndex(g=>g.ids.includes(Math.round(cfg[0]))))};state.view='lfoDest';state.actionMessageTicks=0;resetParameterEncoderMotion();draw();}
 function closeLfoDestPicker(){lfoUi.picker=null;state.view='settings';state.settingsPage=Math.max(0,parameterPages().findIndex(p=>p.title==='LFO'));resetParameterEncoderMotion();}
-function lfoPickerRows(){const ui=lfoUi.picker,groups=lfoDestGroups();ui.group=clamp(ui.group,0,groups.length-1);return ui.stage==='groups'?groups:groups[ui.group].ids.map(id=>({name:lfoDestinationName(LFO_DESTINATIONS[id]),id}));}
-function drawLfoDestPicker(){clearDisplay();const ui=lfoUi.picker;if(!ui){closeLfoDestPicker();return;}
- const groups=lfoDestGroups(),rows=lfoPickerRows();ui.selection=clamp(ui.selection,0,rows.length-1);const cfg=lfoUi.data.values[ui.slot];drawTitleWithFraction(ui.stage==='groups'?'DEST '+(LFO_LABELS[9][cfg[9]]||'?'):groups[ui.group].name,(ui.selection+1)+'/'+rows.length);
+function lfoPickerRows(groups=lfoDestGroups()){
+ const ui=lfoUi.picker;ui.group=clamp(ui.group,0,groups.length-1);if(ui.stage==='groups')return groups;
+ const group=groups[ui.group];if(!lfoDestCache.rows.has(group))lfoDestCache.rows.set(group,group.ids.map(id=>({name:lfoDestinationName(LFO_DESTINATIONS[id]),id})));
+ return lfoDestCache.rows.get(group);
+}
+function drawLfoDestPicker(){return cachedPanel('drawLfoDestPicker',renderLfoDestPicker);}
+function renderLfoDestPicker(){clearDisplay();const ui=lfoUi.picker;if(!ui){closeLfoDestPicker();return;}
+ const groups=lfoDestGroups(),rows=lfoPickerRows(groups);ui.selection=clamp(ui.selection,0,rows.length-1);const cfg=lfoUi.data.values[ui.slot];drawTitleWithFraction(ui.stage==='groups'?'DEST '+(LFO_LABELS[9][cfg[9]]||'?'):groups[ui.group].name,(ui.selection+1)+'/'+rows.length);
  const start=clamp(ui.selection-2,0,Math.max(0,rows.length-4));for(let n=0;n<4&&n+start<rows.length;++n){const i=n+start,y=13+n*10;if(i===ui.selection)drawRect(0,y-2,128,9,1);print(3,y,String(rows[i].name).slice(0,21),i===ui.selection?0:1);}
  print(1,57,ui.stage==='groups'?'SELECT A PAGE':'CLICK: ASSIGN',1);
 }
@@ -1814,7 +1873,7 @@ function handleLfoPickerMidi(status,number,value){
  if(number===MoveMainKnob||number===73){const delta=decodeDelta(value),rows=lfoPickerRows();ui.selection=clamp(ui.selection+delta,0,rows.length-1);draw();return true;}
  if(number===MoveUp||number===MoveDown){if(value>0){ui.selection=clamp(ui.selection+(number===MoveUp?-1:1),0,lfoPickerRows().length-1);draw();}return true;}
  if(number===MoveBack||number===MoveMenu){if(value>0){if(number===MoveBack&&ui.stage==='params'){ui.stage='groups';ui.selection=ui.group;}else closeLfoDestPicker();draw();}return true;}
- if(number===MoveMainButton){if(value>0){const groups=lfoDestGroups(),rows=lfoPickerRows();if(ui.stage==='groups'&&ui.selection>0){ui.group=ui.selection;ui.stage='params';ui.selection=Math.max(0,groups[ui.group].ids.indexOf(Math.round(lfoUi.data.values[ui.slot][0])));}else{const id=ui.stage==='groups'?0:rows[ui.selection].id;setParamBlocking('lfo'+(ui.slot+1)+'_dest',String(id));readControlLfos();if(lfoUi.data.values[ui.slot][0]===id)closeLfoDestPicker();else showActionMessage('DEST UNAVAILABLE');}draw();}return true;}
+ if(number===MoveMainButton){if(value>0){const groups=lfoDestGroups(),rows=lfoPickerRows(groups);if(ui.stage==='groups'&&ui.selection>0){ui.group=ui.selection;ui.stage='params';ui.selection=Math.max(0,groups[ui.group].ids.indexOf(Math.round(lfoUi.data.values[ui.slot][0])));}else{const id=ui.stage==='groups'?0:rows[ui.selection].id;setParamBlocking('lfo'+(ui.slot+1)+'_dest',String(id));readControlLfos();if(lfoUi.data.values[ui.slot][0]===id)closeLfoDestPicker();else showActionMessage('DEST UNAVAILABLE');}draw();}return true;}
  if(number>=71&&number<=78)return true;return false;
 }
 function drawControlLfo(page){lfoUi.visible=true;readControlLfos(uiPolling.supported===true);readControlLfoLive(uiPolling.supported===true);clearDisplay();drawSettingsTitle(page.sequenceLfo?'TRIG LFO':page.lfoSetup?'LFO SETUP':'LFO');drawRect(0,8,128,1,1);
@@ -1826,7 +1885,7 @@ const SEQUENCE_KEYS=['seq_length','seq_rate','seq_rotation','seq_active','seq_mu
 const sequenceUi={active:false,data:null,pad:-1,downAt:0,held:false,ownerClip:-1,ownerPart:-1,copy:false,copyReady:false,fullRaw:'',revision:0,cursorRevision:0,headRevision:0,cursorLedPad:-1,cursorLedRefresh:-Infinity,cursorRestores:new Map()};
 const sequenceDisplay={valid:false,revision:-1,cursorRevision:-1,headRevision:-1,waves:null,mask:-1,recording:false,tempo:NaN,selectedCursor:-1};
 const sequenceLaneDisplay={valid:false,signature:''};
-const SEQUENCE_LANE_PAGE={title:'SEQ LANE',sequence:true,keys:['seq_length','seq_rate','seq_rotation','seq_active','seq_velocity','seq_gate','tempo_bpm','seq_clip_beats']};
+const SEQUENCE_LANE_PAGE={title:'SEQ LANE',sequence:true,keys:['seq_length','seq_rate','seq_rotation','seq_active','seq_velocity','seq_gate',null,'seq_clip_beats']};
 const SEQUENCE_TRIG_PAGE={title:'TRIG',sequence:true,sequenceTrig:true,keys:['seq_pos','seq_note','seq_vel','seq_trig_gate','seq_micro','seq_prob','seq_cycle_hit','seq_cycle_every']};
 const SEQUENCE_BURST_PAGE={title:'BURST',sequence:true,sequenceBurst:true,keys:['seq_pos','seq_note','seq_vel','seq_trig_gate','seq_burst','seq_child','seq_when',null]};
 const SEQUENCE_PITCH_PAGE={title:'SEQ SETUP',sequence:true,keys:['root_note','scale','seq_scale','seq_duration_mode','seq_type','seq_direction','seq_path',null]};
@@ -1835,9 +1894,9 @@ const SEQUENCE_STRIP_KEYS=['seq_eq_low','seq_eq_mid','seq_eq_high','seq_eq_freq'
 const SEQUENCE_STRIP_PAGES=Array.from({length:4},(_,lane)=>({title:'STRIP '+(lane+1),sequenceMix:true,sequenceStrip:lane,global:true,keys:SEQUENCE_STRIP_KEYS}));
 const SEQUENCE_DUCK_PAGE={title:'PRIORITY DUCK',sequenceMix:true,global:true,keys:['seq_duck_key','seq_duck_depth','seq_duck_threshold','seq_duck_attack','seq_duck_hold','seq_duck_release','seq_duck_hpf','seq_duck_knee']};
 const sequenceSpecs={
- seq_length:['LEN',1,32,1,16,true],seq_rate:['RATE',0,8,1,4,true,['1/1','1/2','1/4','1/8','1/16','1/16T','1/32','1/32T','1/64']],seq_rotation:['ROT',0,31,1,0,true],seq_active:['ON',0,1,1,1,true,['OFF','ON']],seq_mute:['MUTE',0,1,1,0,true,['OFF','ON']],
+ seq_length:['LEN',1,32,1,16,true],seq_rate:['RATE',0,8,1,4,true,['1/1','1/2','1/4','1/9','1/16','1/16T','1/32','1/32T','1/64']],seq_rotation:['ROT',0,31,1,0,true],seq_active:['ON',0,1,1,1,true,['OFF','ON']],seq_mute:['MUTE',0,1,1,0,true,['OFF','ON']],
  seq_velocity:['VEL',1,127,1,100,true],seq_gate:['DUR',.01,32,.01,.8,false],seq_scale:['ENTRY',0,1,1,0,true,['CHROM','SCALE']],seq_step:['STEP',1,32,1,1,true],seq_child:['EVENT',0,8,1,0,true],
- seq_slice:['SLIC',1,64,1,1,true],seq_pos:['POS',0,1,.005,0,false],seq_note:['NOTE',-48,48,1,0,true],seq_vel:['VEL',1,127,1,100,true],seq_trig_gate:['DUR',.01,32,.01,.8,false],seq_micro:['MICRO',-.5,.5,.01,0,false],seq_prob:['PROB',0,1,.01,1,false],seq_cycle_hit:['HIT',1,8,1,1,true],seq_cycle_every:['EVERY',1,8,1,1,true],seq_burst:['BURST',1,8,1,1,true],seq_when:['WHEN',0,.999,.01,0,false],seq_clip_beats:['CLIP',1,64,1,4,true],seq_clear:['CLEAR',0,4,1,4,true],seq_delete:['DEL',0,1,1,1,true],
+ seq_slice:['SLIC',1,128,1,1,true],seq_pos:['POS',0,1,.005,0,false],seq_note:['NOTE',-48,48,1,0,true],seq_vel:['VEL',1,127,1,100,true],seq_trig_gate:['DUR',.01,32,.01,.8,false],seq_micro:['MICRO',-.5,.5,.01,0,false],seq_prob:['PROB',0,1,.01,1,false],seq_cycle_hit:['HIT',1,8,1,1,true],seq_cycle_every:['EVERY',1,8,1,1,true],seq_burst:['BURST',1,8,1,1,true],seq_when:['WHEN',0,.999,.01,0,false],seq_clip_beats:['CLIP',1,64,1,4,true],seq_clear:['CLEAR',0,4,1,4,true],seq_delete:['DEL',0,1,1,1,true],
  seq_direction:['DIR',0,4,1,0,true,['FWD','REV','PING','F+B','RAND']],
  seq_path:['PATH',0,2,1,0,true,['HORIZ','VERT','DIAG']],
  seq_duration_mode:['UNIT',0,1,1,1,true,['STEP','TIME']],seq_time_ms:['DUR',10,30000,1,1000,false],seq_trig_time_ms:['DUR',10,30000,1,1000,false],
@@ -1957,6 +2016,9 @@ function readSequence(skipCursorLeds=false){
  if(uiPolling.cached&&(data.active!==Number(Math.round(PARAMS.split_mode.value)===6)||(data.active===1&&data.edit!==state.splitFocus)))return;
  readSequenceSound();
  const previous=sequenceUi.data;
+ if(uiPolling.cached&&data.active&&previous?.active&&data.edit===previous.edit&&data.clip===previous.clip){
+   data.lanes=previous.lanes;data.playing=previous.playing;
+ }
  const lanesChanged=JSON.stringify(previous?.lanes)!==JSON.stringify(data.lanes);
  const headsChanged=JSON.stringify(previous?.heads)!==JSON.stringify(data.heads);
  const stepsChanged=JSON.stringify(previous?.steps)!==JSON.stringify(data.steps);
@@ -2047,9 +2109,11 @@ const mixerUi={data:null,raw:'',visible:false};
 function readMixerState(){
  const raw=String(getParam('mixer_state','{}'));if(raw===mixerUi.raw)return;
  let d;try{d=JSON.parse(raw);}catch(_){return;}
- if(!d||!Number.isInteger(d.mode)||d.mode<0||d.mode>6||!Number.isInteger(d.count)||d.count<1||d.count>4||!Array.isArray(d.strips)||d.strips.length!==4||d.strips.some(row=>!Array.isArray(row)||row.length!==6||row.some(v=>!Number.isFinite(v)))||!Array.isArray(d.pan)||d.pan.length!==4||!Array.isArray(d.duck)||d.duck.length!==8)return;
+ if(!d||!Number.isInteger(d.mode)||d.mode<0||d.mode>7||!Number.isInteger(d.count)||d.count<1||d.count>4||!Array.isArray(d.strips)||d.strips.length!==4||d.strips.some(row=>!Array.isArray(row)||row.length!==6||row.some(v=>!Number.isFinite(v)))||!Array.isArray(d.pan)||d.pan.length!==4||!Array.isArray(d.duck)||d.duck.length!==8)return;
  mixerUi.raw=raw;mixerUi.data=d;
  d.pan.forEach((v,i)=>{PARAMS['seq_pan_'+(i+1)].value=v;});
+ if(d.mode===MATERIAL_MODE&&Array.isArray(d.levels)&&d.levels.length===4&&d.levels.every(Number.isFinite))
+    d.levels.forEach((v,i)=>{PARAMS['lane_'+(i+1)+'_gain'].value=clamp(v,0,2);});
  ['seq_duck_key','seq_duck_depth','seq_duck_threshold','seq_duck_attack','seq_duck_hold','seq_duck_release','seq_duck_hpf','seq_duck_knee'].forEach((key,i)=>{PARAMS[key].value=d.duck[i];});
 }
 function currentSequenceType(){return sequenceUi.active?Math.round(PARAMS.seq_type.value):0;}
@@ -2077,12 +2141,14 @@ function recipeValue(control){
  return String(Math.round(v));
 }
 function outputMixerPages(base){
- const count=state.splitEnabled?partCount():1;
+ const material=materialActive();
+ const count=material?4:state.splitEnabled?partCount():1;
  const labels=Array.from({length:count},(_,i)=>sequenceUi.active?String(i+1):state.splitEnabled?'ABCD'[i]:'1');
- const levels=state.splitEnabled?['split_level_a','split_level_b','split_level_c','split_level_d']:['output_gain'];
+ const levels=material?['lane_1_gain','lane_2_gain','lane_3_gain','lane_4_gain']
+    :state.splitEnabled?['split_level_a','split_level_b','split_level_c','split_level_d']:['output_gain'];
  const overview={...SEQUENCE_MIX_PAGE,keys:Array.from({length:8},(_,i)=>i<4?(i<count?levels[i]:null):(i-4<count?'seq_pan_'+(i-3):null))};
  const strips=Array.from({length:count},(_,i)=>({...SEQUENCE_STRIP_PAGES[i],title:'STRIP '+labels[i]}));
- const output=[overview,...strips,...(count>1?[SEQUENCE_DUCK_PAGE]:[])];
+ const output=material?[overview]:[overview,...strips,...(count>1?[SEQUENCE_DUCK_PAGE]:[])];
  const pages=base.filter(p=>!p.sequenceMix&&p!==PRIORITY_PAGE);
  const index=pages.findIndex(p=>MIX_PAGE_TITLES.has(p.title));pages.splice(index<0?pages.length:index,0,...output);return pages;
 }
@@ -2347,13 +2413,13 @@ function drawSequenceFooter(d){
  const heads=sequenceHeads();
  const duration=heads.length?sequenceTimeText(heads[0][3]):PARAMS.seq_duration_mode.value>=.5
    ?sequenceTimeText(PARAMS.seq_time_ms.value):sequenceTimeText(Math.max(.25,PARAMS.seq_gate.value*sequenceStepMs()));
- print(1,57,'BPM '+Math.round(PARAMS.tempo_bpm.value)+'  TIME '+duration,1);
+ print(1,57,'BPM '+Math.round(displayTempoBpm())+'  TIME '+duration,1);
 }
 function drawSequence(){
  const d=sequenceUi.data;
  const full=!sequenceDisplay.valid||sequenceDisplay.revision!==sequenceUi.revision
    ||sequenceDisplay.waves!==state.waves||sequenceDisplay.mask!==state.mask
-   ||sequenceDisplay.recording!==state.recording||sequenceDisplay.tempo!==PARAMS.tempo_bpm.value||sequenceDisplay.identity!==clipModeTag();
+   ||sequenceDisplay.recording!==state.recording||sequenceDisplay.tempo!==displayTempoBpm()||sequenceDisplay.identity!==clipModeTag();
  const notice=sequenceUi.copy?'COPY + PAD':'';
  if(!full&&sequenceDisplay.cursorRevision===sequenceUi.cursorRevision
    &&sequenceDisplay.headRevision===sequenceUi.headRevision){
@@ -2380,7 +2446,7 @@ function drawSequence(){
  sequenceDisplay.cursorRevision=sequenceUi.cursorRevision;
  sequenceDisplay.headRevision=sequenceUi.headRevision;
  sequenceDisplay.waves=state.waves;sequenceDisplay.mask=state.mask;sequenceDisplay.identity=clipModeTag();
- sequenceDisplay.recording=state.recording;sequenceDisplay.tempo=PARAMS.tempo_bpm.value;
+ sequenceDisplay.recording=state.recording;sequenceDisplay.tempo=displayTempoBpm();
  sequenceDisplay.selectedCursor=d?.lanes?.[d.edit]?.[0]??-1;
 }
 function sequenceNoteName(offset){const n=clamp((sequenceUi.data?.root||60)+Math.round(offset),0,127);return ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][n%12]+(Math.floor(n/12)-1);}
@@ -2394,7 +2460,7 @@ function sequenceTimeText(ms){
 function sequenceStepMs(){
  const stepMs=Number(sequenceUi.data?.step_ms);
  const beats=[4,2,1,.5,.25,1/6,.125,1/12,.0625][clamp(Math.round(PARAMS.seq_rate.value),0,8)];
- return Number.isFinite(stepMs)&&stepMs>0?stepMs:beats*60000/(Math.max(1,PARAMS.tempo_bpm.value)*clamp(PARAMS.clip_rate.value,.25,4));
+ return Number.isFinite(stepMs)&&stepMs>0?stepMs:beats*60000/(Math.max(1,displayTempoBpm())*clamp(PARAMS.clip_rate.value,.25,4));
 }
 // STEP values are counts; reserve explicit ms/s suffixes for TIME values.
 function sequenceStepText(value){const v=clamp(value,.01,32);return String(Number(v.toFixed(v<10?3:2)));}
@@ -2419,7 +2485,7 @@ function sequenceValue(control){
  const v=control.value,key=control.key;
  if(key.startsWith('seq_recipe_'))return recipeValue(control);
  if(key==='seq_to_normal'||key==='seq_regenerate')return 'APPLY';
- if(key==='seq_slice'){const s=sequenceUi.data?.slice,text=Math.round(v)+'/'+(s?.count??'—');return text+(s&&!s.valid&&text.length<5?'!':'');}
+ if(key==='seq_slice'){const s=sequenceUi.data?.slice,text=(s?.count??0)>99?String(Math.round(v)):Math.round(v)+'/'+(s?.count??'—');return text+(s&&!s.valid&&text.length<5?'!':'');}
  if(key==='seq_note')return sequenceNoteName(v);
  if(key==='seq_child')return v===0?'TRIG':String(Math.round(v));
  if(key==='seq_gate'||key==='seq_trig_gate')return sequenceStepText(v);
@@ -2615,7 +2681,7 @@ function layersFxControl(key) {
     if(alg===12&&i===4)result.format=v=>(v*2).toFixed(1)+'x';
     if(alg>=13){
         const sync=PARAMS.layers_fx8.value>=.5;
-        if(i===1&&sync)choice(['1/128','1/64','1/32','1/16','1/8','1/4','1/2','1/1']);
+        if(i===1&&sync)choice(['1/128','1/64','1/32','1/16','1/9','1/4','1/2','1/1']);
         else if(i===1){
             if(alg===14)result.format=v=>(.5*Math.pow(160,v)).toFixed(1);
             else result.format=v=>time((alg===13?20:alg===15?80:50)*Math.pow(alg===13?100:alg===15?25:80,v));
@@ -2646,7 +2712,7 @@ function layersDetailControl(control,index,algorithm){
     if(algorithm===12&&index===0)result.format=v=>hz(120*Math.pow(5000/120,v));
     if(algorithm===12&&index===1)result.format=v=>{const n=Math.round(v*200)-100;return (n>0?'+':'')+n+'%';};
     if(algorithm===12&&index===3)result.format=v=>hz(500*Math.pow(36,v));
-    if(algorithm===8&&index===2){const names=['FREE','1/8','1/12','1/16','1/32'];result.choiceCount=5;result.step=.25;result.format=v=>names[clamp(Math.round(v*4),0,4)];}
+    if(algorithm===8&&index===2){const names=['FREE','1/9','1/12','1/16','1/32'];result.choiceCount=5;result.step=.25;result.format=v=>names[clamp(Math.round(v*4),0,4)];}
     if(algorithm>=13){
         const choice=names=>Object.assign(result,{choiceCount:names.length,step:1/(names.length-1),format:v=>names[clamp(Math.round(v*(names.length-1)),0,names.length-1)]});
         if(index===0||algorithm===13&&index===2||algorithm===16&&index===2)choice(['OFF','ON']);
@@ -2910,7 +2976,7 @@ function decodeSplitState(text) {
         ||!Number.isInteger(data.focus)||data.focus<0||data.focus>(data.enabled&&data.quad?3:1)
         ||!Array.isArray(data.parts)||data.parts.length!==(data.enabled&&data.quad?4:2)
         ||data.parts.some(part=>!part||typeof part!=='object'))return null;
-    if(data.mode!==undefined&&(!Number.isInteger(data.mode)||data.mode<0||data.mode>6
+    if(data.mode!==undefined&&(!Number.isInteger(data.mode)||data.mode<0||data.mode>7
         ||Boolean(data.enabled)!==[1,2,3,4,6].includes(data.mode)
         ||(data.enabled&&(Boolean(data.quad)!==[3,6].includes(data.mode)
             ||Boolean(data.shared)!==[2,4].includes(data.mode)))
@@ -2924,7 +2990,7 @@ function parseSplitState(text, refresh=true) {
     const focus=clamp(Number(data.focus)||0,0,enabled&&quad?3:1);
     const shared=Number(data.shared)===1;
     const bank=Number(data.bank)===1;
-    const changed=bank!==Boolean(state.bankMode) || enabled!==state.splitEnabled || shared!==state.sharedDual || quad!==state.quadMode || focus!==state.splitFocus;
+    const changed=(data.mode!==undefined&&data.mode!==currentPerformanceMode()) || bank!==Boolean(state.bankMode) || enabled!==state.splitEnabled || shared!==state.sharedDual || quad!==state.quadMode || focus!==state.splitFocus;
     if(changed && refresh && refreshEditorSnapshot())return;
     if(changed)state.splitPages[state.splitFocus]=state.settingsPage;
     state.bankMode=bank;state.splitEnabled=enabled;state.sharedDual=shared;state.quadMode=quad;state.splitFocus=focus;
@@ -2967,14 +3033,136 @@ function setSplitFocus(part) {
     if(state.view==='settings'&&currentSettingsPage().pathEditor)readStackPath();
     rebuildLedQueue();draw();
 }
-const MODE_MESSAGES=['SINGLE STACK','SPLIT A / B','SHARED DUAL A B','QUAD A B C D','BANK A + 16 SAMPLES','LAYERS ENGINE + FX','FOUR LANE SEQUENCE'];
+const MODE_MESSAGES=['SINGLE STACK','SPLIT A / B','SHARED DUAL A B','QUAD A B C D','BANK A + 16 SAMPLES','LAYERS ENGINE + FX','FOUR LANE SEQUENCE','MATERIAL SLICE GRID'];
 function currentPerformanceMode(){return Math.round(PARAMS.split_mode.value);}
-const MODE_TAGS=['SNG','SPL','SHR','QAD','BNK','LAY','SEQ'];
-const MODE_NAMES=['SINGLE','SPLIT','SHARED DUAL','QUAD','BANK','LAYERS','SEQUENCE'];
+const MODE_TAGS=['SNG','SPL','SHR','QAD','BNK','LAY','SEQ','MAT'];
+const MODE_NAMES=['SINGLE','SPLIT','SHARED DUAL','QUAD','BANK','LAYERS','SEQUENCE','MATERIAL'];
+const MATERIAL_MODE = 7;
+const MATERIAL_ENGINE_IDS = [4,2,7,14,11,3,6,8];
+// From the brightest anchors to the dimmest: magenta, violet, blue-violet and deep blue.
+const MATERIAL_COLORS = [LightMagenta, constant('NeonPink',23), BlueViolet, constant('DarkRoyalBlue',97)];
+const materialUi = {data:null, raw:'', rendered:'', edit:null, pads:null};
+
+function materialActive(){return currentPerformanceMode()===MATERIAL_MODE;}
+function materialGridIndex(pad){return (3-Math.floor(pad/8))*8+pad%8;}
+function materialMap(){
+    const data=materialUi.data;
+    return data?.clip===state.activeClip&&data.lane===state.lane?data:null;
+}
+function materialSpread(){
+    const edit=materialUi.edit;
+    return edit?.clip===state.activeClip&&Date.now()<edit.until ? edit.spread
+        : materialMap()?.spread??20;
+}
+function materialAlgorithm(){
+    return MATERIAL_ENGINE_IDS.includes(state.algorithm) ? state.algorithm : 4;
+}
+function materialLaneLevelKey(){return 'lane_'+state.lane+'_gain';}
+function materialWaveformKeys(){
+    const algorithm=materialAlgorithm();
+    const keys=MAIN_ENGINE_CONTROLS[algorithm].slice();
+    keys[3]='material_spread';
+    keys[4]=null;
+    keys[7]=materialLaneLevelKey();
+    if(algorithm===14||(algorithm===4&&Math.round(PARAMS.sample_mode.value)!==2))keys[5]=null;
+    return keys;
+}
+function stepMaterialAlgorithm(delta){
+    if(!delta)return;
+    const index=MATERIAL_ENGINE_IDS.indexOf(materialAlgorithm());
+    const next=MATERIAL_ENGINE_IDS[clamp(index+Math.sign(delta),0,MATERIAL_ENGINE_IDS.length-1)];
+    if(next!==state.algorithm)selectAlgorithm(next);
+    draw();
+}
+function adjustMaterialSpread(index,delta){
+    delta=parameterEncoderDelta(index,'material_spread',delta);
+    if(!delta)return;
+    const spread=clamp(materialSpread()+delta,0,100);
+    if(spread===materialSpread()||setParamBlocking('material_spread',spread)===false)return;
+    materialUi.edit={clip:state.activeClip,spread,until:Date.now()+260};
+    draw();
+}
+function validMaterialSlice(cell){
+    return Array.isArray(cell)&&cell.length===2&&cell.every(Number.isFinite)
+        &&cell[0]>=0&&cell[1]<=1&&cell[1]>cell[0];
+}
+function readMaterialState(){
+    const raw=String(getParam('material_state',''));
+    if(!raw||raw===materialUi.raw)return;
+    let data;try{data=JSON.parse(raw);}catch(_){return;}
+    if(data.v!==1||data.clip!==state.activeClip||data.lane!==state.lane
+        ||![0,1,2,3].includes(data.state)||!Number.isInteger(data.count)
+        ||data.count<0||data.count>32||!Number.isInteger(data.selected)
+        ||data.selected< -1||data.selected>31||!Array.isArray(data.cells)
+        ||![0,32].includes(data.cells.length)
+        ||data.cells.some(c=>c!==null&&!validMaterialSlice(c))
+        ||data.cells.filter(Boolean).length!==data.count
+        ||(data.selected>=0&&!data.cells[data.selected]))return;
+    if(data.spread!==undefined&&(!Number.isInteger(data.spread)||data.spread<0||data.spread>100))return;
+    if(data.algorithm!==undefined&&!MATERIAL_ENGINE_IDS.includes(data.algorithm))return;
+    if(data.corpus!==undefined&&(!Number.isInteger(data.corpus)||data.corpus<data.count||data.corpus>128))return;
+    if(data.slice!=null&&(!validMaterialSlice(data.slice)||!Number.isInteger(data.focus)||!data.cells[data.focus]))return;
+    if(materialUi.edit?.spread===data.spread)materialUi.edit=null;
+    const previous=materialMap();
+    materialUi.raw=raw;materialUi.data=data;
+    if(!previous||previous.state!==data.state||previous.count!==data.count
+        ||data.cells.some((cell,index)=>Boolean(cell)!==Boolean(previous.cells[index])))rebuildLedQueue();
+}
+function readMaterialPads(){
+    const raw=String(getParam('material_pad_state',''));
+    if(!raw||materialUi.pads?.raw===raw)return;
+    const fields=raw.split(',');
+    if(fields.length!==4||fields.some(value=>!/^\d+$/.test(value)))return;
+    const [clip,lane,held,playing]=fields.map(Number);
+    if(clip!==state.activeClip||lane!==state.lane||held>0xffffffff||playing>0xffffffff)return;
+    materialUi.pads={raw,clip,lane,held,playing};
+    rebuildLedQueue();
+}
+function materialPadColor(pad){
+    const index=materialGridIndex(pad);
+    const data=materialMap();
+    if(!data?.cells[index])return Black;
+    const masks=materialUi.pads;
+    const current=masks?.clip===state.activeClip&&masks.lane===state.lane;
+    if(state.activePads.has(MovePads[pad])||(current&&((masks.held>>>pad)&1)))return White;
+    if(current&&((masks.playing>>>pad)&1))return Cyan;
+    return MATERIAL_COLORS[Math.floor(index/8)];
+}
+function drawMaterial(){
+    const data=materialMap(),lane=state.lane-1;
+    const spread=materialSpread(),algorithm=materialAlgorithm();
+    const position=Math.round(PARAMS.locus.value*100),field=Math.round(PARAMS.field.value*100);
+    const selected=(data?.slice?data.focus:data?.selected)??-1;
+    const title='MATERIAL L'+state.lane;
+    const speed=PARAMS.speed.value,level=PARAMS[materialLaneLevelKey()].value;
+    const message=state.actionMessageTicks>0?state.actionMessage:state.messageTicks>0?state.message:'';
+    const signature=[state.activeClip,state.lane,materialUi.raw,state.waveKeys[lane],speed,level,algorithm,position,field,spread,state.browserPreview,
+        state.recording,state.saveOverlayLast,clipBankNotice.visible,clipModeNotice.visible,message].join('|');
+    if(materialUi.rendered===signature&&panelPaint.valid&&panelPaint.key==='view:main')return;
+    materialUi.rendered=signature;
+    clearDisplay();
+    drawTitleWithFraction(title,state.recording?'REC':ALGORITHMS[algorithm].toUpperCase());
+    drawRect(0,8,128,1,1);
+    for(let i=0;i<32;++i){
+        const x=3+i%8*7,y=14+Math.floor(i/8)*9;
+        drawRect(x,y,5,5,1);
+        if(!data?.cells[i])drawRect(x+1,y+1,3,3,0);
+        else if(i===selected)drawRect(x+1,y+1,3,3,0),drawRect(x+2,y+2,1,1,1);
+    }
+    const cell=data?.slice??(selected>=0?data.cells[selected]:null);
+    if(cell)drawWaveformLane(lane,cell,27,63,63);
+    else if(data?.count)print(65,22,'PLAY PAD',1);
+    else print(65,22,data?.state===3?'FAILED':data?.state===2?'NO SLICES':data?.state===1?'ANALYZING':'LOAD WAV',1);
+    print(64,10,'SPRD '+spread+'%',1);
+    print(64,41,'POS '+position+'%',1);
+    print(64,49,'FLD '+field+'%',1);
+    const controls='SPD'+speed.toFixed(2)+'x LVL'+Math.round(level*100)+'%';
+    print(1,57,(message||controls).slice(0,21),1);
+}
 const clipModeNotice={pending:-1,clip:-1,mode:0,since:0,until:0,visible:false};
 function clipModeTag(){return clipLabel(state.activeClip)+' '+(state.editorReady?MODE_TAGS[currentPerformanceMode()]||'---':'---');}
 function showClipModeNotice(clip,mode){
- if(!Number.isInteger(clip)||clip<0||clip>63||!Number.isInteger(mode)||mode<0||mode>6)return;
+ if(!Number.isInteger(clip)||clip<0||clip>63||!Number.isInteger(mode)||mode<0||mode>7)return;
  const now=Date.now();Object.assign(clipModeNotice,{pending:-1,clip,mode,since:now,until:now+1100});
  clipBankNotice.until=0;
 }
@@ -2993,7 +3181,7 @@ function drawClipModeNotice(){
 // Queue until the next host tick: Schwung flushes accumulated jog turns
 // before tick, while its click callback arrives immediately.
 function queueModeChange(picker,wanted=null) {
-    if(state.modeRequest||(!picker&&(!Number.isInteger(wanted)||wanted<0||wanted>6)))return;
+    if(state.modeRequest||(!picker&&(!Number.isInteger(wanted)||wanted<0||wanted>7)))return;
     state.editorReady=false;
     state.modeRequest={picker,wanted,sent:false,tries:0,next:0,deadline:Date.now()+1500};
     showActionMessage('SELECTING MODE');
@@ -3002,7 +3190,7 @@ function freshModeState() {
     const data=decodeSplitState(getParam('split_state',null));if(!data)return null;
     if(data.mode===undefined){
         const raw=getParam('split_mode',null),mode=raw===null||raw===''?NaN:Number(raw);
-        if(!Number.isInteger(mode)||mode<0||mode>6)return null;
+        if(!Number.isInteger(mode)||mode<0||mode>7)return null;
         return decodeSplitState({...data,mode});
     }
     return data;
@@ -3014,7 +3202,7 @@ function serviceModeChange() {
     request.next=now+40;
     const fail=message=>{state.modeRequest=null;showMessage(message);showActionMessage(message);};
     let data=freshModeState();
-    if(request.wanted===null&&request.picker)request.wanted=clamp(Math.round(state.modeSelection),0,6);
+    if(request.wanted===null&&request.picker)request.wanted=clamp(Math.round(state.modeSelection),0,MODE_NAMES.length-1);
     if(data&&request.wanted!==null&&data.mode!==request.wanted&&!request.sent&&request.tries<2){
         endPerformanceLayer();
         const result=setParamBlocking('split_mode',request.wanted);
@@ -3239,6 +3427,14 @@ function parseWaveforms(text) {
     state.waves = decoded;
 }
 
+const tempoEncoderFeedback={clip:-1,mode:-1,value:120,until:0};
+function tempoEncoderFeedbackActive(){return tempoEncoderFeedback.clip===state.activeClip&&tempoEncoderFeedback.mode===currentPerformanceMode()&&Date.now()<tempoEncoderFeedback.until&&!(state.timingFlags&6);}
+function rememberTempoEncoderValue(value){
+ if(state.timingFlags&6){tempoEncoderFeedback.until=0;return;}
+ Object.assign(tempoEncoderFeedback,{clip:state.activeClip,mode:currentPerformanceMode(),value,until:Date.now()+180});
+ state.timingBpm=value;state.timingFlags&=~1;
+}
+function displayTempoBpm(){return Number.isFinite(state.timingBpm)?state.timingBpm:PARAMS.tempo_bpm.value;}
 function parseClipState(text) {
     const values = String(text || '').split(',').map((item) => Number(item));
     if (values.length < 8 || !values.every((value) => Number.isFinite(value))) return;
@@ -3259,6 +3455,13 @@ function parseClipState(text) {
         state.clipBeats = Math.max(0, values[11] / 1000);
         PARAMS.clip_timing.value = state.clipTiming;
     }
+    state.timingBpm=values.length>=14?clamp(values[12],1,999):PARAMS.tempo_bpm.value;
+    state.timingFlags=values.length>=14?values[13]|0:0;
+    if(tempoEncoderFeedbackActive()){
+        if(Math.abs(state.timingBpm-tempoEncoderFeedback.value)<.001&&!(state.timingFlags&1))tempoEncoderFeedback.until=0;
+        else{state.timingBpm=tempoEncoderFeedback.value;state.timingFlags&=~1;}
+    }else tempoEncoderFeedback.until=0;
+    if(!state.timingFlags)PARAMS.tempo_bpm.value=state.timingBpm;
     PARAMS.clip_rate.value = state.clipRate;
     if (previous !== [state.clipRecording, state.clipPlaying,
         state.clipPosition, state.clipDuration].join(',')) rebuildLedQueue();
@@ -3397,6 +3600,7 @@ function padColor(index) {
         if(index<4&&!performanceLaneEnabled(index))return Black;
         return state.performancePadLive.has(MovePads[index])?Cyan:(index<4?BrightOrange:WhiteLedDim);
     }
+    if(materialActive()&&state.view!=='sliceEdit')return materialPadColor(index);
     if(layersUi.active&&index%8>=4){
         return ((layersUi.data?.touches?.[index]||0)||((Number(layersUi.data?.fxPads)>>>index)&1))?BrightOrange:DarkYellowOlive;
     }
@@ -3571,12 +3775,40 @@ const splitDisplay={valid:false,header:null,gutter:null,rail:null,footer:null,me
     painted:new Uint32Array(SPLIT_CANVAS_WIDTH*2)};
 let splitRasterTarget=null;
 
+// Keep one visible panel's draw commands. Comparing the rendered output
+// covers values, lock markers, graphs and overlays without duplicating their
+// display dependencies in a second, easily stale list of cache keys.
+const panelPaint={active:null,key:'',signature:'',valid:false,hits:0,paints:0};
+function print(...args){
+    if(panelPaint.active){panelPaint.active.push(['text',...args]);return;}
+    panelPaint.valid=false;panelRuntime.print(...args);
+}
+function cachedPanel(key,render){
+    if(panelPaint.active)return render();
+    const commands=[];panelPaint.active=commands;
+    try{render();}catch(error){panelPaint.valid=false;throw error;}
+    finally{panelPaint.active=null;}
+    if(!commands.length)return;
+    const signature=JSON.stringify(commands);
+    if(panelPaint.valid&&panelPaint.key===key&&panelPaint.signature===signature){++panelPaint.hits;return;}
+    for(const [kind,...args]of commands){
+        if(kind==='clear')clear_screen();
+        else if(kind==='text')panelRuntime.print(...args);
+        else drawRect(...args);
+    }
+    panelPaint.key=key;panelPaint.signature=signature;panelPaint.valid=true;++panelPaint.paints;
+}
+const CACHED_PANEL_VIEWS=new Set(['settings','pages','mode','fxMenu','lfoDest','projects','synth',
+    'clips','chain','library','help','pageActions','naming','namingActions','namingBusy',
+    'bankRecovery','midiMapList','midiMapEdit','midiMapPicker','midiMapConfirm']);
+
 function clearDisplay() {
     layersDisplay.valid=false;
     splitDisplay.valid=false;
     sequenceDisplay.valid=false;
     sequenceLaneDisplay.valid=false;
-    clear_screen();
+    if(panelPaint.active)panelPaint.active.push(['clear']);
+    else{panelPaint.valid=false;clear_screen();}
 }
 
 function splitRasterRect(x,y,width,height,color) {
@@ -3751,6 +3983,8 @@ function drawSplitMain() {
 }
 
 function drawRect(x, y, width, height, value) {
+    if(panelPaint.active&&!layersRasterTarget&&!splitRasterTarget){if(width>0&&height>0)panelPaint.active.push(['rect',x,y,width,height,value]);return;}
+    if(!panelPaint.active)panelPaint.valid=false;
     if (width <= 0 || height <= 0) return;
     if(layersRasterTarget){layersRasterRect(x|0,y|0,width|0,height|0,value!==0);return;}
     if(splitRasterTarget){splitRasterRect(x|0,y|0,width|0,height|0,value!==0);return;}
@@ -3899,7 +4133,8 @@ function handleBankRecovery(number,value) {
     return number!==MoveDelete&&number!==MoveShift&&number!==MovePlay;
 }
 
-const projectUi={data:null,files:[],mode:'menu',selection:0,confirm:0,pending:null};
+const PROJECT_ACTIONS=['OPEN','NEW','SAVE AS','RENAME','RECOVER','EXPORT .THRU','IMPORT .THRU','MOVE TO TRASH','TRASH'];
+const projectUi={data:null,files:[],mode:'menu',listKind:'projects',selection:0,confirm:0,pending:null,operation:'',serial:0,confirmRevision:0,confirmName:'',trashIndex:0,trashPage:0,historyOrigin:'recoverProjects'};
 function readProject() {
     try {
         const data=JSON.parse(String(getParam('project_state','{}')));if(data.v!==1)return;
@@ -3907,8 +4142,14 @@ function readProject() {
         if(data.job===0){
             const files=JSON.parse(String(getParam('project_files','[]')));
             if(Array.isArray(files)&&files.length<=32&&files.every(f=>typeof f==='string'))projectUi.files=files;
-            if(projectUi.pending){projectUi.mode=projectUi.pending;projectUi.pending=null;}
+            if(projectUi.pending){projectUi.mode=projectUi.pending==='trashActions'&&!data.ok?'complete':projectUi.pending;projectUi.pending=null;}
             if(projectUi.mode==='list')projectUi.selection=clamp(projectUi.selection,0,Math.max(0,projectUi.files.length-1));
+            if(Number.isInteger(data.serial)&&data.serial!==projectUi.serial){
+                projectUi.serial=data.serial;uiPolling.cache.clear();uiPolling.editorPending=true;
+                state.activePads.clear();state.editorReady=false;
+                if(uiPolling.cached){namingUi.lastClip=-1;rebuildLedQueue();return;}
+                pollDsp();refreshEditorSnapshot();readNamingLabels();rebuildLedQueue();
+            }
         }
     } catch(_){}
 }
@@ -3917,66 +4158,91 @@ function projectCommand(key,value,after='complete') {
 }
 function openProjects() {
     state.view='projects';projectUi.mode='menu';projectUi.selection=0;projectUi.confirm=0;
-    projectCommand('scan',0,'menu');pollMidiControls();draw();
+    projectCommand('list',0,'menu');pollMidiControls();draw();
 }
 function drawProjects() {
     clearDisplay();const data=projectUi.data||{},busy=data.job>0;
     drawTitleWithFraction('THRU PROJECTS',projectUi.mode==='list'?(projectUi.selection+1)+'/'+Math.max(1,projectUi.files.length):'');drawRect(0,8,128,1,1);
     if(busy){
-        print(1,14,data.action===3?'READING PROJECTS':data.job===1?'SAVING CURRENT SET':data.action===1?'EXPORTING PROJECT':'IMPORTING PROJECT',1);
-        const progress=data.total>0?clamp(data.bytes/data.total,0,1):0;
-        print(1,28,Math.round(progress*100)+'%  '+(data.bytes/1048576).toFixed(1)+' MB',1);
+        const label=data.message==='OPENING PROJECT'?'OPENING PROJECT':data.action===3||data.action===4||data.action===11||data.action===12?'READING PROJECTS':data.action===10?'MOVING TO TRASH':data.action===13?'RESTORING PROJECT':data.action===14?'DELETING FOREVER':data.action===15?'READING TRASH ITEM':data.action===5?'READING RECOVERY':data.job===1?'SAVING CURRENT SET':data.action===1?'EXPORTING PROJECT':data.action===2?'IMPORTING PROJECT':'VALIDATING PROJECT';
+        print(1,14,label,1);const progress=data.total>0?clamp(data.bytes/data.total,0,1):0;
+        print(1,28,data.action===14?Math.round(progress*100)+'%':Math.round(progress*100)+'%  '+(data.bytes/1048576).toFixed(1)+' MB',1);
         drawRect(1,40,126,6,1);drawRect(2,41,124,4,0);drawRect(2,41,Math.round(124*progress),4,1);
-        print(1,57,'BACK: CANCEL',1);return;
+        print(1,57,data.message==='OPENING PROJECT'||data.purging?'PLEASE WAIT':'BACK: CANCEL',1);return;
     }
-    if(data.reopen){
-        print(1,15,data.ok?'PROJECT IMPORTED':'CHECK PROJECT COMMIT',1);
-        print(1,29,'REOPEN THRU TO PLAY',1);print(1,57,'CLICK / BACK: EXIT',1);return;
-    }
+    if(data.reopen){print(1,15,data.ok?'PROJECT IMPORTED':'CHECK PROJECT COMMIT',1);print(1,29,'REOPEN THRU TO PLAY',1);print(1,57,'CLICK / BACK: EXIT',1);return;}
     if(projectUi.mode==='confirm'){
-        print(1,12,'OPEN THIS PROJECT?',1);print(1,22,'BACKS UP CURRENT SET',1);
-        ['CANCEL','IMPORT PROJECT'].forEach((t,i)=>{const y=35+i*10;if(i===projectUi.confirm)drawRect(0,y-1,128,9,1);print(1,y,t,i===projectUi.confirm?0:1);});
+        if(['delete','purge','restore'].includes(projectUi.operation)){
+            const forever=projectUi.operation==='purge',restore=projectUi.operation==='restore';
+            print(1,10,forever?'DELETE FOREVER?':restore?'RESTORE TO OPEN?':'MOVE TO TRASH?',1);
+            print(1,20,projectUi.confirmName.slice(0,21),1);
+            print(1,28,projectUi.confirmName.slice(21,42),1);
+            ['CANCEL',forever?'DELETE FOREVER':restore?'RESTORE PROJECT':'MOVE TO TRASH'].forEach((text,i)=>{const y=37+i*9;if(projectUi.confirm===i)drawRect(0,y-1,128,9,1);print(1,y,text,projectUi.confirm===i?0:1);});
+            print(1,57,forever?'CANNOT UNDO DELETION':restore?'RETURNS TO OPEN LIST':'FILES STAY IN TRASH',1);return;
+        }
+        print(1,12,projectUi.operation==='new'?'CREATE NEW PROJECT?':projectUi.operation==='recover'?'RECOVER THIS VERSION?':'OPEN THIS PROJECT?',1);
+        print(1,23,'CURRENT SET IS KEPT',1);
+        ['CANCEL',projectUi.operation==='new'?'NEW PROJECT':projectUi.operation==='recover'?'RECOVER VERSION':projectUi.operation==='import'?'IMPORT PROJECT':'OPEN PROJECT'].forEach((t,i)=>{const y=35+i*10;if(i===projectUi.confirm)drawRect(0,y-1,128,9,1);print(1,y,t,i===projectUi.confirm?0:1);});
         print(1,57,'CLICK SELECT; BACK NO',1);return;
+    }
+    if(projectUi.mode==='trashActions'){
+        print(1,10,projectUi.confirmName.slice(0,21),1);
+        print(1,18,projectUi.confirmName.slice(21,42),1);
+        ['RESTORE TO OPEN','RECOVER VERSION','DELETE FOREVER'].forEach((text,i)=>{const y=30+i*9;if(projectUi.selection===i)drawRect(0,y-1,128,9,1);print(1,y,text,projectUi.selection===i?0:1);});
+        print(1,57,'EST. '+((data.trashBytes||0)/1048576).toFixed(1)+' MB FREE',1);return;
     }
     if(projectUi.mode==='complete'){
         print(1,15,String(data.message||'PROJECT READY').slice(0,21),1);
-        print(1,30,data.ok?'SEE THRU PROJECTS':'CURRENT SET RETAINED',1);print(1,57,'CLICK / BACK: MENU',1);return;
+        print(1,30,data.blocked?'OPEN OR RECOVER':data.ok?'ACTIVE '+String(data.name||'Untitled').slice(0,14):'CURRENT SET RETAINED',1);
+        print(1,57,'CLICK / BACK: MENU',1);return;
     }
-    const rows=projectUi.mode==='list'?projectUi.files:['EXPORT PROJECT','IMPORT PROJECT'];
-    if(!rows.length)print(1,20,'NO .THRU FILES FOUND',1);
+    const listing=projectUi.mode==='list',rows=listing?projectUi.files:PROJECT_ACTIONS;
+    const context=listing?(projectUi.listKind==='history'?'RECOVER VERSIONS UTC':projectUi.listKind==='archives'?'PORTABLE .THRU FILES':projectUi.listKind==='recoverProjects'?'RECOVER WHICH PROJECT':projectUi.listKind==='trash'?'TRASH':projectUi.listKind==='deleteProjects'?'MOVE WHICH TO TRASH':'OPEN A SAVED PROJECT'):'ACTIVE '+String(data.name||namingUi.labels.project||'Untitled').slice(0,14);
+    print(1,10,context.slice(0,21),1);
+    if(!rows.length)print(1,27,projectUi.listKind==='history'?'NO RECOVERY VERSIONS':projectUi.listKind==='trash'?'TRASH IS EMPTY':'NO PROJECTS FOUND',1);
     const start=clamp(projectUi.selection-1,0,Math.max(0,rows.length-4));
-    for(let row=0;row<4&&start+row<rows.length;++row){const i=start+row,y=12+row*10;
-        if(i===projectUi.selection)drawRect(0,y-1,128,9,1);print(1,y,String(rows[i]).slice(0,21),i===projectUi.selection?0:1);}
-    print(1,57,projectUi.mode==='list'?'SHIFT+CLICK: RENAME':'ALL CLIPS AND SAMPLES',1);
+    for(let row=0;row<4&&start+row<rows.length;++row){const i=start+row,y=21+row*9;if(i===projectUi.selection)drawRect(0,y-1,128,9,1);print(1,y,String(rows[i]).slice(0,21),i===projectUi.selection?0:1);}
+    print(1,57,data.blocked?'SAVED FILES PROTECTED':data.snapshotError?'SNAPSHOT SAVE FAILED':listing&&projectUi.listKind==='archives'?'SHIFT+CLICK: RENAME':'CLICK SELECT BACK',1);
 }
 function handleProjects(number,value) {
     const data=projectUi.data||{};
     if(state.view!=='projects'&&!data.reopen)return false;
     if(number===MovePlay&&value>0&&state.iconPressed.has(MoveDelete)){triggerPanic();return true;}
     if(data.reopen){if(value>0&&(number===MoveMainButton||number===MoveBack)&&typeof host_exit_module==='function')host_exit_module();return true;}
-    if(data.job>0){if(number===MoveShift||number===MoveDelete)return false;if(number===MoveBack&&value>0)projectCommand('cancel',1,'menu');return true;}
+    if(data.job>0){if(number===MoveShift||number===MoveDelete)return false;if(number===MoveBack&&value>0&&!data.purging)projectCommand('cancel',1,'menu');return true;}
     if((number===MoveLeft||number===MoveRight)&&value>0&&projectUi.mode==='list'){
-        projectUi.selection=0;projectCommand('scan',Math.max(0,data.page+(number===MoveRight?1:-1)),'list');return true;
+        projectUi.selection=0;const page=Math.max(0,(data.page||0)+(number===MoveRight?1:-1));projectCommand(projectUi.listKind==='archives'?'scan':projectUi.listKind==='history'?'history_page':projectUi.listKind==='recoverProjects'?'recover_list':projectUi.listKind==='trash'?'trash_list':'list',page,'list');return true;
     }
     if(number===MoveMainKnob||number===MoveUp||number===MoveDown){
         if(number!==MoveMainKnob&&value<=0)return true;const delta=number===MoveMainKnob?decodeDelta(value):number===MoveUp?-1:1;
         if(projectUi.mode==='confirm')projectUi.confirm=clamp(projectUi.confirm+delta,0,1);
-        else projectUi.selection=clamp(projectUi.selection+delta,0,projectUi.mode==='list'?Math.max(0,projectUi.files.length-1):1);
-        return true;
+        else projectUi.selection=clamp(projectUi.selection+delta,0,projectUi.mode==='list'?Math.max(0,projectUi.files.length-1):projectUi.mode==='trashActions'?2:PROJECT_ACTIONS.length-1);return true;
     }
     if(number===MoveBack||number===MoveMenu){if(value>0){
-        if(projectUi.mode==='confirm')projectUi.mode='list';
+        if(projectUi.mode==='confirm')projectUi.mode=projectUi.operation==='new'?'menu':['purge','restore'].includes(projectUi.operation)?'trashActions':'list';
+        else if(projectUi.mode==='list'&&projectUi.listKind==='history'){projectUi.listKind=projectUi.historyOrigin;projectUi.selection=0;projectCommand(projectUi.listKind==='trash'?'trash_list':'recover_list',0,'list');}
+        else if(projectUi.mode==='trashActions'){projectUi.listKind='trash';projectUi.selection=projectUi.trashIndex;projectCommand('trash_list',projectUi.trashPage,'list');}
         else if(projectUi.mode!=='menu'){projectUi.mode='menu';projectUi.selection=0;}
         else if(!returnToPagePicker())state.view='main';
     }return true;}
     if(number===MoveMainButton&&value>0){
         if(projectUi.mode==='menu'){
-            if(projectUi.selection===0){readNamingLabels();openNamingEditor('project',namingUi.labels.project||'Thru','',()=>projectCommand('export',1));}
-            else {projectUi.selection=0;projectCommand('scan',0,'list');}
-        }else if(projectUi.mode==='list'&&projectUi.files.length){projectUi.confirm=0;projectUi.mode='confirm';}
-        else if(projectUi.mode==='confirm'){
-            if(projectUi.confirm)projectCommand('import',projectUi.selection);
-            else projectUi.mode='list';
+            const action=projectUi.selection;
+            if(action===0||action===4||action===6||action===7||action===8){projectUi.listKind=action===8?'trash':action===6?'archives':action===4?'recoverProjects':action===7?'deleteProjects':'projects';projectUi.selection=0;projectCommand(action===8?'trash_list':action===6?'scan':action===4?'recover_list':'list',0,'list');}
+            else if(action===1){projectUi.operation='new';projectUi.confirm=0;projectUi.mode='confirm';}
+            else if(action===2){openNamingEditor('saveproject',data.name||'Project copy');}
+            else if(action===3){readNamingLabels();openNamingEditor('project',data.name||namingUi.labels.project||'Untitled','',()=>projectCommand('list',0,'menu'));}
+            else {readNamingLabels();openNamingEditor('project',data.name||namingUi.labels.project||'Thru','',()=>projectCommand('export',1));}
+        }else if(projectUi.mode==='list'&&projectUi.files.length){
+            if(projectUi.listKind==='trash'){projectUi.trashIndex=projectUi.selection;projectUi.trashPage=data.page||0;projectUi.confirmRevision=data.listRevision||0;projectUi.confirmName=String(projectUi.files[projectUi.selection]||'');projectUi.selection=0;projectCommand('trash_info',projectUi.trashIndex+','+projectUi.confirmRevision,'trashActions');}
+            else if(projectUi.listKind==='recoverProjects'){projectUi.historyOrigin='recoverProjects';projectUi.listKind='history';const selected=projectUi.selection;projectUi.selection=0;projectCommand('history',selected,'list');}
+            else {projectUi.operation=projectUi.listKind==='deleteProjects'?'delete':projectUi.listKind==='archives'?'import':projectUi.listKind==='history'?'recover':'open';projectUi.confirm=0;projectUi.confirmRevision=data.listRevision||0;projectUi.confirmName=String(projectUi.files[projectUi.selection]||'');projectUi.mode='confirm';}
+        }else if(projectUi.mode==='trashActions'){
+            if(projectUi.selection===1){projectUi.historyOrigin='trash';projectUi.listKind='history';projectUi.selection=0;projectCommand('history',projectUi.trashIndex,'list');}
+            else{projectUi.operation=projectUi.selection===2?'purge':'restore';projectUi.confirm=0;projectUi.mode='confirm';}
+        }else if(projectUi.mode==='confirm'){
+            if(projectUi.confirm){if(projectUi.operation==='new')openNamingEditor('newproject','Untitled');else projectCommand(projectUi.operation,['delete','restore','purge'].includes(projectUi.operation)?(projectUi.operation==='delete'?projectUi.selection:projectUi.trashIndex)+','+projectUi.confirmRevision:projectUi.selection);}
+            else projectUi.mode=projectUi.operation==='new'?'menu':['purge','restore'].includes(projectUi.operation)?'trashActions':'list';
         }else {projectUi.mode='menu';projectUi.selection=0;}
         return true;
     }
@@ -4373,7 +4639,7 @@ function currentSettingsPage() {
 }
 
 function voiceEngineCount(){return state.splitEnabled?(isQuad()?2:4):8;}
-function voiceEngineListEnabled(){return !sequenceUi.active&&PARAMS.voice_engine_mode.value!==0;}
+function voiceEngineListEnabled(){return !materialActive()&&!sequenceUi.active&&PARAMS.voice_engine_mode.value!==0;}
 function parseVoiceEngineState(raw){
     const values=String(raw).split(',').map(Number);
     if(values.length!==18||values.some(v=>!Number.isFinite(v))||values.slice(0,13).some(v=>!Number.isInteger(v))||values[0]<0||values[0]>1||values[1]<0||values[1]>5||values[2]<1||values[2]>8||values.slice(3,11).some(v=>v<0||v>=ALGORITHMS.length)||values[11]<0||values[11]>1||values[12]<0||values[12]>2||values[13]<0||values[13]>100||!Number.isInteger(values[14])||values[14]<-2||values[14]>2||values.slice(15).some(v=>v< -100||v>100))return;
@@ -4410,6 +4676,14 @@ function parameterPagesBase() {
     const pads={...PADS_SCALE_PAGE,keys:PADS_SCALE_PAGE.keys.map(k=>k==='voice_engine_order'?(voiceEngineListEnabled()?(PARAMS.voice_engine_assign.value===0?k:null):((isQuad()?PARAMS.pressure_mode.value===3:PARAMS.pressure_mode.value!==0)?'voice_engine_depth':null)):k)};
     const lists=voiceEngineListEnabled()?[{...VOICE_ENGINES_PAGE,keys:VOICE_ENGINES_PAGE.keys.map((k,i)=>i<voiceEngineCount()?k:null)},
         {...VOICE_SETUP_PAGE,keys:VOICE_SETUP_PAGE.keys.map(k=>isQuad()&&k==='voice_engine_stack'?null:k)}]:[];
+    if(materialActive()){
+        const materialEngine={...engine,keys:ENGINE_PAGE.keys.map(k=>
+            k==='manual_lane'?null:k==='lane_cycles'?'hold_release_ms':k)};
+        const pages=enginePages.filter(p=>p.title!==STACK_PATH_PAGE.title&&!p.sourceMotion);
+        return [materialEngine,AMP_ENVELOPE_PAGE,PLAY_GAIN_PAGE,...pages,MIX_REC_PAGE,
+            EFFECTS_PAGE,STEREO_ROTARY_PAGE,TAPE_PAGE,REVERB_PAGE,FX_ORDER_PAGE,SAMPLE_PAGE,
+            LOOP_PAGE,PATTERN_FADE_PAGE,TAKE_PAGE,CHAIN_PAGE,CHAIN_FADE_PAGE,ENTRY_FADE_PAGE,CHAIN_TOOLS_PAGE];
+    }
     if(layersUi.active)return layersPages(engine,pads,enginePages,lists);
     if(!state.splitEnabled)return [engine,pads,MIDI_CONTROL_PAGE,MIDI_NOTES_PAGE,MIDI_MAPS_PAGE,...lists,AMP_ENVELOPE_PAGE,PLAY_GAIN_PAGE,...enginePages,
         MIX_REC_PAGE,EFFECTS_PAGE,STEREO_ROTARY_PAGE,TAPE_PAGE,REVERB_PAGE,FX_ORDER_PAGE,SAMPLE_PAGE,LOOP_PAGE,PATTERN_FADE_PAGE,TAKE_PAGE,CHAIN_PAGE,CHAIN_FADE_PAGE,ENTRY_FADE_PAGE,CHAIN_TOOLS_PAGE];
@@ -4430,7 +4704,13 @@ function parameterPagesBase() {
 }
 
 function inactiveControl(key) {
-    if(liveMemoryActive()&&['manual_lane','lane_cycles','lane_variation','lane_1_gain','lane_2_gain','lane_3_gain','lane_4_gain','cut_lane_advance','cut_lane_order','cut_poly_path','cut_region_mode','texture_region_mode','texture_regions'].includes(key))return true;
+    const warp=/^warp([1-4])_(.+)$/.exec(key||'');
+    if(warp){const type=PARAMS['warp'+warp[1]+'_type'].value,f=warp[2];return f!=='type'&&(type===0||['div','shape'].includes(f)&&type!==1||['grid','pulses'].includes(f)&&type!==2);}
+
+    if(key==='midi_sync_transport'&&!PARAMS.midi_sync_source.value)return true;
+    if(materialActive()&&['cut_lane_advance','cut_lane_order','cut_poly_path',
+        'cut_region_mode','texture_region_mode','texture_regions'].includes(key))return true;
+    if(!materialActive()&&liveMemoryActive()&&['manual_lane','lane_cycles','lane_variation','lane_1_gain','lane_2_gain','lane_3_gain','lane_4_gain','cut_lane_advance','cut_lane_order','cut_poly_path','cut_region_mode','texture_region_mode','texture_regions'].includes(key))return true;
     if(key?.startsWith('travel_')&&key!=='travel_enabled'&&!PARAMS.travel_enabled.value)return true;
     if(key?.startsWith('live_')&&key!=='live_source'&&!PARAMS.live_source.value)return true;
     if(!key)return false;
@@ -4476,9 +4756,51 @@ function maskInactivePage(page) {
     if(!page.keys.some(inactiveControl))return page;
     return {...page,keys:page.keys.map(key=>inactiveControl(key)?null:key)};
 }
-function parameterPages(){const pages=parameterPagesBase();const lfoAt=pages.findIndex(p=>p.title===CHAIN_TOOLS_PAGE.title);pages.splice(lfoAt>=0?lfoAt+1:pages.length,0,...LFO_PAGES);const result=outputMixerPages(sequenceUi.active?sequencePages(pages):pages).map(maskInactivePage);return sequenceSoundActive()||sequencePhysicalHold()?result.filter(sequenceSoundPageAvailable):result;}
+function buildParameterPages(){const pages=parameterPagesBase();pages.splice(Math.max(0,pages.findIndex(p=>p.title===LOOP_PAGE.title)),0,TIMING_PAGE,WARP_OVERVIEW_PAGE,...WARP_PAGES);const lfoAt=pages.findIndex(p=>p.title===CHAIN_TOOLS_PAGE.title);pages.splice(lfoAt>=0?lfoAt+1:pages.length,0,...LFO_PAGES);const result=outputMixerPages(sequenceUi.active?sequencePages(pages):pages).map(maskInactivePage);return sequenceSoundActive()||sequencePhysicalHold()?result.filter(sequenceSoundPageAvailable):result;}
+
+// Menu shape depends on mode and a small subset of parameter values, not the
+// audio cursor. Rebuilding every page for every predicate/draw overwhelms the
+// UI interpreter while Sequence is running. Track the values actually read by
+// the builder so conditional/reserved controls still change immediately.
+const parameterPageCache={installed:false,tracking:false,dependencies:new Set(),context:'',pages:null,builds:0};
+function initParameterPageCache(){
+    const cache=parameterPageCache;
+    if(!cache.installed){
+        for(const [key,control] of Object.entries(PARAMS)){
+            let value=control.value;
+            Object.defineProperty(control,'value',{enumerable:true,configurable:true,
+                get(){if(cache.tracking)cache.dependencies.add(key);return value;},
+                set(next){if(next===value)return;value=next;if(cache.dependencies.has(key))cache.pages=null;}
+            });
+        }
+        cache.installed=true;
+    }
+    cache.pages=null;cache.context='';cache.dependencies.clear();
+}
+function parameterPages(){
+    const cache=parameterPageCache;
+    // The browser's catalog generator describes pages without starting the UI.
+    if(!cache.installed)return buildParameterPages();
+    const context=[state.algorithm,state.splitEnabled,state.quadMode,state.bankMode,
+        state.sharedDual,state.splitFocus,state.activeClip,layersUi.active,
+        sequenceUi.active,sequenceUi.held,sequenceUi.pad,sequenceUi.ownerClip,
+        sequenceUi.ownerPart,sequenceUi.data?.held,sequenceUi.data?.child,
+        sequenceUi.held?JSON.stringify(sequenceSoundUi.data):'',
+        lfoUi.data?.selected,lfoUi.data?.values?.some(v=>v[0]>0),
+        noiseUi.group,partialsUi.group].join('|');
+    if(cache.pages&&cache.context===context)return cache.pages;
+    cache.pages=null;cache.context=context;cache.dependencies.clear();cache.tracking=true;
+    try{const pages=buildParameterPages();cache.pages=pages;++cache.builds;return pages;}
+    finally{cache.tracking=false;}
+}
+
 function controlForKey(key){if(sequenceUi.active&&state.algorithm===5&&(key==='seq_pos'||(key==='locus'&&sequenceUi.held)))key='seq_slice';const c=sequenceSoundControl(controlForKeyBase(key));if(c&&/^lowform_[abcde]$/.test(key)){const body=Math.round(sequenceSoundValue('lowform_body',PARAMS.lowform_body.value)),label=LOWFORM_BODY_LABELS[clamp(body,0,5)][key.charCodeAt(8)-97];return {...c,label,shortLabel:label};}return c;}
 function controlForKeyBase(key) {
+    const warp=/^warp([1-4])_(.+)$/.exec(key||'');
+    if(warp){if(inactiveControl(key))return null;const base=PARAMS[key],prefix='warp'+warp[1]+'_';return {...base,...(warp[2]==='from'?{max:Math.max(0,PARAMS[prefix+'to'].value-.01)}:warp[2]==='to'?{min:Math.min(1,PARAMS[prefix+'from'].value+.01)}:warp[2]==='pulses'?{max:PARAMS[prefix+'grid'].value}:{})};}
+
+    if(key==='tempo_bpm'&&(state.timingFlags&4))return {...PARAMS.tempo_bpm,readOnly:true};
+    if(key==='tempo_bpm'&&tempoEncoderFeedbackActive())return {...PARAMS.tempo_bpm,value:tempoEncoderFeedback.value};
     if(state.algorithm===5&&['locus','field'].includes(key)&&inactiveControl(key))return null;
     if(state.algorithm===5&&key==='slice_regions'&&Math.round(sequenceSoundValue('slice_region_mode',PARAMS.slice_region_mode.value))!==0)
         return {...PARAMS.slice_map_count,value:sliceSourceUi.part===(state.splitEnabled?state.splitFocus:0)&&sliceSourceUi.lane===state.lane?sliceSourceUi.count:0};
@@ -4491,7 +4813,9 @@ function controlForKeyBase(key) {
     if(!key)return null;
     if(PARAMS[key]?.lfoField)return controlLfoForKey(key);
     if(key.startsWith('seq_recipe_'))return recipeControl(key);
-    if(/^seq_pan_[1-4]$/.test(key))return {...PARAMS[key],shortLabel:sequenceUi.active?'PAN'+key.slice(-1):state.splitEnabled?'PAN'+'ABCD'[Number(key.slice(-1))-1]:'PAN'};
+    if(materialActive()&&/^lane_[1-4]_gain$/.test(key))return {...PARAMS[key],shortLabel:'LVL'+key[5]};
+    if(materialActive()&&key==='output_gain')return {...PARAMS[key],shortLabel:'OUT'};
+    if(/^seq_pan_[1-4]$/.test(key))return {...PARAMS[key],shortLabel:sequenceUi.active||materialActive()?'PAN'+key.slice(-1):state.splitEnabled?'PAN'+'ABCD'[Number(key.slice(-1))-1]:'PAN'};
     if(key==='seq_duck_key')return {...PARAMS[key],max:state.splitEnabled?partCount():1,labels:sequenceUi.active?['OFF','L1','L2','L3','L4']:['OFF','A','B','C','D']};
     if(key==='seq_to_normal'||key==='seq_regenerate')return currentSequenceType()?PARAMS[key]:null;
     if(key==='seq_child')return {...PARAMS.seq_child,max:PARAMS.seq_burst.value};
@@ -4572,6 +4896,7 @@ function activeControlKeys() {
     if(state.view==='lfoDest')return Array(8).fill(null);
     if(state.view==='settings'){const p=currentSettingsPage();if(p.lfo||p.lfoSetup||p.sequenceLfo||p.lfoScope)return ['lfo_select',...p.keys.slice(1)];}
     if(sequenceUi.active&&state.view==='main')return SEQUENCE_LANE_PAGE.keys;
+    if(materialActive()&&state.view==='main')return materialWaveformKeys();
     if(state.view==='layerFxPicker')return Array(8).fill(null);
     if(customMidiViews.includes(state.view)||['projects','bankRecovery'].includes(state.view))return Array(8).fill(null);
     if(state.view==='sliceEdit')return Array(8).fill(null);
@@ -4592,6 +4917,7 @@ function noteName(value) {
 }
 
 function formatControlValue(control) {
+    if(/^warp[1-4]_(from|to|mix)$/.test(control?.key))return Math.round(control.value*100)+'%';
     if(['fm_end1','fm_end2'].includes(control?.key)&&control.value<0)return 'AUTO';
     if(['fm_decay1','fm_decay2'].includes(control?.key)&&control.value===0)return 'LINK';
     if(/^fm_(attack|decay)[12]$/.test(control?.key))return formatFadeTime(control.value);
@@ -4700,6 +5026,9 @@ function formatControlValue(control) {
 }
 
 function compactControlValue(control) {
+    if(/^warp[1-4]_(from|to|mix)$/.test(control?.key))return Math.round(control.value*100)+'%';
+    if(control?.key==='warp_cycle')return ['1 BT','2 BT','1BAR','2BAR','4BAR','8BAR'][Math.round(control.value)];
+    if(/^warp[1-4]_type$/.test(control?.key))return ['OFF','CURV','EUC'][Math.round(control.value)];
     if(control?.key?.startsWith('lowform_')&&!control.labels){const v=Number(control.value);if(['lowform_body_decay','lowform_texture_decay'].includes(control.key)&&v>=11999)return 'HOLD';if(control.unit==='ms')return formatFadeTime(v);if(control.unit==='Hz')return v>=1000?String(Number((v/1000).toFixed(1)))+'k':String(Math.round(v));if(control.unit==='%')return Math.round(v)+'%';return String(Number(v.toFixed(Math.abs(v)<10?2:1)));}
 
     if(control?.key?.startsWith('partials_')&&!control.labels){const v=Number(control.value);if(control.unit==='ms')return formatFadeTime(v);if(control.unit==='Hz')return v>=1000?String(Number((v/1000).toFixed(1)))+'k':String(Number(v.toFixed(v<1?2:1)));if(control.unit==='%')return Math.round(v)+'%';return String(Number(v.toFixed(Math.abs(v)<10?2:1)));}
@@ -5101,22 +5430,88 @@ function adjustPathEditor(index,delta) {
     draw();
 }
 
-const enginePicker={open:false,armed:false,selected:0,key:'algorithm'};
-function openEnginePicker(delta=0){if(sequenceSoundActive()){showActionMessage('LANE SETTING');return;}enginePicker.open=true;enginePicker.renderKey='';enginePicker.armed=false;enginePicker.key=currentSettingsPage().voiceEngines?'voice_engine_'+Math.round(PARAMS.voice_engine_edit.value):'algorithm';enginePicker.selected=clamp(Math.round(PARAMS[enginePicker.key]?.value??state.algorithm)+delta,0,ALGORITHMS.length-1);draw();}
-function handleEnginePicker(status,number,value){
- if(!enginePicker.open){if(status===0xb0&&number===MoveMainButton&&value>0&&state.view==='settings'&&currentSettingsPage().title==='ENGINE'&&!state.shiftHeld&&!state.focusButtonHeld){openEnginePicker();return true;}return false;}
- if(state.view!=='settings'){enginePicker.open=false;return false;}
- if(status!==0xb0)return false;
- if(number===MoveMainKnob||number===MoveUp||number===MoveDown||number===MoveLeft||number===MoveRight){const d=number===MoveMainKnob?decodeDelta(value):value>0?([MoveUp,MoveLeft].includes(number)?-1:1):0;enginePicker.selected=clamp(enginePicker.selected+d,0,ALGORITHMS.length-1);draw();return true;}
- if(number===MoveBack||number===MoveMenu){if(value>0){enginePicker.open=false;draw();}return true;}
- if(number===MoveMainButton){if(value<=0){enginePicker.armed=true;return true;}if(value>0&&enginePicker.armed){enginePicker.armed=false;const key=enginePicker.key,selection=enginePicker.selected;enginePicker.open=false;if(key==='algorithm')selectAlgorithm(selection);else{setParamBlocking(key,selection);refreshEditorSnapshot();}draw();}return true;}
- if(number>=MoveKnob1&&number<MoveKnob1+8)return true;return false;
+const ALL_ENGINE_IDS=ALGORITHMS.map((_,i)=>i);
+const enginePicker={open:false,armed:false,selected:0,key:'algorithm',options:ALL_ENGINE_IDS};
+function openEnginePicker(delta=0){
+    if(sequenceSoundActive()){showActionMessage('LANE SETTING');return;}
+    enginePicker.open=true;enginePicker.renderKey='';enginePicker.armed=false;
+    enginePicker.key=currentSettingsPage().voiceEngines?'voice_engine_'+Math.round(PARAMS.voice_engine_edit.value):'algorithm';
+    enginePicker.options=materialActive()?MATERIAL_ENGINE_IDS:ALL_ENGINE_IDS;
+    const engine=Math.round(PARAMS[enginePicker.key]?.value??state.algorithm);
+    enginePicker.selected=clamp(enginePicker.options.indexOf(engine)+delta,0,enginePicker.options.length-1);
+    draw();
 }
-function drawEnginePicker(){const signature=[enginePicker.selected,state.splitFocus,state.activeClip,state.saveOverlayLast].join(':');if(enginePicker.renderKey===signature)return;enginePicker.renderKey=signature;clearDisplay();print(1,0,'PLAYBACK ENGINE',1);drawRect(0,8,128,1,1);const first=clamp(enginePicker.selected-1,0,ALGORITHMS.length-4);for(let row=0;row<4;++row){const i=first+row,y=13+row*10;if(i===enginePicker.selected)drawRect(0,y-1,128,9,1);print(3,y,String(i+1).padStart(2,'0')+' '+ALGORITHMS[i],i===enginePicker.selected?0:1);}print(1,57,'CLICK SET BACK',1);}
-function drawSettings() {
+function handleEnginePicker(status,number,value){
+    if(!enginePicker.open){
+        if(status===0xb0&&number===MoveMainButton&&value>0&&state.view==='settings'&&currentSettingsPage().title==='ENGINE'&&!state.shiftHeld&&!state.focusButtonHeld){
+            openEnginePicker();return true;
+        }
+        return false;
+    }
+    if(status!==0xb0)return false;
+    if(number===MoveBack||number===MoveMenu){if(value>0){enginePicker.open=false;draw();}return true;}
+    if(number===MoveMainKnob||number===MoveUp||number===MoveDown){
+        const delta=number===MoveMainKnob?decodeDelta(value):value>0?number===MoveUp?-1:1:0;
+        if(delta){enginePicker.selected=clamp(enginePicker.selected+delta,0,enginePicker.options.length-1);draw();}
+        return true;
+    }
+    if(number===MoveMainButton){
+        if(value===0){enginePicker.armed=true;return true;}
+        if(enginePicker.armed){
+            const {key,selected,options}=enginePicker;
+            enginePicker.open=false;
+            if(key==='algorithm')selectAlgorithm(options[selected]);
+            else{setParamBlocking(key,options[selected]);refreshEditorSnapshot();}
+            draw();
+        }
+        return true;
+    }
+    if(number>=MoveKnob1&&number<MoveKnob1+8)return true;
+    return false;
+}
+function drawEnginePicker(){
+    const {selected,options}=enginePicker;
+    const signature=[selected,state.splitFocus,state.activeClip,state.saveOverlayLast].join(':');
+    if(enginePicker.renderKey===signature)return;
+    enginePicker.renderKey=signature;clearDisplay();print(1,0,'PLAYBACK ENGINE',1);drawRect(0,8,128,1,1);
+    const first=clamp(selected-1,0,options.length-4);
+    for(let row=0;row<4;++row){
+        const i=first+row,y=13+row*10;
+        if(i===selected)drawRect(0,y-1,128,9,1);
+        print(3,y,String(i+1).padStart(2,'0')+' '+ALGORITHMS[options[i]],i===selected?0:1);
+    }
+    print(1,57,'CLICK SET BACK',1);
+}
+const warpDisplayCache={key:'',map:null,visible:false};
+function readWarpState(cachedOnly=false){
+ let data;try{data=JSON.parse(String(cachedOnly?uiPolling.cache.get('warp_state'):getParam('warp_state','')));}catch(_){return false;}
+ if(data?.v!==1||data.clip!==state.activeClip||!Array.isArray(data.values)||data.values.length!==WARP_KEYS.length)return false;
+ if(data.swing!==undefined&&(!Number.isFinite(data.swing)||data.swing<50-1e-6||data.swing>75+1e-6))return false;
+ if(data.values.some((v,i)=>{const p=PARAMS[WARP_KEYS[i]];return !Number.isFinite(v)||v<p.min-1e-6||v>p.max+1e-6||p.integer&&!Number.isInteger(v);}))return false;
+ // Native float endpoints can print just beyond a decimal UI bound.
+ const values=data.values.map((v,i)=>clamp(v,PARAMS[WARP_KEYS[i]].min,PARAMS[WARP_KEYS[i]].max));
+ for(let p=0;p<4;++p){const v=values.slice(2+p*8,10+p*8);if(v[1]>=v[2]||v[6]>v[5])return false;}
+ WARP_KEYS.forEach((key,i)=>PARAMS[key].value=values[i]);
+ if(data.swing!==undefined)PARAMS.tempo_swing.value=clamp(data.swing,50,75);return true;
+}
+function drawWarpOverview(){
+ drawSettingsTitle('WARPS '+(PARAMS.warp_enabled.value?'ON':'OFF'));drawRect(0,8,128,1,1);
+ const values=warpValues(Object.fromEntries(WARP_KEYS.map(k=>[k,PARAMS[k].value]))),key=values.join(',');
+ if(key!==warpDisplayCache.key){warpDisplayCache.key=key;warpDisplayCache.map=compileWarp(values);}
+ const map=warpDisplayCache.map,L=5,W=117,T=12,B=49,H=B-T;
+ drawRect(L,B,W+1,1,1);drawRect(L,T,1,H+1,1);
+ for(let x=0;x<=W;x+=5)drawRect(L+x,Math.round(B-x/W*H),1,1,1);
+ let previous=B-map.phase(0)*H;
+ for(let x=1;x<=W;++x){const y=B-map.phase(x/W)*H;drawPixelLine(L+x-1,previous,L+x,y);previous=y;}
+ print(2,54,map.beats+' BEAT'+(map.beats===1?'':'S')+' TOTAL',1);
+}
+
+function drawSettings(){return cachedPanel('drawSettings',renderSettings);}
+function renderSettings() {
     if(!currentSettingsPage()?.lfoScope){lfoScopeUi.renderKey='';lfoScopeUi.layoutKey='';}
     if(enginePicker.open){drawEnginePicker();return;}
     const page = currentSettingsPage();
+    warpDisplayCache.visible=Boolean(page.warpOverview||page.warpPass!==undefined||page.timing);
     if(page.lowform&&lowformUi.startsOpen){drawLowformStarts();return;}
     if(page.reson&&resonUi.startsOpen){drawResonStarts();return;}
     if(page.fm&&fmUi.startsOpen){drawFmStarts();return;}
@@ -5130,22 +5525,25 @@ function drawSettings() {
     // readouts are static between edits, so avoid a full OLED clear and text
     // transfer on every UI tick. The main Sequence view owns the playheads.
     let laneSignature='';
-    if((page===SEQUENCE_LANE_PAGE||page.sequenceMix||page.sequenceRecipe)&&state.editorReady){
+    const staticPage=page===SEQUENCE_LANE_PAGE||page.sequenceMix||page.sequenceRecipe||page.timing||page.warpPass!==undefined||page.warpOverview;
+    if(staticPage&&state.editorReady){
         laneSignature=JSON.stringify([
             state.settingsPage,page.title,state.algorithm,state.splitFocus,
-            state.clipPlaying,state.clipRecording,page.sequenceRecipe?sequenceRecipeStatus():null,
+            state.clipPlaying,state.clipRecording,state.timingFlags,state.browserPreview,settingsPagePosition(),page.sequenceRecipe?sequenceRecipeStatus():null,
+            page.warpOverview?WARP_KEYS.map(k=>PARAMS[k].value):null,
             state.actionMessageTicks>0?state.actionMessage:'',
             ...page.keys.map(key=>{
                 if(!key)return null;
-                const control=controlForKey(key);
+                const control=lfoDisplayControl(controlForKey(key));
                 return control?[control.shortLabel||SHORT_LABELS[key]||control.label,
-                    compactControlValue(control),Boolean(lfoDisplayControl(control).automated),Boolean(lfoDisplayControl(control).modulated),Boolean(control.trigLocked),Boolean(control.trigInherited),control.soundScope]:null;
+                    compactControlValue(control),Boolean(control.automated),Boolean(control.modulated),Boolean(control.trigLocked),Boolean(control.trigInherited),control.soundScope]:null;
             }),
         ]);
         if(sequenceLaneDisplay.valid&&sequenceLaneDisplay.signature===laneSignature)return;
     }
     clearDisplay();
     if(!state.editorReady){print(1,0,'UPDATING EDITOR',1);return;}
+    if(page.warpOverview){drawWarpOverview();sequenceLaneDisplay.signature=laneSignature;sequenceLaneDisplay.valid=true;return;}
     if(page.sequenceRecipe){drawSequenceRecipePage();sequenceLaneDisplay.valid=true;sequenceLaneDisplay.signature=laneSignature;return;}
     if(page.sequenceGenerator){drawSettingsTitle('SEQ GENERATE');print(1,23,state.actionMessageTicks>0?state.actionMessage:'CLICK TO OPEN',1);return;}
     if(page.sequenceTrig){drawSequenceTrig();return;}
@@ -5207,7 +5605,7 @@ function drawSettings() {
     else if (state.splitEnabled && isSendPage(page)) print(1,57,splitSendFooter(),1);
     else if (state.splitEnabled && !isQuad() && (page===DELAY_RETURN_PAGE || page.title===REVERB_PAGE.title))
         print(1,57,'RETURN: FX SENDS',1);
-    if(page===SEQUENCE_LANE_PAGE||page.sequenceMix){
+    if(staticPage){
         sequenceLaneDisplay.signature=laneSignature;
         sequenceLaneDisplay.valid=true;
     }
@@ -5228,8 +5626,15 @@ function helpReportRow(label, value) {
 
 function drawHelp() {
     clearDisplay();
+    if(state.helpPage===8){
+        drawTitleWithFraction('UI WORK '+uiWork.view.toUpperCase(),'9/9');
+        for(const [i,row]of [['FRAME WORK',uiWork.total+'ms'],['GETS / WAIT',uiWork.count+'/'+uiWork.wait+'ms'],
+            ['POLL',uiWork.phases[0]+'ms'],['MODEL',uiWork.phases[1]+'ms'],['LED/MIDI',uiWork.phases[2]+'ms'],['DRAW',uiWork.phases[3]+'ms']].entries())
+            print(1,11+i*9,helpReportRow(row[0],row[1]),1);
+        return;
+    }
     if (state.helpPage === 0) {
-        drawTitleWithFraction('SYSTEM REPORT <>','1/8');
+        drawTitleWithFraction('SYSTEM REPORT <>','1/9');
         print(1, 11, helpReportRow('RENDER PEAK',
             compactReportCount(state.maximumRenderMicros) + ' us'), 1);
         print(1, 21, helpReportRow('RENDER MISSES',
@@ -5242,7 +5647,7 @@ function drawHelp() {
         return;
     }
     if (state.helpPage === 1) {
-        drawTitleWithFraction('CALLBACK WORK <>','2/8');
+        drawTitleWithFraction('CALLBACK WORK <>','2/9');
         print(1, 13, helpReportRow('CONTROL PEAK', compactReportCount(state.controlPeakMicros) + ' us'), 1);
         print(1, 25, helpReportRow('QUERY PEAK', compactReportCount(state.queryPeakMicros) + ' us'), 1);
         print(1, 37, helpReportRow('WORK PEAK', compactReportCount(state.workPeakMicros) + ' us'), 1);
@@ -5250,7 +5655,7 @@ function drawHelp() {
         return;
     }
     if(state.helpPage===2) {
-        drawTitleWithFraction('RENDER TIMING <>','3/8');
+        drawTitleWithFraction('RENDER TIMING <>','3/9');
         const cpu=state.renderCpuAvailable;
         print(1,11,helpReportRow('CPU PEAK',cpu?compactReportCount(state.renderCpuPeakMicros)+' us':'N/A'),1);
         print(1,23,helpReportRow('WALL PEAK',compactReportCount(state.maximumRenderMicros)+' us'),1);
@@ -5259,7 +5664,7 @@ function drawHelp() {
         print(1,57,'SHIFT+DEL RESET',1);return;
     }
     if(state.helpPage===5){
-        drawTitleWithFraction('UI TIMING <>','6/8');
+        drawTitleWithFraction('UI TIMING <>','6/9');
         print(1,11,helpReportRow('FRAME GAP',Math.round(uiTiming.gap)+' ms'),1);
         print(1,21,helpReportRow('QUERY WAIT',Math.round(uiTiming.query)+' ms'),1);
         print(1,31,helpReportRow('GAPS >50MS',compactReportCount(uiTiming.slow)),1);
@@ -5268,7 +5673,7 @@ function drawHelp() {
     }
     if(state.helpPage===7){
         const d=state.patternWorker||[-1,0,0,0,0,0,0,0,99,0,0];
-        drawTitleWithFraction('FADE AUDIO <>','8/8');
+        drawTitleWithFraction('FADE AUDIO <>','8/9');
         print(1,11,helpReportRow('WORKER CPU',d[1]?compactReportCount(d[3])+' us':'N/A'),1);
         print(1,21,helpReportRow('WALL/WAKE',(d[2]/1000).toFixed(1)+'/'+(d[10]/1000).toFixed(1)+'ms'),1);
         print(1,31,helpReportRow('START/RUN',compactReportCount(d[4])+'/'+compactReportCount(d[5])),1);
@@ -5277,20 +5682,20 @@ function drawHelp() {
     }
     if(state.helpPage===6){
         const d=state.renderProfile||Array(8).fill(0);
-        drawTitleWithFraction(d[0]?'DSP CPU MISS <>':'DSP PEAK <>','7/8');
+        drawTitleWithFraction(d[0]?'DSP CPU MISS <>':'DSP PEAK <>','7/9');
         ['JOBS','PREP/SEQ','VOICES','PART MIX','FX','REC/OUT'].forEach((label,i)=>
             print(1,10+i*9,helpReportRow(label,compactReportCount(d[i+2])+' us'),1));return;
     }
     if(state.helpPage===4){
         const d=remoteE16.diagnostics;
-        drawTitleWithFraction('E16 LINK <>','5/8');
+        drawTitleWithFraction('E16 LINK <>','5/9');
         print(1,11,helpReportRow('STATE',d.state),1);
         print(1,21,helpReportRow('LAST',d.issue),1);
         print(1,31,helpReportRow('ACK/NACK',compactReportCount(d.acks)+'/'+compactReportCount(d.nacks)),1);
         print(1,41,helpReportRow('RETRY/RECON',compactReportCount(d.retries)+'/'+compactReportCount(d.reconnects)),1);
         print(1,51,helpReportRow('PENDING PX',d.pixels+'/'+d.pixelWindow),1);return;
     }
-    drawTitleWithFraction('SHORTCUTS <>','4/8');
+    drawTitleWithFraction('SHORTCUTS <>','4/9');
     print(1, 9, 'REC        data loop', 1);
     print(1, 17, 'SHIFT+REC  audio lane', 1);
     print(1, 25, 'UNDO      sample/clip', 1);
@@ -5349,7 +5754,7 @@ const PAGE_CATEGORY_NAMES=['PLAY','SAMPLE','MIX / FX','PERFORMANCE'];
 const SAMPLE_PAGE_TITLES=new Set(['MIX / REC','SAMPLE EDIT']);
 const MIX_PAGE_TITLES=new Set(['FX SENDS','PRIORITY DUCK','PART COLOR',
     'EFFECTS','STEREO / ROTARY','DELAY RETURN','TAPE','REVERB','FX ORDER']);
-const PERF_PAGE_TITLES=new Set(['LFO','LFO SETUP','LFO SCOPE','PERF LOOP','PATTERN FADE','OVERDUB TAKES',
+const PERF_PAGE_TITLES=new Set(['LFO','LFO SETUP','LFO SCOPE','TIMING','WARP VIEW',...WARP_PAGES.map(p=>p.title),'PERF LOOP','PATTERN FADE','OVERDUB TAKES',
     'CHAIN','CHAIN FADE','ENTRY FADE','CHAIN TOOLS']);
 
 function pageCategoryForPage(page) {
@@ -5518,6 +5923,14 @@ function activatePageEntry(entry,returnToPicker=false) {
     if(!returnToPicker)state.pageReturn=null;
 }
 
+function openTimingPage() {
+    const index=parameterPages().findIndex(page=>page.title===TIMING_PAGE.title);
+    if(index<0)return;
+    if(state.focusButtonHeld||state.performanceVisible||state.performanceArmed)endPerformanceLayer();
+    state.engineListReturn=false;state.chainEditorReturn=false;
+    activatePageEntry({title:TIMING_PAGE.title,view:'settings',index});
+}
+
 function openPageCategory(category) {
     endPerformanceLayer();
     if(state.fxRouteGrabbed||state.fxRoutePending)cancelFxOrder(false);
@@ -5581,8 +5994,8 @@ function closePagePicker() {
 
 function drawModePicker() {
     clearDisplay();print(1,0,'INSTRUMENT MODE',1);drawRect(0,8,128,1,1);
-    const names=['SINGLE','SPLIT','SHARED DUAL','QUAD','BANK','LAYERS','SEQUENCE'];
-    const start=clamp(state.modeSelection-4,0,2);
+    const names=MODE_NAMES;
+    const start=clamp(state.modeSelection-4,0,names.length-5);
     for(let i=start;i<Math.min(start+5,names.length);++i) {
         const selected=i===state.modeSelection,y=10+(i-start)*9;
         if(selected)drawRect(0,y,128,9,1);
@@ -5593,7 +6006,8 @@ function drawModePicker() {
 
 function applyModePicker(){queueModeChange(true);}
 
-function drawPagePicker() {
+function drawPagePicker(){return cachedPanel('drawPagePicker',renderPagePicker);}
+function renderPagePicker() {
     clearDisplay();const entries=pagePickerEntries();
     state.pageSelection=clamp(state.pageSelection,0,entries.length-1);
     const hub=state.pageTier==='hub';
@@ -5614,7 +6028,7 @@ function drawPagePicker() {
         const top=10+Math.round((44-height)*start/(entries.length-5));
         drawRect(127,10,1,44,1);drawRect(125,top,2,height,1);
     }
-    print(1,57,errorFooter(hub?'T1-4 BANK CLICK OPEN':'CLICK OPEN  BACK HUB'),1);
+    print(1,57,errorFooter(hub?'PRJ '+String(namingUi.labels.project||'Untitled').slice(0,17):'CLICK OPEN  BACK HUB'),1);
 }
 
 function meterWidth(peak,width) {
@@ -5763,7 +6177,7 @@ function drawChainFade(scope) {
     readChainFades();const offset=scope==='entry'?5:0,v=state.chainFades.slice(offset,offset+5),mode=v[0];
     const fixed=scope==='entry'?mode===2:mode===1,random=scope==='entry'?mode===3:mode===2;
     drawSettingsTitle((scope==='entry'?'ENTRY FADE ':'CHAIN FADE ')
-        +'C'+String(state.chainBank+1).padStart(2,'0')
+        +(scope==='entry'?String(state.chainBank+1):'C'+String(state.chainBank+1).padStart(2,'0'))
         +(scope==='entry'?':'+String(state.chainSlot+1).padStart(2,'0'):''));drawRect(0,8,128,1,1);
     print(1,11,effectiveFadeSummary(scope).slice(0,21),1);
     const selected=scope==='entry'?state.chainEntries[state.chainSlot]:null;
@@ -5809,7 +6223,7 @@ function libraryLeaf(path) {
 function drawLibrary() {
     clearDisplay();
     const leaf = libraryLeaf(state.libraryDir);
-    const heading=synthUi.browserTarget?'PICK '+(synthUi.browserTarget.startsWith('hybrid')?'SOURCE '+String.fromCharCode(65+Number(synthUi.browserTarget.slice(6))):synthUi.browserTarget.toUpperCase()):'L'+state.libraryLane+' '+PARAMS.preview_route.labels[Math.round(PARAMS.preview_route.value)]+(state.splitEnabled&&state.sharedDual&&PARAMS.preview_route.value===0?' '+partName():'')+' '+leaf;
+    const heading=synthUi.browserTarget?'PICK '+(synthUi.browserTarget.startsWith('hybrid')?'SOURCE '+String.fromCharCode(65+Number(synthUi.browserTarget.slice(6))):synthUi.browserTarget==='build_input'?'SOURCE':synthUi.browserTarget==='build_target'?(synthType()===16?'TARGET':'IMPULSE'):synthUi.browserTarget.toUpperCase()):'L'+state.libraryLane+' '+PARAMS.preview_route.labels[Math.round(PARAMS.preview_route.value)]+(state.splitEnabled&&state.sharedDual&&PARAMS.preview_route.value===0?' '+partName():'')+' '+leaf;
     print(1, 0, heading.slice(0, 21), 1);
     drawRect(0, 8, 128, 1, 1);
     if (state.libraryItems.length === 0) {
@@ -5832,6 +6246,7 @@ function drawLibrary() {
     } else if (state.sampleLoadState === 8) {
         footer='7:'+PARAMS.preview_route.labels[Math.round(PARAMS.preview_route.value)]+' 8:'+Math.round(PARAMS.preview_level.value*100)+'% CLICK';
     }
+    if(synthUi.browserTarget==='build_input'&&[15,16].includes(synthType()))footer='CAPTURE: USE FOLDER';
     if(state.saveStatus===4)footer=saveNotice();
     if(state.shiftHeld)footer='SHIFT+CLICK FILE TOOLS';
     print(1, 57, footer.slice(0, 21), 1);
@@ -5922,19 +6337,22 @@ function handleExitConfirmation(status,number,value) {
     return true;
 }
 
-function draw() {
+function draw(){return (CACHED_PANEL_VIEWS.has(state.view)||state.view==='main'&&materialActive()&&!state.performanceVisible)?cachedPanel('view:'+state.view,renderDisplay):renderDisplay();}
+function renderDisplay() {
     if(!lfoScopePage()){lfoScopeUi.renderKey='';lfoScopeUi.layoutKey='';}
     const now=Date.now(),bankNotice=now<clipBankNotice.until;
     const modeNotice=state.view==='main'&&!state.performanceVisible&&state.activeClip===clipModeNotice.clip&&currentPerformanceMode()===clipModeNotice.mode&&now>=clipModeNotice.since&&now<clipModeNotice.until;
     if((clipBankNotice.visible&&!bankNotice)||(clipModeNotice.visible&&!modeNotice)){splitDisplay.header=null;layersDisplay.header=null;sequenceDisplay.headRevision=-1;sequenceLaneDisplay.valid=false;}
     clipBankNotice.visible=bankNotice;clipModeNotice.visible=modeNotice;
     if(state.exitConfirmation){drawExitConfirmation();return;}
+    if(state.view!=='main'||!materialActive()||state.performanceVisible)materialUi.rendered='';
+    if(state.view!=='settings')warpDisplayCache.visible=false;
     if(state.view!=='settings'&&state.view!=='lfoDest')lfoUi.visible=false;
     if(state.view!=='settings'||state.performanceVisible){sequenceLaneDisplay.valid=false;mixerUi.visible=false;}
     const overlay=state.saveStatus===2?'saving':state.savedTicks>0&&state.saveStatus===3?'saved':'';
     if(overlay!==state.saveOverlayLast){splitDisplay.footer=null;layersDisplay.fx=null;sequenceDisplay.valid=false;sequenceLaneDisplay.valid=false;state.saveOverlayLast=overlay;}
     if(state.performanceVisible)drawPerformanceLayer();
-    else if(state.view==='naming')drawNameEditor(namingUi,({clip:'NAME CLIP '+clipLabel(state.activeClip),chain:'NAME CHAIN '+(state.chainBank+1),bank:'NAME PAD '+((state.bank?.selected||0)+1),lane:'NAME LANE '+state.lane,project:'NAME PROJECT',rename:'RENAME WAV',copy:'NAME WAV COPY',copyload:'NAME COPY & LOAD',projectfile:'RENAME PROJECT'})[namingUi.kind]||'NAME');
+    else if(state.view==='naming')drawNameEditor(namingUi,({clip:'NAME CLIP '+clipLabel(state.activeClip),chain:'NAME CHAIN '+(state.chainBank+1),bank:'NAME PAD '+((state.bank?.selected||0)+1),lane:'NAME LANE '+state.lane,project:'NAME PROJECT',rename:'RENAME WAV',copy:'NAME WAV COPY',copyload:'NAME COPY & LOAD',projectfile:'RENAME PROJECT',newproject:'NEW PROJECT',saveproject:'SAVE PROJECT AS'})[namingUi.kind]||'NAME');
     else if(state.view==='namingActions')drawNamingActions();
     else if(state.view==='namingBusy'){clearDisplay();print(1,0,'SAVING FILE NAME',1);print(1,21,'PLEASE WAIT',1);print(1,57,'BACK: KEEP PLAYING',1);}
     else if(state.view==='pageActions')drawPageActions();
@@ -5956,6 +6374,7 @@ function draw() {
     else if (state.view === 'library') drawLibrary();
     else if (state.view === 'fxMenu') drawSplitFxMenu();
     else if(sequenceUi.active)drawSequence();
+    else if(materialActive())drawMaterial();
     else drawMain();
     if(state.browserPreview){drawRect(0,56,128,8,0);print(1,57,'PREVIEW BACK:CANCEL',1);}
     else drawSaveIndicator();
@@ -5980,12 +6399,27 @@ function drawSaveIndicator() {
         for(let col=0;col<3;++col)if(glyphs[text[i]][row]&(4>>col))drawRect(x+i*4+col,58+row,1,1,1);
 }
 
+function invalidateMaterialEditor(){
+    state.activePads.clear();
+    materialUi.edit=null;
+    state.editorReady=false;
+    uiPolling.editorPending=true;
+    uiPolling.cache.delete('material_state');
+    if(state.view==='settings')state.settingsPage=0;
+}
+
 function selectLane(lane) {
     endPerformanceLayer();
     if (state.recording&&!sequenceUi.active) return;
     if(sequenceUi.active){setParamBlocking('seq_hold',-1);if(sequenceUi.pad>=0)sequenceUi.held=true;state.view='main';}
-    state.lane = clamp(lane | 0, 1, 4);
+    const nextLane = clamp(lane | 0, 1, 4);
+    const materialChange=materialActive()&&nextLane!==state.lane;
+    if(materialChange)invalidateMaterialEditor();
+    state.lane=nextLane;
     setParamBlocking('record_lane', state.lane);
+    if(materialActive()){
+        readMaterialState();readMaterialPads();rebuildLedQueue();draw();return;
+    }
     parseSplitState(getParam('split_state','{}'));
     if(isSynthAlgorithm(state.algorithm)){if(state.algorithm===21)readLowform(false);else if(state.algorithm===20)readPartials(false);else if(state.algorithm===19)readReson(false);else if(state.algorithm===18)readNoise(false);else if(state.algorithm===17)readFm(false);else if(state.algorithm===16)readScanned(false);else readTable(false);readTableScope(false);}
     readSequence();showMessage(sequenceUi.active?'EDIT LANE '+lane:isSynthAlgorithm(state.algorithm)?'EDIT PATCH '+state.lane:'RECORD LANE ' + state.lane);
@@ -6250,6 +6684,7 @@ function selectClipSlot(step) {
 }
 
 function selectAlgorithm(index) {
+    if(materialActive()&&!MATERIAL_ENGINE_IDS.includes(index))return;
     state.algorithm = clamp(index | 0, 0, ALGORITHMS.length - 1);
     PARAMS.algorithm.value = state.algorithm;
     if(voiceEngineListEnabled())PARAMS['voice_engine_'+Math.round(PARAMS.voice_engine_edit.value)].value=state.algorithm;
@@ -6436,6 +6871,7 @@ function applyMomentaryControl(control) {
 }
 
 function nextControlValue(control,delta,fine=false) {
+    if(control.key==='tempo_bpm')return clamp(Math.round(control.value)+delta*(state.shiftHeld?10:1),control.min,control.max);
     if(control.lfoField==='rate')return control.lfoClock===0?1/LFO_BEATS[clamp(lfoBeatIndex(control.value)-delta,0,LFO_BEATS.length-1)]:Number((control.min*Math.pow(control.max/control.min,clamp(Math.log(control.value/control.min)/Math.log(control.max/control.min)*160+delta,0,160)/160)).toPrecision(6));
     if(control.curve==='log'&&!fine)return logarithmicControlAt(control,logarithmicControlIndex(control)+delta);
     if(control.lfoField==='smooth')return logarithmicControlAt(control,logarithmicControlIndex(control)+delta);
@@ -6528,6 +6964,16 @@ function adjustControl(index, delta) {
         const cached=uiPolling.cached;uiPolling.cached=false;try{readSequence();}finally{uiPolling.cached=cached;}
         if(!sequenceSoundActive()){showMessage('UPDATING TRIG');return;}
     }
+    if(materialActive()&&!state.performanceVisible){
+        if(state.view==='main'&&index===3){
+            if(state.editorReady)adjustMaterialSpread(index,delta);
+            return;
+        }
+        if(state.view==='settings'&&index===0&&currentSettingsPage().title==='ENGINE'){
+            if(state.editorReady)stepMaterialAlgorithm(delta);
+            return;
+        }
+    }
     if(delta)rememberModulationTouch(index);
     if(state.view==='settings'){const p=currentSettingsPage();if(p.lfo!==undefined||p.lfoSetup||p.sequenceLfo||p.lfoScope){adjustControlLfo(index,delta);return;}}
     if(!state.editorReady){showMessage('UPDATING EDITOR');return;}
@@ -6598,6 +7044,7 @@ function adjustControl(index, delta) {
     }
     control.value = value;
     PARAMS[control.key].value = value;
+    if(control.key==='tempo_bpm')rememberTempoEncoderValue(value);
     if(control.key.startsWith('seq_')){
         // TYPE inserts/removes pages as soon as its displayed value changes.
         // Use the page resolved before that change, not the shifted index.
@@ -6751,6 +7198,7 @@ function pollDsp() {
         state.activePads.clear();
         rebuildLedQueue();
     }
+    if(warpDisplayCache.visible&&!uiPolling.cached)readWarpState();
     readPatternFade();
     parseClipPrepareState(getParam('clip_prepare_state', '0,-1'));
     parseChainState(getParam('chain_state', '0,0,0,0,-1'));
@@ -6784,7 +7232,7 @@ function sliceEditorCommand(key,value) {
     readSliceEditor();const after=sliceUi.data;
     sliceUi.notice='';
     if(after&&before){
-        if(key==='add'&&after.count===before.count)sliceUi.notice=before.count>=64?'64 SLICE LIMIT':'CUT TOO CLOSE';
+        if(key==='add'&&after.count===before.count)sliceUi.notice=before.count>=128?'128 SLICE LIMIT':'CUT TOO CLOSE';
         if(key==='delete'&&after.count===before.count)sliceUi.notice='EDGE PROTECTED';
         if(key==='lane'&&after.lane!==Number(value))sliceUi.notice='LANE UNAVAILABLE';
     }
@@ -6809,7 +7257,7 @@ function readSliceEditor() {
     if(state.view!=='sliceEdit')return;
     let data;try{data=JSON.parse(String(getParam('slice_editor_state','{}')));}catch(e){return;}
     if(!data.active){closeSliceEditor(false);return;}
-    if(data.v!==1||!Number.isInteger(data.count)||data.count<1||data.count>64
+    if(data.v!==1||!Number.isInteger(data.count)||data.count<1||data.count>128
         ||!Array.isArray(data.points)||data.points.length!==data.count+1
         ||!data.points.every(Number.isFinite)||!(data.duration>0))return;
     data.selected=clamp(data.selected|0,0,data.count-1);
@@ -6896,9 +7344,8 @@ function drawSliceEditor() {
     const index=String(d.selected+1).padStart(2,'0'),count=String(d.count).padStart(2,'0');
     if(sliceUi.notice&&state.ticks<sliceUi.noticeUntil)print(1,0,sliceUi.notice,1);
     else {
-        print(1,0,'L'+d.lane+' S'+index+'/'+count,1);
-        print(61,0,String(d.overflow?'LIMIT64':d.label||(d.loop?'LOOP':'ONCE')).slice(0,7),1);
-        print(110,0,(d.page+1)+'/'+Math.ceil(d.count/sliceEditorPerPage()),1);
+        const title='L'+d.lane+' S'+index+'/'+count,page=(d.page+1)+'/'+Math.ceil(d.count/sliceEditorPerPage()),right=128-page.length*6,labelX=Math.max(61,5+title.length*6),labelWidth=Math.max(0,Math.min(7,Math.floor((right-labelX-2)/6)));
+        print(1,0,title,1);if(labelWidth)print(labelX,0,String(d.overflow?'FULL':d.label||(d.loop?'LOOP':'ONCE')).slice(0,labelWidth),1);print(right,0,page,1);
     }
     const xFor=p=>Math.round((p-sliceUi.low)/(sliceUi.high-sliceUi.low)*127);
     const wave=sliceUi.wave,ready=wave&&wave[1]===d.lane;
@@ -6938,6 +7385,9 @@ function drawSliceEditor() {
 
 // MIDI and E16 integration is appended below; functions are initialized before init runs.
 panelRuntime.init = function() {
+    uiModelCache.clear();
+    panelPaint.valid=false;panelPaint.active=null;Object.assign(materialUi,{data:null,raw:'',rendered:'',edit:null,pads:null});lfoDestCache.groups=null;lfoDestCache.rows.clear();
+    initParameterPageCache();
     namingUi.open=false;namingUi.busy=false;setParamBlocking('naming_open',0);readNamingLabels();
     pageActions.open=false;pageActions.confirm=null;
     resetUiTiming();renderProfileRequested=false;
@@ -7034,6 +7484,8 @@ panelRuntime.init = function() {
     } else if (state.persistenceEnabled) {
         state.message = 'EXIT SAVES BANK';
     }
+    readProject();
+    if(projectUi.data?.blocked){state.view='projects';projectUi.mode='menu';projectCommand('list',0,'menu');showActionMessage('RECOVERY NEEDED');}
     state.message = 'THRU ' + UI_VERSION;
     syncFxOrder();
     rebuildLedQueue();
@@ -7046,29 +7498,28 @@ panelRuntime.init = function() {
 };
 
 panelRuntime.tick = function() {
+    // Input callbacks remain immediate. Background polling and drawing have
+    // the same bounded cadence in free play, stopped transport and all tools.
+    const now=Date.now();
+    if(now>=uiPolling.lastFrame&&now-uiPolling.lastFrame<16)return;
+    uiPolling.lastFrame=now;
+    beginUiWork();
+    try{
     tickNaming();
-    // The input picker is part of Process; keep its native worker/session alive.
     if(synthUi.opened&&!synthContext()){
         synthCommand('close');synthUi.opened=false;synthUi.copy=false;synthUi.browserTarget='';
     }
     if(state.modeRequest){if(serviceModeChange())draw();return;}
-    // Schwung can call overtake tick at 500 Hz. Count display frames using
-    // elapsed time; never couple a MIDI/LED cursor to a long serial query sweep.
-    // Check cadence BEFORE any page predicates. In particular,
-    // customMidiContext() resolves the menu and must not run at host tick rate.
-    if((state.clipPlaying&&uiPolling.supported!==false)||layersUi.active||sequenceUi.active||mixerUi.visible||lfoUi.visible||Boolean(lfoUi.live?.v?.length)||synthContext()||liveMemoryOverviewActive()){
-        const now=Date.now();
-        if(now>=uiPolling.lastFrame&&now-uiPolling.lastFrame<16)return;
-        uiPolling.lastFrame=now;
-    }
     const scopePageAnchor=Boolean(lfoScopePage());
-    const sequencePolling=(state.clipPlaying||layersUi.active||sequenceUi.active||lfoUi.visible||Boolean(lfoUi.live?.v?.length)||liveMemoryOverviewActive())&&uiPolling.supported!==false
-        &&!['projects','sliceEdit','bankRecovery'].includes(state.view)&&!customMidiContext();
+    const sequencePolling=uiPolling.supported!==false;
     if(sequencePolling){
         const ok=fetchUiPoll('fast');
-        if(uiPolling.supported===null)uiPolling.supported=ok;
-        if(!ok&&uiPolling.supported)return; // Retain the last complete frame on a transient failure.
-        if(ok)withUiPollCache(()=>parseClipBankState(getParam('clip_bank_state','')));
+        // This UI ships with a native snapshot implementation. A busy/empty
+        // first response is not evidence of an unsupported protocol. Never
+        // turn one transient failure into permanent scalar-query sweeps.
+        if(!ok)return; // Keep the last coherent frame and retry next frame.
+        uiPolling.supported=true;
+        withUiPollCache(()=>parseClipBankState(getParam('clip_bank_state','')));
     }
     restoreLfoScopePage(scopePageAnchor);
     if(sequenceUi.active)noteUiFrame();else uiTiming.last=null;
@@ -7089,14 +7540,24 @@ panelRuntime.tick = function() {
         else if(state.view==='synth'&&state.ticks%6===1)readSynth();
         else if(state.view==='seqGenerate'&&state.ticks%6===1)readSequenceGenerator();
         else if(lfoScopeUi.requested&&state.ticks%3===1)fetchUiPoll('scope');
-        else if(state.ticks%3!==0){const job=UI_POLL_JOBS[uiPolling.job++%UI_POLL_JOBS.length];fetchUiPoll(layersUi.active&&job==='sequence'?'layers':job);}
+        else if(state.ticks%3===1&&(state.view==='projects'||projectUi.pending))fetchUiPoll('projects');
+        else if(state.ticks%3===1&&state.view==='sliceEdit')fetchUiPoll('slice');
+        else if(state.ticks%3===1&&customMidiContext())fetchUiPoll('custom');
+        else if(state.ticks%3===1&&state.view==='settings'&&currentSettingsPage().pathEditor)fetchUiPoll('path');
+        else if(warpDisplayCache.visible&&state.ticks%3===1)fetchUiPoll('warps');
+        else if(state.ticks%3===1&&materialActive()&&state.view==='main')fetchUiPoll('material');
+        else if(state.ticks%3===1&&state.bankMode)fetchUiPoll('bank');
+        else if(state.ticks%3!==0){const job=UI_POLL_JOBS[uiPolling.job++%UI_POLL_JOBS.length];fetchUiPoll(job==='sequence'?(layersUi.active?'layers':state.bankMode?'bank':job):job);}
+        markUiWork(1);
         withUiPollCache(()=>{
-            if(state.ticks%3===0){pollDsp();pollMidiControls();}
-            readPlaybackReadout(true);readControlLfoLive(true);if(lfoScopeUi.requested)readLfoScope(true);readLiveMemory();readLayersCursor();readSequenceCursor();
+            if(state.ticks%3===0){pollDsp();pollMidiControls();if(state.view==='projects'||projectUi.pending)readProject();}
+            readPlaybackReadout(true);readControlLfoLive(true);if(lfoScopeUi.requested)readLfoScope(true);readLiveMemory();readLayersCursor();readSequenceCursor();if(materialActive()){readMaterialPads();if(state.view==='main')readMaterialState();}
         });
+        markUiWork(2);
         if(state.ticks%3===0&&!recoveringEditor)tickMidiFeedback();
     }else{
-        if (state.ticks % 3 === 0) {pollDsp();pollMidiControls();if(state.view==='projects'||projectUi.pending)readProject();}
+        markUiWork(1);
+        if (state.ticks % 3 === 0) {pollDsp();pollMidiControls();if(state.view==='projects'||projectUi.pending)readProject();if(materialActive())readMaterialPads();}
         if(sequenceUi.active)readSequenceCursor();
         if(state.view==='synth'&&state.ticks%6===1)readSynth();
         if(state.view==='seqGenerate'&&state.ticks%6===1)readSequenceGenerator();
@@ -7110,7 +7571,9 @@ panelRuntime.tick = function() {
     rebuildIconLedQueue();
     drainLedQueue();
     restoreLfoScopePage(scopePageAnchor);
+    markUiWork(3);
     if(sequencePolling&&uiPolling.supported)withUiPollCache(draw);else draw();
+    }finally{finishUiWork();}
 };
 
 // One pad keyboard serves Process, saved labels and filesystem names.
@@ -7151,6 +7614,10 @@ function saveNamingEditor(){
  const ui=namingUi;
  if(namingRead().context!==ui.context){showMessage('NAMING TARGET CHANGED');closeNamingEditor();return false;}
  const kind=ui.kind,name=ui.name,path=ui.path,after=ui.after;closeNamingEditor();
+ if(kind==='newproject'||kind==='saveproject'){
+  if(!name.trim()){showMessage('ENTER A PROJECT NAME');return false;}
+  projectCommand(kind==='newproject'?'new':'save_as',name);draw();return true;
+ }
  if(setParamBlocking('naming_apply',[kind,ui.context,name,path].join('\n'))===false){showMessage('NAME NOT CONFIRMED');return false;}
  const error=String(getParam('last_error',''));if(error){showMessage(error.slice(0,21));showActionMessage(error.slice(0,21));return false;}
  const info=namingRead();readNamingLabels();
@@ -7182,7 +7649,7 @@ if(!ui.busy||Date.now()-ui.lastPoll<150)return;ui.lastPoll=Date.now();const info
 }
 function handleNaming(status,number,value){
  if(state.view==='library'&&status===0xb0&&number===MoveMainButton&&value>0&&state.shiftHeld&&!synthUi.browserTarget){const item=state.libraryItems[state.libraryIndex];if(item&&!item.directory)namingFileActions(item.path);return true;}
- if(state.view==='projects'&&projectUi.mode==='list'&&status===0xb0&&number===MoveMainButton&&value>0&&state.shiftHeld&&projectUi.files.length){const root=String(getParam('project_directory',''));if(root)namingFileActions(root+'/'+projectUi.files[projectUi.selection],true);return true;}
+ if(state.view==='projects'&&projectUi.mode==='list'&&projectUi.listKind==='archives'&&status===0xb0&&number===MoveMainButton&&value>0&&state.shiftHeld&&projectUi.files.length){const root=String(getParam('project_directory',''));if(root)namingFileActions(root+'/'+projectUi.files[projectUi.selection],true);return true;}
  if(state.view==='namingBusy'){if(status===0xb0&&(number===MoveBack||number===MoveMenu)&&value>0){state.view=namingUi.returnView;draw();return true;}return status===0xb0&&number!==MovePlay&&number!==MoveShift&&number!==MoveDelete;}
  if(state.view!=='naming'&&state.view!=='namingActions')return false;
  if(status===0x90||status===0x80){const pad=MovePads.indexOf(number);if(state.view==='naming'&&pad>=0&&status===0x90&&value>0){nameEditorPad(namingUi,pad);draw();rebuildLedQueue();}return true;}
@@ -7205,7 +7672,7 @@ function modulationForControl(key,part=state.splitEnabled?state.splitFocus:0){
  let target=part,name=key;if(key==='output_gain')name='part_level';
  const level=key?.match(/^split_(level|delay|reverb)_([abcd])$/),pan=key?.match(/^seq_pan_([1-4])$/);
  if(level){name='part_'+level[1];target='abcd'.indexOf(level[2]);}if(pan){name='part_pan';target=Number(pan[1])-1;}
- const d=LFO_DESTINATIONS.find(d=>d.key===name);if(!d||!d.id||!d.modes.includes(currentPerformanceMode()))return null;
+ const d=LFO_DESTINATIONS.find(d=>d.key===name);if(!d||!d.id||!d.modes.includes(materialActive()?0:currentPerformanceMode()))return null;
  if(d.scope==='engine'&&!d.engines.includes(state.algorithm))return null;
  if(inactiveControl(key))return null;
  if(d.condition==='glitch-jump'&&![2,4].includes(PARAMS.glitch_mode.value))return null;
@@ -7426,6 +7893,11 @@ panelRuntime.onMidiMessageInternal = function(data) {
                 if(pressed)state.activePads.add(number);else state.activePads.delete(number);
                 readSliceEditor();rebuildLedQueue();draw();return;
             }
+            if(materialActive()){
+                if(pressed&&materialMap()?.cells[materialGridIndex(pad)])state.activePads.add(number);
+                else state.activePads.delete(number);
+                rebuildLedQueue();return;
+            }
             const owner=padSettings(pad),mode=owner.mode;
             if (pressed) {
                 state.activePads.add(number);
@@ -7489,7 +7961,7 @@ panelRuntime.onMidiMessageInternal = function(data) {
     if(handleSliceEditorCc(number,value))return;
     if(number===MoveUndo&&value>0){triggerSafetyUndo();readSliceEditor();return;}
     if(handleLayersPicker(number,value))return;
-    if(number===MoveMainButton&&value>0&&sequenceUi.active&&(state.view==='main'||(state.view==='settings'&&currentSettingsPage().sequence))){
+    if(number===MoveMainButton&&value>0&&sequenceUi.active&&state.view==='settings'&&currentSettingsPage().sequence){
         if(state.view==='settings'&&currentSettingsPage().sequenceGenerator){openSequenceGenerator(currentSettingsPage().generatorPage);return;}
         if(state.view==='settings'&&currentSettingsPage().sequenceTrig)setParamBlocking('seq_hold',sequenceUi.data?.step||0);
         else{state.view='settings';state.settingsPage=parameterPages().indexOf(SEQUENCE_LANE_PAGE);resetParameterEncoderMotion();}
@@ -7676,7 +8148,7 @@ panelRuntime.onMidiMessageInternal = function(data) {
         return;
     }
     if (number === MoveUp && value > 0) {
-        if(state.view==='mode'){if(!state.modeRequest||state.modeRequest.wanted===null)state.modeSelection=clamp(state.modeSelection-1,0,6);}
+        if(state.view==='mode'){if(!state.modeRequest||state.modeRequest.wanted===null)state.modeSelection=clamp(state.modeSelection-1,0,MODE_NAMES.length-1);}
         else if(state.view==='pages')movePagePicker(-1);
         else if (state.view === 'fxMenu') moveSplitFxMenu(-1);
         else if (state.view === 'help') state.helpPage = Math.max(0, state.helpPage - 1);
@@ -7687,11 +8159,11 @@ panelRuntime.onMidiMessageInternal = function(data) {
         }
         else if (state.view === 'settings') adjustSettingsPage(1);
         else if (state.view === 'library') moveLibrarySelection(-1);
-        else if (state.view === 'main') adjustOctave(1);
+        else if (state.view === 'main'&&!materialActive()) adjustOctave(1);
         return;
     }
     if (number === MoveDown && value > 0) {
-        if(state.view==='mode'){if(!state.modeRequest||state.modeRequest.wanted===null)state.modeSelection=clamp(state.modeSelection+1,0,6);}
+        if(state.view==='mode'){if(!state.modeRequest||state.modeRequest.wanted===null)state.modeSelection=clamp(state.modeSelection+1,0,MODE_NAMES.length-1);}
         else if(state.view==='pages')movePagePicker(1);
         else if (state.view === 'fxMenu') moveSplitFxMenu(1);
         else if (state.view === 'help') state.helpPage = Math.min(HELP_PAGE_COUNT-1, state.helpPage + 1);
@@ -7702,12 +8174,12 @@ panelRuntime.onMidiMessageInternal = function(data) {
         }
         else if (state.view === 'settings') adjustSettingsPage(-1);
         else if (state.view === 'library') moveLibrarySelection(1);
-        else if (state.view === 'main') adjustOctave(-1);
+        else if (state.view === 'main'&&!materialActive()) adjustOctave(-1);
         return;
     }
     if (number === MoveMainKnob) {
         const delta = decodeDelta(value);
-        if(state.view==='mode'){if(!state.modeRequest||state.modeRequest.wanted===null)state.modeSelection=clamp(state.modeSelection+delta,0,6);}
+        if(state.view==='mode'){if(!state.modeRequest||state.modeRequest.wanted===null)state.modeSelection=clamp(state.modeSelection+delta,0,MODE_NAMES.length-1);}
         else if(state.view==='pages')movePagePicker(delta);
         else if (state.view === 'settings'&&currentSettingsPage().partialsBands){setParamBlocking('partials_band_group',clamp(partialsUi.group+delta,0,7));readPartials(false);draw();}
         else if (state.view === 'settings'&&currentSettingsPage().noiseBands){setParamBlocking('noise_band_group',clamp(noiseUi.group+delta,0,7));readNoise(false);draw();}
@@ -7748,7 +8220,7 @@ panelRuntime.onMidiMessageInternal = function(data) {
                 rebuildLedQueue();
             }
         }
-        else if (state.view === 'main') { if(state.shiftHeld)toggleRecording();else togglePerformanceRecording(); }
+        else if (state.view === 'main') openTimingPage();
         return;
     }
     if (number >= MoveKnob1 && number < MoveKnob1 + 8) {
@@ -7864,11 +8336,14 @@ const SYNTH_PAGES=['PROCESS SETUP','SPLINE','CURVES','RANDOM','PREVIEW'];
 const SYNTH_ACTIONS=['RENDER','PREVIEW','NAME','SAVE','SAVE & LOAD','OPEN SOURCE RECIPE',
     'NEW SEED','MUTATE SOUND','RANDOM CURVE','PROTECT PARAMS','CANCEL RENDER','CLEAN'];
 const SYNTH_DIRECTORY=LIBRARY_ROOT+'/s3g Thru/Synths';
-const SYNTH_TYPES=['SPLN','WAVE','BLOOM','RSYN','PART','NOISE','FM','CONV','DRUM','PLUCK','SUB','HYBR','DUST','WTDR','FMDR'];
+const SYNTH_TYPES=['SPLN','WAVE','BLOOM','RSYN','PART','NOISE','FM','CONV','DRUM','PLUCK','SUB','HYBR','DUST','WTDR','FMDR','ASMB','MOSC','HARV','REWK','VARS'];
 // Presentation order only: saved recipe IDs and per-type workspaces stay fixed.
-const SYNTH_TYPE_ORDER=[3,11,7];
-const SYNTH_FAMILIES=['','wave','bloom','resynth','additive','noise','fm','conv','drum','pluck','sub','hybrid','dust','wt','drum'];
-const SYNTH_TITLES=['SPLINE','WAVE','BLOOM','RESYNTH','PARTIALS','NOISE BANK','FM','CONVOLVE','DRUM','PLUCK','SUBHARMONIC','HYBRID','DUST','WT DRUM','FM DRUM'];
+const SYNTH_TYPE_ORDER=[3,11,7,15,16,17,18,19];
+const SYNTH_FAMILIES=['','wave','bloom','resynth','additive','noise','fm','conv','drum','pluck','sub','hybrid','dust','wt','drum','build','build','build','build','build'];
+const SYNTH_TITLES=['SPLINE','WAVE','BLOOM','RESYNTH','PARTIALS','NOISE BANK','FM','CONVOLVE','DRUM','PLUCK','SUBHARMONIC','HYBRID','DUST','WT DRUM','FM DRUM','ASSEMBLE','MOSAIC','HARVEST','REWORK','VARIATIONS'];
+const SYNTH_BUILD_SPECS=[['CUTS',1,128,1],['MIN',5,2000,1,'ms'],['MAX',10,4000,1,'ms'],['SENS',0,1,.01,'pct'],['ORDR',0,5,1,['FILE','RAND','DARK','BRIT','SOFT','LOUD']],['JOIN',1,50,.5,'ms'],['MTCH',0,1,.01,'pct'],['AVD',0,1,.01,'pct'],['RATE',.25,4,.01,'ratio'],['REV',0,1,.01,'pct'],['JITR',0,1,.01,'pct'],['NORM',0,1,.01,'pct'],['TRT',0,6,1,['TONE','RATE','REV','RSYN','HYBR','CONV','MIX']],['AMT',0,1,.01,'pct'],['GAP',0,1000,1,'ms'],['PRE',0,30,.5,'ms']];
+function synthIsBuilder(){return synthType()>=15;}
+function synthNavGroups(){return synthIsBuilder()?['SOUND','OUTPUT','ACTIONS']:['SOUND','MOTION','OUTPUT','ACTIONS'];}
 const SYNTH_ADDITIVE_SPECS=[['PART',1,32,.1],['TILT',-24,12,.5,'db'],['STRC',.25,4,.01,'ratio'],['DETN',0,30,.1,'cent'],['PHAS',0,1,.01,'pct'],['DRFT',0,1,.01,'pct'],['RATE',.01,20,0,'hz'],['DEC',0,1,.01,'pct']];
 const SYNTH_NOISE_SPECS=[['BAND',1,32,.1],['BW',.1,48,.1,'st'],['TILT',-24,12,.5,'db'],['STRC',.25,4,.01,'ratio'],['COLR',0,2,1,['WHT','WARM','DARK']],['MOVE',0,24,.1,'st'],['RATE',.01,20,0,'hz'],['LEAK',0,1,.01,'pct']];
 const SYNTH_FM_SPECS=[['ALG',0,3,1,['2OP','SER','PAR','RING']],['RAT1',.125,32,.125,'ratio'],['IDX1',0,12,.05],['RAT2',.125,32,.125,'ratio'],['IDX2',0,12,.05],['FDBK',0,.9,.01,'pct'],['DETN',0,30,.1,'cent'],['MIX',0,1,.01,'pct']];
@@ -7892,7 +8367,7 @@ function synthHybridNew(){return synthType()===11&&synthUi.data?.hybridStyle===1
 function synthHybridSourceCount(){return Math.round(synthHybridNew()?synthUi.data.transfer[8]:synthUi.data.hybridParams[1]);}
 const SYNTH_TRACE_SPECS=[['TRCE',0,3,1,['LINK','POINT','SMEAR','FREEZ']],['DENS',0,1,.01,'pct'],['LIFE',10,2000,0,'ms'],['DRFT',0,1,.01,'pct'],['JITR',0,1,.01,'pct'],['TOL',10,600,1,'centInt'],['HOLD',0,1,.01,'pct'],['SPRD',0,1,.01,'pct']];
 const SYNTH_EVENT_SPECS=[['MODE',0,4,1,['OFF','GRID','CHANC','SWELL','GROUP']],['EVTS',1,64,1],['DENS',0,1,.01,'pct'],['JITR',0,1,.01,'pct'],['SPAN',0,48,.5,'st'],['LIFE',40,4000,0,'ms'],['VAR',0,1,.01,'pct'],['PAN',0,1,.01,'pct']];
-const SYNTH_TIMING_SPECS=[['CLCK',0,1,1,['FREE','BEAT']],['BPM',1,999,1],['DIV',0,13,1,['1/1','1/2','1/2T','1/4','1/4T','1/8','1/8T','1/16','1/16T','1/32','1/32T','1/64','1/8D','1/16D']],['GATE',.05,4,.01,'pct'],['SWNG',0,.75,.01,'pct'],['',0,0,0],['',0,0,0],['',0,0,0]];
+const SYNTH_TIMING_SPECS=[['CLCK',0,1,1,['FREE','BEAT']],['BPM',1,999,1],['DIV',0,13,1,['1/1','1/2','1/2T','1/4','1/4T','1/9','1/8T','1/16','1/16T','1/32','1/32T','1/64','1/8D','1/16D']],['GATE',.05,4,.01,'pct'],['SWNG',0,.75,.01,'pct'],['',0,0,0],['',0,0,0],['',0,0,0]];
 const SYNTH_ATTACK_SPECS=[['PNCH',0,1,.01,'pct'],['HDEC',.25,4000,0,'ms'],['NDEC',1,12000,0,'ms'],['EXCT',0,1,.01,'pct'],['BIAS',-1,1,.01,'pct'],['COMP',0,1,.01,'pct'],['SNAP',0,1,.01,'pct'],['EDGE',.05,2,0,'ms']];
 const SYNTH_COLOR_SPECS=[['BITS',4,24,1],['RATE',375,48000,0,'colorHz'],['TONE',20,20000,0,'colorTone'],['MIX',0,1,.01,'pct'],['',0,0,0],['',0,0,0],['',0,0,0],['',0,0,0]];
 const SYNTH_WORK_FAMILIES=['pluck','sub','hybrid','trace','events','timing','attack','color'];
@@ -7900,13 +8375,13 @@ const SYNTH_WORK_DEFAULTS=[[110,1200,.35,.65,.08,.35,.1,8],[8,4,.25,-6,0,0,.25,0
 function synthIsDrum(){return [8,14].includes(synthType());}
 function synthEventsAvailable(){return [2,4,8,9,14].includes(synthType());}
 function synthEventsActive(){return synthEventsAvailable()&&synthUi.data?.events?.[0]>0;}
-function synthWorkshopFamily(page=synthUi.page){return page===9?'events':page===10?'trace':page===13&&synthType()!==13?'attack':synthHybridNew()?'transfer':SYNTH_FAMILIES[synthType()];}
+function synthWorkshopFamily(page=synthUi.page){if(synthIsBuilder())return 'build';return page===9?'events':page===10?'trace':page===13&&synthType()!==13?'attack':synthHybridNew()?'transfer':SYNTH_FAMILIES[synthType()];}
 function synthDuration(){return synthType()===7?(synthUi.data?.seconds||synthUi.data.values[0]):synthUi.data.values[0];}
-function synthSoundPages(){const t=synthType();return [0,...(t===7?[8]:t===11?[11]:[]),1,...(t===2||t===8||t===12||t===13||t===14||synthHybridNew()?[6]:[]),...([8,14].includes(t)?[13,14]:t===13?[13]:[]),...([2,4,5,10].includes(t)?[7]:[]),...(synthEventsAvailable()?[9,12]:[]),...(t===3&&synthUi.data?.spectral?.[0]===1?[10]:[])];}
-function synthGroup(){return [5,2,3].includes(synthUi.page)?1:synthUi.page===4?2:0;}
-function synthGroupPages(group=synthGroup()){return group===0?synthSoundPages():group===1?[5,2,3]:[4];}
+function synthSoundPages(){const t=synthType();if(synthIsBuilder())return [0,8,1,6];return [0,...(t===7?[8]:t===11?[11]:[]),1,...(t===2||t===8||t===12||t===13||t===14||synthHybridNew()?[6]:[]),...([8,14].includes(t)?[13,14]:t===13?[13]:[]),...([2,4,5,10].includes(t)?[7]:[]),...(synthEventsAvailable()?[9,12]:[]),...(t===3&&synthUi.data?.spectral?.[0]===1?[10]:[])];}
+function synthGroup(){if(synthIsBuilder())return synthUi.page===4?1:0;return [5,2,3].includes(synthUi.page)?1:synthUi.page===4?2:0;}
+function synthGroupPages(group=synthGroup()){if(synthIsBuilder())return group===0?synthSoundPages():[4];return group===0?synthSoundPages():group===1?[5,2,3]:[4];}
 function synthNav(){synthUi.groupMemory[synthGroup()]=synthUi.page;synthUi.selection=synthGroup();synthUi.overlay='nav';resetParameterEncoderMotion();}
-function selectSynthGroup(){const group=synthUi.selection;if(group===3){synthUi.overlay='actions';synthUi.selection=0;return;}const pages=synthGroupPages(group);synthUi.page=pages.includes(synthUi.groupMemory[group])?synthUi.groupMemory[group]:pages[0];synthUi.overlay='';resetParameterEncoderMotion();}
+function selectSynthGroup(){const group=synthUi.selection;if(group===synthNavGroups().length-1){synthUi.overlay='actions';synthUi.selection=0;return;}const pages=synthGroupPages(group);synthUi.page=pages.includes(synthUi.groupMemory[group])?synthUi.groupMemory[group]:pages[0];synthUi.overlay='';resetParameterEncoderMotion();}
 function rememberSynthEditor(){
     const d=synthUi.data;if(!d?.open)return;
     synthUi.groupMemory[synthGroup()]=synthUi.page;
@@ -7922,19 +8397,20 @@ function restoreSynthEditor(){
     synthUi.amount=clamp(v[5],0,1);const limit=synthLimits()[synthUi.row];synthUi.low=clamp(v[6],-limit,limit);synthUi.high=clamp(v[7],synthUi.low,limit);synthUi.keepEnds=Boolean(v[8]);synthUi.editorRaw='';
 }
 function synthContext(){return state.view==='synth'||(state.view==='library'&&Boolean(synthUi.browserTarget));}
-function openSynthBrowser(which){if(which.startsWith('hybrid'))synthUi.page=11;synthUi.browserTarget=which;synthUi.overlay='';synthCommand('preview',0);setParam('preview_stop',1);state.libraryLane=state.lane;state.capturesDirectory=String(getParam('captures_directory',state.capturesDirectory)||'');scanLibrary(LIBRARY_HOME);state.view='library';rebuildLedQueue();}
+function openSynthBrowser(which){if(which.startsWith('build_'))synthUi.page=8;if(which.startsWith('hybrid'))synthUi.page=11;synthUi.browserTarget=which;synthUi.overlay='';synthCommand('preview',0);setParam('preview_stop',1);state.libraryLane=state.lane;state.capturesDirectory=String(getParam('captures_directory',state.capturesDirectory)||'');scanLibrary(LIBRARY_HOME);state.view='library';rebuildLedQueue();}
 function returnSynthBrowser(){setParam('preview_stop',1);synthUi.browserTarget='';state.view='synth';readSynth();resetParameterEncoderMotion();rebuildLedQueue();}
 function synthType(){return synthUi.data?.type||0;}
-function synthPageIds(){return [...synthSoundPages(),5,2,3,4];}
+function synthPageIds(){return synthIsBuilder()?[...synthSoundPages(),4]:[...synthSoundPages(),5,2,3,4];}
 function moveSynthPage(delta){const pages=synthGroupPages(),index=Math.max(0,pages.indexOf(synthUi.page));synthUi.page=pages[clamp(index+Math.sign(delta),0,pages.length-1)];resetParameterEncoderMotion();}
-function synthRowNames(){if(synthHybridNew())return ['PITCH','ENVELOPE','COLOUR','LEVEL'];if(synthType()===13)return ['PITCH','TABLE','TONE','LEVEL'];if(synthType()===12)return ['DENSITY','SIZE','TONE','LEVEL'];if(synthIsDrum())return synthEventsActive()?['PITCH','DENSITY','LIFETIME','LEVEL']:['RESERVED','RESERVED','RESERVED','LEVEL'];return [['PITCH','POINTS','EVOLUTION','LEVEL'],['PITCH','PWIDTH','CUTOFF','LEVEL'],['PITCH','PARTIALS','SPACING','LEVEL'],['PITCH','BLUR','SMOOTH','LEVEL'],['PITCH','COUNT','STRETCH','LEVEL'],['PITCH','BANDWIDTH','MOTION','LEVEL'],['PITCH','INDEX 1','INDEX 2','LEVEL'],['RESERVED','RESERVED','RESERVED','LEVEL'],['RESERVED','RESERVED','RESERVED','LEVEL'],['PITCH','DAMPING','BRIGHTNESS','LEVEL'],['PITCH','SUB BALANCE','TILT','LEVEL'],['PITCH','DENSITY','MUTATION','LEVEL']][synthType()];}
+function synthRowNames(){if(synthIsBuilder())return ['RESERVED','RESERVED','RESERVED','LEVEL'];if(synthHybridNew())return ['PITCH','ENVELOPE','COLOUR','LEVEL'];if(synthType()===13)return ['PITCH','TABLE','TONE','LEVEL'];if(synthType()===12)return ['DENSITY','SIZE','TONE','LEVEL'];if(synthIsDrum())return synthEventsActive()?['PITCH','DENSITY','LIFETIME','LEVEL']:['RESERVED','RESERVED','RESERVED','LEVEL'];return [['PITCH','POINTS','EVOLUTION','LEVEL'],['PITCH','PWIDTH','CUTOFF','LEVEL'],['PITCH','PARTIALS','SPACING','LEVEL'],['PITCH','BLUR','SMOOTH','LEVEL'],['PITCH','COUNT','STRETCH','LEVEL'],['PITCH','BANDWIDTH','MOTION','LEVEL'],['PITCH','INDEX 1','INDEX 2','LEVEL'],['RESERVED','RESERVED','RESERVED','LEVEL'],['RESERVED','RESERVED','RESERVED','LEVEL'],['PITCH','DAMPING','BRIGHTNESS','LEVEL'],['PITCH','SUB BALANCE','TILT','LEVEL'],['PITCH','DENSITY','MUTATION','LEVEL']][synthType()];}
 function synthRowLabel(row){return synthType()===6&&[1,2].includes(row)?'IDX'+row:synthRowNames()[row].slice(0,4);}
-function synthLimits(){return [[24,16,4,24],[24,.45,4,24],[24,7,4,24],[24,1,1,24],[24,31,2,24],[24,4,24,24],[24,12,12,24],[24,1,1,24],[24,1,1,24],[24,1,1,24],[24,1,12,24],[24,1,1,24],[4,4,4,24],[24,1,1,24],[24,1,1,24]][synthType()];}
-function synthCurveAvailable(row){if((synthType()===7||(synthIsDrum()&&!synthEventsActive()))&&row!==3)return false;return !(synthType()===1&&row===1&&synthUi.data.osc[0]!==3)&&!(synthType()===6&&row===2&&synthUi.data.fmOsc[0]===0);}
+function synthLimits(){if(synthIsBuilder())return [24,1,1,24];return [[24,16,4,24],[24,.45,4,24],[24,7,4,24],[24,1,1,24],[24,31,2,24],[24,4,24,24],[24,12,12,24],[24,1,1,24],[24,1,1,24],[24,1,1,24],[24,1,12,24],[24,1,1,24],[4,4,4,24],[24,1,1,24],[24,1,1,24]][synthType()];}
+function synthCurveAvailable(row){if(synthIsBuilder())return false;if((synthType()===7||(synthIsDrum()&&!synthEventsActive()))&&row!==3)return false;return !(synthType()===1&&row===1&&synthUi.data.osc[0]!==3)&&!(synthType()===6&&row===2&&synthUi.data.fmOsc[0]===0);}
 function synthModActive(){const m=synthUi.data?.mod;return m&&m[2]>0&&m[3]>0&&synthCurveAvailable(m[3]-1);}
 function synthToneActive(){const d=synthUi.data,c=d.curves[2];return d.osc[4]<19999||(synthModActive()&&d.mod[3]===3)||c.slice(1).some((p,i)=>(c[0]&(1<<i))&&p[1]<0);}
 function synthDetailAvailable(family,field){
     const d=synthUi.data;
+    if(family==='build'){if(field===6)return synthType()===16;if([12,13].includes(field))return synthType()===19;if([1,3,4,15].includes(field)&&synthType()===19)return false;if(field===7)return synthType()===16||([15,18].includes(synthType())&&synthUi.data.build[4]===1);return field<16;}
     if(family==='transfer')return field<15;
     if(family==='dust')return !(field===8&&d.dustParams[0]===2)&&!(field===9&&d.dustParams[0]===5&&d.dustParams[8]===0)&&!(field===11&&d.dustParams[0]!==5);
     if(family==='wave')return (field!==1||d.osc[0]===3)&&(field!==5||synthToneActive());
@@ -7959,6 +8435,7 @@ function synthDetailAvailable(family,field){
     return synthModActive();
 }
 function synthSetupAvailable(field){
+    if(synthIsBuilder())return ![3,4].includes(field);
     if(field===13&&synthHybridNew())return synthUi.data.transfer[13]>0||(synthModActive()&&synthUi.data.mod[0]===4);
     const d=synthUi.data;if(field===13&&synthType()===10)return d.values[2]>0||d.sub[4]>0||d.sub[5]>0||(synthModActive()&&d.mod[0]===4);if(field===13&&(synthType()>=9||synthEventsActive()||(synthType()===3&&d.spectral[0]===1&&(d.trace[0]>0||d.trace[1]<1||d.trace[3]>0||d.trace[7]>0))))return true;
     if(field===2&&synthType()===9&&d.plucked[7]===0&&(!synthEventsActive()||d.events[7]===0))return false;
@@ -7971,7 +8448,7 @@ function synthSetupAvailable(field){
     if(field===13&&synthType()===4&&d.additive[3]===0&&d.additive[4]===0&&d.additive[5]===0&&d.values[2]===0&&!(synthModActive()&&d.mod[0]===4))return false;
     return true;
 }
-function synthSpecs(family){if(family==='transfer'){const specs=SYNTH_TRANSFER_SPECS.map(v=>[...v]);for(const f of [9,10,11])specs[f][2]=(synthUi.data?.transfer?.[8]||2)-1;return specs;}if(family==='wt')return SYNTH_WT_SPECS;if(family==='dust')return SYNTH_DUST_SPECS;const work={pluck:SYNTH_PLUCK_SPECS,sub:SYNTH_SUB_SPECS,hybrid:SYNTH_HYBRID_SPECS,trace:SYNTH_TRACE_SPECS,events:SYNTH_EVENT_SPECS,timing:SYNTH_TIMING_SPECS,attack:synthAttackSpecs(),color:SYNTH_COLOR_SPECS};if(work[family])return work[family];return family==='wave'?SYNTH_WAVE_SPECS:family==='bloom'?SYNTH_BLOOM_SPECS:family==='resynth'?SYNTH_RESYNTH_SPECS:family==='additive'?SYNTH_ADDITIVE_SPECS:family==='noise'?SYNTH_NOISE_SPECS:family==='fm'?SYNTH_FM_SPECS:family==='conv'?SYNTH_CONV_SPECS:family==='drum'?synthDrumSpecs():SYNTH_MOD_SPECS;}
+function synthSpecs(family){if(family==='build')return SYNTH_BUILD_SPECS;if(family==='transfer'){const specs=SYNTH_TRANSFER_SPECS.map(v=>[...v]);for(const f of [9,10,11])specs[f][2]=(synthUi.data?.transfer?.[8]||2)-1;return specs;}if(family==='wt')return SYNTH_WT_SPECS;if(family==='dust')return SYNTH_DUST_SPECS;const work={pluck:SYNTH_PLUCK_SPECS,sub:SYNTH_SUB_SPECS,hybrid:SYNTH_HYBRID_SPECS,trace:SYNTH_TRACE_SPECS,events:SYNTH_EVENT_SPECS,timing:SYNTH_TIMING_SPECS,attack:synthAttackSpecs(),color:SYNTH_COLOR_SPECS};if(work[family])return work[family];return family==='wave'?SYNTH_WAVE_SPECS:family==='bloom'?SYNTH_BLOOM_SPECS:family==='resynth'?SYNTH_RESYNTH_SPECS:family==='additive'?SYNTH_ADDITIVE_SPECS:family==='noise'?SYNTH_NOISE_SPECS:family==='fm'?SYNTH_FM_SPECS:family==='conv'?SYNTH_CONV_SPECS:family==='drum'?synthDrumSpecs():SYNTH_MOD_SPECS;}
 function synthDrumSpecs(){
     const m=synthUi.data?.drums?.[0]||0,s=SYNTH_DRUM_SPECS.map(v=>[...v]);
     if(synthType()===8)s[0][2]=9;
@@ -8015,7 +8492,7 @@ function synthLegacyAttack(data){const m=data.drums?.[0]||0,decay=data.drums?.[2
  if(m===5){a[0]=.58;a[2]=decay;a[3]=.58;}
  return a;
 }
-function synthDetailValues(family){const d=synthUi.data;if(family==='transfer')return d.transfer;if(family==='wt')return d.wt;if(family==='dust')return d.dustParams;const work={pluck:d.plucked,sub:d.sub,hybrid:d.hybridParams,trace:d.trace,events:d.events,timing:d.timing,attack:d.drumExtra,color:d.drumColor};if(work[family])return work[family];return family==='wave'?d.osc:family==='bloom'?d.packets:family==='resynth'?d.spectral:family==='additive'?d.additive:family==='noise'?d.noise:family==='fm'?d.fmOsc:family==='conv'?d.conv:family==='drum'?d.drums:d.mod;}
+function synthDetailValues(family){const d=synthUi.data;if(family==='build')return d.build;if(family==='transfer')return d.transfer;if(family==='wt')return d.wt;if(family==='dust')return d.dustParams;const work={pluck:d.plucked,sub:d.sub,hybrid:d.hybridParams,trace:d.trace,events:d.events,timing:d.timing,attack:d.drumExtra,color:d.drumColor};if(work[family])return work[family];return family==='wave'?d.osc:family==='bloom'?d.packets:family==='resynth'?d.spectral:family==='additive'?d.additive:family==='noise'?d.noise:family==='fm'?d.fmOsc:family==='conv'?d.conv:family==='drum'?d.drums:d.mod;}
 function synthDetailValue(family,field){
     const spec=synthSpecs(family)[field],v=synthDetailValues(family)[field],format=spec[4];
     if(family==='mod'&&field===3)return ['OFF',...synthRowNames().map((_,row)=>synthRowLabel(row))][Math.round(v)];
@@ -8066,6 +8543,15 @@ function synthLockEntries(){
     return result;
 }
 function synthActions(){
+    if(synthIsBuilder()) {
+      const entries=SYNTH_ACTIONS.map((title,id)=>({title,id})).filter(e=>[0,1,2,3,4,5,6,10].includes(e.id));
+      entries[1].title=synthUi.data?.preview?'PREVIEW OFF':'PREVIEW ON';
+      entries.find(e=>e.id===4).title='SAVE & LOAD L'+state.lane;
+      entries.unshift({title:[15,16].includes(synthType())?'PICK FILE / FOLDER':'PICK SOURCE WAV',id:40});
+      if(synthType()===16||synthType()===19)entries.splice(1,0,{title:synthType()===16?'PICK TARGET WAV':'PICK IMPULSE WAV',id:41});
+      if(synthUi.data?.slices)entries.splice(2,0,{title:'AUDITION SLICE '+synthUi.data.slice,id:42});
+      return entries;
+    }
     const entries=SYNTH_ACTIONS.map((title,id)=>({title,id}));
     entries[1].title=synthUi.data?.preview?'PREVIEW OFF':'PREVIEW ON';entries[4].title='SAVE & LOAD L'+state.lane;
     if(synthIsDrum())entries.unshift({title:synthType()===14?'FM DRUM START':'DRUM START',id:24});
@@ -8102,12 +8588,12 @@ function drawSynthSpectrum(){
 }
 
 function decodeSynthRecipe(hex,data){
-    if(typeof hex!=='string'||![1784,1976,2144,2176,2512,2576,2648,2712,2816,2952,3016].includes(hex.length)||!/^[0-9a-f]+$/.test(hex))return false;
+    if(typeof hex!=='string'||![2944,1784,1976,2144,2176,2512,2576,2648,2712,2816,2952,3016].includes(hex.length)||!/^[0-9a-f]+$/.test(hex))return false;
     const bytes=Uint8Array.from(hex.match(/../g).map(s=>parseInt(s,16))),view=new DataView(bytes.buffer);let at=0,crc=2166136261;
     for(let i=0;i<bytes.length-4;++i)crc=Math.imul(crc^bytes[i],16777619)>>>0;
     if(crc!==view.getUint32(bytes.length-4,true))return false;
     const uint=()=>{const v=view.getUint32(at,true);at+=4;return v;},scalar=()=>{const v=view.getFloat32(at,true);at+=4;return v;},array=n=>Array.from({length:n},scalar);
-    const version=uint();if(!((version===2&&bytes.length===892)||(version===3&&bytes.length===988)||(version===4&&bytes.length===1072)||(version===5&&bytes.length===1088)||(version===6&&bytes.length===1256)||(version===7&&bytes.length===1288)||(version===8&&bytes.length===1324)||(version===9&&bytes.length===1356)||(version===10&&bytes.length===1408)||(version===11&&bytes.length===1508)||(version===12&&bytes.length===1408)||(version===13&&bytes.length===1476)))return false;data.type=uint();if(data.type<0||data.type>14||(version===13&&data.type!==11)||(version===12&&data.type!==14)||(version===11&&data.type!==13)||(version===10&&data.type>12)||(version<10&&data.type>11)||(version<=5&&data.type>8)||(version===2&&data.type>3)||(version===3&&data.type>6))return false;data.seed=uint();data.locks=uint();data.scale=uint();data.values=array(13);
+    const version=uint();if(!((version===2&&bytes.length===892)||(version===3&&bytes.length===988)||(version===4&&bytes.length===1072)||(version===5&&bytes.length===1088)||(version===6&&bytes.length===1256)||(version===7&&bytes.length===1288)||(version===8&&bytes.length===1324)||(version===9&&bytes.length===1356)||(version===10&&bytes.length===1408)||(version===11&&bytes.length===1508)||(version===12&&bytes.length===1408)||(version===13&&bytes.length===1476)||(version===14&&bytes.length===1472)))return false;data.type=uint();if(data.type<0||data.type>19||(version===14&&data.type<15)||(version<14&&data.type>14)||(version===13&&data.type!==11)||(version===12&&data.type!==14)||(version===11&&data.type!==13)||(version===10&&data.type>12)||(version<10&&data.type>11)||(version<=5&&data.type>8)||(version===2&&data.type>3)||(version===3&&data.type>6))return false;data.seed=uint();data.locks=uint();data.scale=uint();data.values=array(13);
     data.curves=Array.from({length:4},()=>[uint(),...Array.from({length:8},()=>[scalar(),scalar(),uint()])]);
     const low=uint(),high=uint();data.protected=Array.from({length:62},(_,i)=>((i<32?low>>>i:high>>>(i-32))&1)?'1':'0').join('');
     data.osc=array(7);data.packets=array(16);data.mod=array(7);data.spectral=array(8);const ratios=Array.from({length:4},()=>array(8)),partials=Array.from({length:4},()=>array(8));
@@ -8132,6 +8618,7 @@ function decodeSynthRecipe(hex,data){
     else{data.wt=[...SYNTH_WT_DEFAULTS];data.wtProtected='11'+'0'.repeat(22);}
     data.hybridStyle=0;data.hybridLocks=0x5f98;data.transfer=[...SYNTH_TRANSFER_DEFAULTS];
     if(version===13){data.hybridStyle=uint();data.hybridLocks=uint();data.transfer=array(15);if(data.hybridStyle>1||data.hybridLocks>32767)return false;}
+    if(version===14)data.build=array(16);
     return at===bytes.length-4;
 }
 function readSynth(){
@@ -8142,7 +8629,7 @@ function readSynth(){
         ||!Array.isArray(d.curves)||d.curves.length!==4
         ||!d.curves.every(c=>Array.isArray(c)&&c.length===9&&c.slice(1).every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))))return;
     d.hybridStyle=d.hybridStyle??0;d.transfer=d.transfer||[...SYNTH_TRANSFER_DEFAULTS];d.hybridLocks=d.hybridLocks??0x5f98;
-    d.type=d.type??0;if(!Number.isInteger(d.type)||d.type<0||d.type>14)return;
+    d.type=d.type??0;if(!Number.isInteger(d.type)||d.type<0||d.type>19)return;
     if(Array.isArray(d.drums)&&d.drums.length===12)d.drums=[...d.drums,0,.6,.4,.7];
     for(const [i,key] of ['plucked','sub','hybridParams','trace','events','timing','drumExtra','drumColor'].entries())d[key]=d[key]||[...SYNTH_WORK_DEFAULTS[i]];
     d.workProtected=d.workProtected||Array.from({length:64},(_,i)=>[0,8,9,16,17,24,32,33,40,41,42,43,44,54,55,56,57,58,59].includes(i)?'1':'0').join('');d.inputs=Array.isArray(d.inputs)?d.inputs:[];
@@ -8151,6 +8638,7 @@ function readSynth(){
         if(d[key]!==undefined&&!validArray(d[key],specs.length))return;
     }
     if(!validArray(d.transfer,15))return;
+    if(d.type>=15&&!validArray(d.build,16))return;
     d.wt=d.wt||[...SYNTH_WT_DEFAULTS];d.wtProtected=d.wtProtected||'11'+'0'.repeat(22);if(!validArray(d.wt,24))return;
     d.dustParams=d.dustParams||[...SYNTH_DUST_DEFAULTS];d.dustProtected=d.dustProtected||'100000000000';if(!validArray(d.dustParams,12))return;
     d.osc=d.osc||[0,.5,0,0,20000,0,0];d.packets=d.packets||[0,0,8,150,.2,10,20,120,.2,.2,.2,0,.1,0,0,1];d.mod=d.mod||[0,.5,0,1,0,0,0];d.spectral=d.spectral||[0,0,0,1,0,0,24,-96];
@@ -8194,6 +8682,7 @@ function synthPad(index,pressed){
     const logical=synthPadIndex(index),row=Math.floor(logical/8),point=logical%8;
     if(synthUi.overlay==='name'){
         nameEditorPad(synthUi,index);
+    }else if(synthIsBuilder()&&!synthUi.overlay){const slice=Math.floor(((synthUi.data?.slice||1)-1)/32)*32+logical+1;if(slice<=(synthUi.data?.slices||0))synthCommand('slice',slice);return;
     }else if(!synthUi.overlay&&synthUi.page===7&&[2,4,5,10].includes(synthType())){synthSpectrumPad(row,point);
     }else if(!synthUi.overlay){
         if(!synthCurveAvailable(row)){synthCommand('select',row+','+point);synthUi.page=2;rebuildLedQueue();return;}
@@ -8214,6 +8703,7 @@ function synthPad(index,pressed){
 function synthPadColor(index){
     if(synthUi.overlay==='name')return synthPadIndex(index)>=26?BrightOrange:White;
     const logical=synthPadIndex(index),row=Math.floor(logical/8),point=logical%8;
+    if(synthIsBuilder()){const n=Math.floor(((synthUi.data?.slice||1)-1)/32)*32+logical+1;return n>(synthUi.data?.slices||0)?Black:n===synthUi.data.slice?Cyan:ScaleNoteGrey;}
     if(synthUi.page===7&&[2,4,5,10].includes(synthType())){const d=synthUi.data;return row===d.spectrum&&point===d.component?Cyan:(d.partial_masks[row]&(1<<point))&&synthComponentActive(row,point)?[BrightYellow,NeonGreen,Purple,BrightOrange][row]:ScaleNoteGrey;}
     if(row===synthUi.row&&point===synthUi.point)return Cyan;
     if(!synthCurveAvailable(row))return Black;
@@ -8250,7 +8740,7 @@ function synthCurveControlAvailable(index){
 }
 function drawSynth(){
     rememberSynthEditor();clearDisplay();const d=synthUi.data;if(!d){print(1,0,'PROCESS NOT READY',1);return;}
-    if(synthUi.overlay==='nav'){drawSynthList('PROCESS GROUPS',['SOUND','MOTION','OUTPUT','ACTIONS'],synthUi.selection,'CLICK SELECT  BACK');return;}
+    if(synthUi.overlay==='nav'){drawSynthList('PROCESS GROUPS',synthNavGroups(),synthUi.selection,'CLICK SELECT  BACK');return;}
     if(synthUi.overlay==='actions'){
         const actions=synthActions().map(entry=>entry.title);
         drawSynthList('PROCESS ACTIONS',actions,synthUi.selection,'CLICK SELECT  BACK');return;
@@ -8263,10 +8753,11 @@ function drawSynth(){
         return;
     }
     const pages=synthGroupPages(),titles=['PROCESS SETUP',SYNTH_TITLES[synthType()],'CURVE '+synthRowNames()[synthUi.row],'RANDOM','PREVIEW','PROCESS MOD',synthType()===13?'WT OSC':synthType()===14?'FM SHAPE':synthType()===8?'DRUM DETAIL':synthType()===12?'DUST DETAIL':synthHybridNew()?'HYBRID ROUTE':'BLOOM VAR',(synthType()===2?'SPECTRUM '+String.fromCharCode(65+d.spectrum):(synthType()===10?(d.spectrum<2?'HARM ':'SUBS '):synthType()===4?'PART ':'BANDS ')+(synthType()===10?d.spectrum%2*8+1:d.spectrum*8+1)+'-'+(synthType()===10?d.spectrum%2*8+8:d.spectrum*8+8)),'CONV FILES','PROCESS EVENTS','RSYN TRACE','HYBRID FILES','EVENT VAR',synthType()===13?'WT SHAPE':synthType()===14?'FM ATTACK':'DRUM ATTACK',synthType()===14?'FM COLOR':'DRUM COLOR'];
+    if(synthIsBuilder()){titles[6]='BUILD VARIATION';titles[8]='BUILD FILES';}
     drawTitleWithFraction(titles[synthUi.page],(pages.indexOf(synthUi.page)+1)+'/'+pages.length);
     drawRect(0,8,128,1,1);
     if(synthUi.page===11){for(let i=0;i<4;++i){print(1,12+i*11,String.fromCharCode(65+i),1);print(13,12+i*11,String(d.inputs[i]||'NOT SELECTED').slice(0,19),1);}print(1,57,'CLICK: PICK FILES',1);return;}
-    if(synthUi.page===8){print(1,11,'PRIMARY',1);print(1,22,String(d.primary||'NOT SELECTED').slice(0,21),1);print(1,34,'IMPULSE',1);print(1,45,String(d.impulse||'NOT SELECTED').slice(0,21),1);print(1,57,'CLICK: PICK FILES',1);return;}
+    if(synthUi.page===8){print(1,11,synthIsBuilder()?'SOURCE':'PRIMARY',1);print(1,22,String(d.primary||'NOT SELECTED').slice(0,21),1);if(!synthIsBuilder()||synthType()===16||(synthType()===19&&d.build[12]===5)){print(1,34,synthType()===16?'TARGET':'IMPULSE',1);print(1,45,String(d.impulse||'NOT SELECTED').slice(0,21),1);}print(1,57,'CLICK: PICK FILES',1);return;}
     if(synthUi.page===0){
         [-1,0,1,2,3,4,5,13].forEach((f,i)=>{if(!synthSetupAvailable(f))drawReservedParameterCell(i,true);else drawSynthCell(i,f===-1?'TYPE':f===13?'SEED':f===0&&synthType()===7?'MAX':SYNTH_FIELDS[f],synthFieldValue(f,f===13?d.seed:d.values[f]));});
     }else if(synthUi.page===14){
@@ -8302,6 +8793,11 @@ function drawSynth(){
             print(i*32+3,40,labels[i],1);print(i*32+3,51,values[i].slice(0,5),1);
         }
         return;
+    }else if(synthIsBuilder()&&synthUi.page===4){
+        for(let i=0;i<(d.wave?.length||0);++i){const p=d.wave[i];drawRect(i+8,Math.round(22-p[1]*8),1,Math.max(1,Math.round((p[1]-p[0])*8)),1);}
+        if(d.slices)drawRect(Math.round(8+d.slicePos*111),12,1,21,1);
+        print(3,37,'1 SLIC',1);print(3,46,(d.slice||1)+'/'+(d.slices||0),1);
+        print(60,37,'PADS',1);print(60,46,'PLAY',1);print(91,37,'8 LOOP',1);print(99,46,d.values[12]?'ON':'OFF',1);
     }else if(synthUi.page===3){
         [['AMT',Math.round(synthUi.amount*100)+'%'],['ROW',synthRowLabel(synthUi.row)],['MIN',synthUi.low.toFixed(1)],['MAX',synthUi.high.toFixed(1)],['ENDS',synthUi.keepEnds?'KEEP':'FREE']].forEach(([l,v],i)=>drawSynthCell(i,l,v));
         for(let i=5;i<8;++i)drawReservedParameterCell(i,true);
@@ -8324,6 +8820,7 @@ function adjustSynth(index,delta){
         :'synth_'+synthUi.page+'_'+synthUi.row+'_'+synthUi.point+'_'+index;
     delta=parameterEncoderDelta(index,motionKey,delta);if(!delta)return;synthUi.notice='';
     if(synthUi.page===8||synthUi.page===11)return;
+    if(synthIsBuilder()&&synthUi.page===4){if(index===0)synthCommand('slice_select',clamp((d.slice||1)+delta,1,Math.max(1,d.slices||0)));if(index===7)synthCommand('edit','12,'+clamp(d.values[12]+Math.sign(delta),0,1));return;}
     if(synthUi.page===0){
         if(index===0){
             const position=SYNTH_TYPE_ORDER.indexOf(synthType());
@@ -8351,6 +8848,11 @@ function adjustSynth(index,delta){
     }else if(synthUi.page===2&&index>=4&&index<7){
         const p=d.curves[synthUi.row][synthUi.point+1],field=index-4;
         synthCommand('point_edit',[synthUi.row,synthUi.point,field,p[field]+delta*([.005,synthUi.row===0?1:synthLimits()[synthUi.row]<2?.01:.1,1][field])].join(','));
+    }else if(synthIsBuilder()&&synthUi.page===4){
+        drawSynthCell(0,'SLIC',(d.slice||1)+'/'+(d.slices||0));drawSynthCell(7,'LOOP',d.values[12]?'ON':'OFF');
+        for(let i=0;i<(d.wave?.length||0);++i){const p=d.wave[i];drawRect(i+8,Math.round(35-p[1]*8),1,Math.max(1,Math.round((p[1]-p[0])*8)),1);}
+        if(d.slices)drawRect(Math.round(8+d.slicePos*111),25,1,21,1);
+        print(3,48,'PADS: AUDITION SLICE',1);
     }else if(synthUi.page===3){
         const limit=synthLimits()[synthUi.row];
         if(index===0)synthUi.amount=clamp(synthUi.amount+delta*.01,0,1);
@@ -8376,6 +8878,8 @@ function synthAction(){
     if(action===24)synthCommand('drum_start');
     if(action===25)synthCommand('wt_start');
     if(action===26)synthCommand('hybrid_upgrade');
+    if(action===40||action===41){openSynthBrowser(action===40?'build_input':'build_target');return;}
+    if(action===42)synthCommand('slice',synthUi.data?.slice||1);
     if(action>=20&&action<=23){openSynthBrowser('hybrid'+(action-20));return;}
     if(action===13||action===14){openSynthBrowser(action===13?'primary':'impulse');return;}
     if(action===12){synthCommand('source');synthUi.notice=String(getParam('last_error',''));}
@@ -8385,6 +8889,7 @@ function handleSynthMidi(status,number,value){
     if(state.view==='library'&&synthUi.browserTarget){
         if([0x80,0x90,0xa0].includes(status)&&MovePads.includes(number))return true;
         if(status!==0xb0)return false;
+        if(number===MoveCapture&&synthUi.browserTarget==='build_input'){if(value>0&&[15,16].includes(synthType())&&state.libraryDir!==LIBRARY_HOME){setParamBlocking('synth_build_input_file',state.libraryDir);returnSynthBrowser();}return true;}
         if(number===MoveRecord||number===MoveRecordAlt||MoveTracks.includes(number))return true;
         if(number===MoveMenu&&value>0){returnSynthBrowser();return true;}
         if(number===MoveBack&&value>0&&state.libraryDir===LIBRARY_HOME){returnSynthBrowser();return true;}
@@ -8409,7 +8914,7 @@ function handleSynthMidi(status,number,value){
     if(number===MoveMainKnob){
         const delta=decodeDelta(value);
         if(synthUi.overlay==='name')synthUi.cursor=clamp(synthUi.cursor+delta,0,synthUi.name.length);
-        else if(synthUi.overlay)synthUi.selection=clamp(synthUi.selection+delta,0,synthUi.overlay==='locks'?synthLockEntries().length-1:synthUi.overlay==='nav'?3:synthActions().length-1);
+        else if(synthUi.overlay)synthUi.selection=clamp(synthUi.selection+delta,0,synthUi.overlay==='locks'?synthLockEntries().length-1:synthUi.overlay==='nav'?synthNavGroups().length-1:synthActions().length-1);
         else moveSynthPage(delta);return true;
     }
     if(value<=0)return [MoveBack,MoveMenu,MoveMainButton,MoveUp,MoveDown,MoveLeft,MoveRight,MoveLoop,MoveUndo,MoveMute].includes(number);
@@ -8429,11 +8934,11 @@ function handleSynthMidi(status,number,value){
     }
     if(number===MoveUp||number===MoveDown||number===MoveLeft||number===MoveRight){
         const delta=number===MoveUp||number===MoveLeft?-1:1;
-        if(['actions','locks','nav'].includes(synthUi.overlay))synthUi.selection=clamp(synthUi.selection+delta,0,synthUi.overlay==='locks'?synthLockEntries().length-1:synthUi.overlay==='nav'?3:synthActions().length-1);
+        if(['actions','locks','nav'].includes(synthUi.overlay))synthUi.selection=clamp(synthUi.selection+delta,0,synthUi.overlay==='locks'?synthLockEntries().length-1:synthUi.overlay==='nav'?synthNavGroups().length-1:synthActions().length-1);
         else if(!synthUi.overlay)moveSynthPage(delta);return true;
     }
     if(number===MoveLoop){
-        if(state.shiftHeld){if(!synthUi.overlay){if(synthUi.amount>0){synthCommand('mutate',synthUi.amount);synthCommand('render');synthUi.notice='RANDOM + RENDER';}else synthUi.notice='RANDOM AMT IS ZERO';}}
+        if(state.shiftHeld){if(!synthUi.overlay){if(synthIsBuilder()){synthCommand('seed_next');synthCommand('render');synthUi.notice='NEW SEED + RENDER';}else if(synthUi.amount>0){synthCommand('mutate',synthUi.amount);synthCommand('render');synthUi.notice='RANDOM + RENDER';}else synthUi.notice='RANDOM AMT IS ZERO';}}
         else synthCommand('preview',synthUi.data?.preview?0:1);return true;
     }
     if(number===MoveUndo||number===MoveMute)return true;
@@ -8547,8 +9052,14 @@ function customMidiDraft(change) {
     if(next[3]===2){next[2]=-1;next[7]=3;}
     customMidiSet('draft',next.join(','));
 }
-function customMidiGroups() {return [...new Set(thruMidi.MIDI_PARAMETERS.map(p=>p.group))];}
-function customMidiParameters(group) {return thruMidi.MIDI_PARAMETERS.filter(p=>p.group===group);}
+const CUSTOM_MIDI_GROUPS=[...new Set(thruMidi.MIDI_PARAMETERS.map(p=>p.group))];
+const CUSTOM_MIDI_BY_GROUP=new Map(CUSTOM_MIDI_GROUPS.map(group=>[group,[]]));
+for(const parameter of thruMidi.MIDI_PARAMETERS)CUSTOM_MIDI_BY_GROUP.get(parameter.group).push(parameter);
+const CUSTOM_MIDI_EMPTY=[];
+const CUSTOM_MIDI_PICKER_ROOT=['Engine page slot','Controller command',...CUSTOM_MIDI_GROUPS];
+const CUSTOM_MIDI_PICKER_ROWS=new Map();
+function customMidiGroups(){return CUSTOM_MIDI_GROUPS;}
+function customMidiParameters(group){return CUSTOM_MIDI_BY_GROUP.get(group)||CUSTOM_MIDI_EMPTY;}
 function customMidiDraftTarget() {
     const b=customMidiUi.data?.draft;if(!b)return null;
     if(b[3]===0)return thruMidi.MIDI_BY_ID.get(b[4])||null;
@@ -8561,8 +9072,7 @@ function drawCustomMidiEdit() {
     customMidiTitle((d.index<0?'NEW MAP':'MAP '+(d.index+1))+' '+names[tab],(tab+1)+'/3');
     const p=customMidiDraftTarget();let cells,footer;
     if(tab===0){
-        const groups=customMidiGroups(),group=b[3]===0?p?.group:'',params=customMidiParameters(group);
-        void groups;void params;
+        const group=b[3]===0?p?.group:'';
         cells=[['PART',CUSTOM_PARTS[b[2]+1]],['BIND',['PARAM','SLOT','CMD'][b[3]]],
             b[3]===0?['GROUP',group]:null,b[3]===0?['PARAM',p?(SHORT_LABELS[p.key]||p.short_name||p.name).trim():'---']:b[3]===2?['CMD',b[4]+1]:null,
             b[3]===1?['EPAGE',b[5]+1]:null,b[3]===1?['KNOB',b[6]+1]:null,null,null];
@@ -8580,10 +9090,13 @@ function drawCustomMidiEdit() {
     print(1,57,customMidiFooter(customMidiEditable()?footer:'FACTORY: COPY TO EDIT').slice(0,21),1);
 }
 function customMidiPickerRows() {
-    if(!customMidiUi.pickerTier)return ['Engine page slot','Controller command',...customMidiGroups()];
-    return customMidiUi.pickerGroup==='Commands'?CUSTOM_COMMANDS:customMidiParameters(customMidiUi.pickerGroup).map(p=>p.name);
+    if(!customMidiUi.pickerTier)return CUSTOM_MIDI_PICKER_ROOT;
+    const group=customMidiUi.pickerGroup;if(group==='Commands')return CUSTOM_COMMANDS;
+    if(!CUSTOM_MIDI_PICKER_ROWS.has(group))CUSTOM_MIDI_PICKER_ROWS.set(group,customMidiParameters(group).map(p=>p.name));
+    return CUSTOM_MIDI_PICKER_ROWS.get(group);
 }
-function drawCustomMidiPicker() {
+function drawCustomMidiPicker(){return cachedPanel('drawCustomMidiPicker',renderCustomMidiPicker);}
+function renderCustomMidiPicker() {
     clearDisplay();const rows=customMidiPickerRows();customMidiUi.pickerSelection=clamp(customMidiUi.pickerSelection,0,rows.length-1);
     customMidiTitle(customMidiUi.pickerTier?customMidiUi.pickerGroup:'DESTINATION',(customMidiUi.pickerSelection+1)+'/'+rows.length);
     customMidiRows(rows,customMidiUi.pickerSelection);print(1,57,'CLICK SELECT  BACK UP',1);
@@ -8740,7 +9253,7 @@ function drawCustomMidi() {
 }
 
 // Generated by controllers/oxi-e16/generate-layout.mjs.
-const E16_LABELS={"0":"POS ","1":"FLD ","2":"SPD ","3":"STK ","4":"ENG ","5":"JOIN","6":"LVL ","133":"VARI","384":"SCAN","385":"MODE","386":"PATH","388":"BLND","389":"SHAP","390":"OFST","391":"SKEW","392":"CURV","393":"SLEW","394":"STR ","395":"RATI","512":"MODE","513":"SND ","514":"RATE","515":"BAS ","516":"PATH","517":"STEP","518":"SEED","519":"TRVL","520":"JITR","521":"DUTY","522":"MRAT","523":"MSYM","524":"MSHP","525":"TRIG","526":"OVLP","527":"LAYR","528":"ERAT","529":"REPT","530":"ESTP","531":"PITC","532":"LEVL","533":"CURV","640":"MODE","641":"SIZE","642":"DENS","643":"QUAL","644":"PIT ","645":"WIN ","646":"SPRD","647":"SPRY","648":"BIAS","649":"PSPR","650":"REV%","651":"SVAR","652":"LVAR","653":"TIME","654":"TSC ","655":"ESKW","656":"PROC","657":"PAMT","658":"REGN","659":"ADVN","768":"MODE","769":"LEN ","770":"LAYR","771":"PIT ","772":"SHAP","773":"EDGE","774":"SPRD","775":"REV%","776":"SPRY","777":"BIAS","778":"DVAR","779":"PSPR","780":"LVAR","781":"PHAS","782":"ADVN","896":"ADV ","897":"MODE","898":"CLCK","899":"DIV ","900":"RATE","901":"TVAR","902":"GATE","903":"JOIN","904":"REGN","905":"REPT","906":"REV%","907":"PVAR","908":"LVAR","909":"LORD","910":"POLY","911":"RSRC","1030":"PLAY","1031":"SSRC","1032":"SLIC","1152":"MODE","1153":"CLCK","1154":"DIV ","1155":"RATE","1156":"BUFF","1157":"REPT","1158":"CHNC","1159":"OVRD","1160":"STEP","1161":"PULS","1162":"ROTA","1163":"JUMP","1164":"PITC","1165":"REV%","1166":"DCAY","1167":"SEED","1280":"GRUP","1281":"REPT","1282":"STRD","1283":"ADVN","1284":"ORDR","1285":"PROC","1286":"DPTH","1287":"DTAL","1408":"MODE","1409":"BLUR","1410":"DCAY","1411":"PIT ","1412":"TILT","1413":"SMER","1536":"MODE","1537":"AMP ","1538":"FREQ","1539":"OFST","1540":"BLUR","1541":"PIT ","1664":"MODE","1665":"RATE","1666":"LEN ","1667":"SCAT","1668":"RNGE","1669":"GRUP","1670":"SPRD","1671":"SEED","1672":"RSRC","1673":"REGN","1792":"PIT ","1793":"FORM","1794":"SMTH","1795":"TUNE","1796":"FRZE","1797":"KEYT","1798":"ROUG","1799":"SUB ","1921":"TONE","1922":"DRIV","1923":"BITS","1924":"RATE","1925":"DLY ","1926":"FDBK","1927":"WDTH","1928":"MIX ","1929":"X-PN","2048":"RATE","2049":"DPTH","2050":"MIX ","2051":"RAMP","2052":"BAL ","2053":"XOVR","2054":"SPRD","2176":"FMT ","2177":"REC ","2182":"HISS","2183":"MIX ","2184":"AGE ","2185":"CRNK","2186":"MECH","2187":"INRT","2304":"ALGO","2305":"DECY","2306":"PRE ","2307":"DAMP","2308":"DIFF","2309":"MOD ","2310":"WDTH","2311":"MIX ","2432":"OUT ","2438":"BLND","2441":"ADLY","2442":"BDLY","2443":"AREV","2444":"BREV","2445":"CURV","2448":"CDLY","2449":"DDLY","2450":"CREV","2451":"DREV","2453":"PRIO","2454":"THR ","3200":"SIZE","3201":"AMUT","3202":"TMUT","3203":"EVOL","3204":"MEM ","3205":"PULL","3206":"LAW ","3207":"DRFT","3210":"CAPT","3328":"RATE","3329":"FORM","3330":"SIZE","3331":"WIN ","3332":"SKEW","3333":"OMIT","3334":"BRST","3335":"JITT","3338":"ERAT","3339":"EDEP","3340":"FRAT","3341":"FDEP","3342":"SPRY","3343":"FVAR","3344":"REV%","3345":"KEYT","4200":"TYPE","4201":"TUNE","4202":"WID ","4203":"LVL ","4204":"ART ","4205":"DEC ","4206":"NOIS","4207":"DRIV","4208":"SHAP","4209":"PW  ","4210":"DET ","4211":"SUB ","4212":"CUT ","4213":"RES ","4214":"PTS ","4215":"EVOL","4216":"CURV","4217":"DRFT","4218":"RATE","4219":"DYN ","4220":"SEED","4221":"MODL","4222":"BNKA","4223":"POSA","4224":"BNKB","4225":"POSB","4226":"BLND","4227":"RATI","4228":"FM  ","4229":"DET ","4230":"BEND","4231":"PDEC","4232":"SCAN","4233":"SDEC","4234":"SUB ","4235":"IMPT","4236":"NDEC","4237":"COLR","4238":"TONE","4239":"COMP","4300":"EXC ","4301":"PICK","4302":"HIT ","4303":"TUNE","4304":"MOTN","4305":"DAMP","4306":"BRGT","4307":"WID ","4308":"MASS","4309":"TENS","4310":"CENT","4311":"PROF","4312":"FORC","4313":"PRES","4314":"FRZ ","4315":"SEED","4316":"ART ","4317":"IMPT","4318":"HARD","4319":"DEC ","4320":"BEND","4321":"TIME","4322":"LOSS","4323":"AMP ","4324":"GAIN","4325":"BASS","4326":"MID ","4327":"FREQ","4328":"TREB","4329":"CAB ","4330":"OUT ","4400":"MODE","4401":"TUNE","4402":"WID ","4403":"LVL ","4404":"ALG ","4405":"RAT1","4406":"IDX1","4407":"FDBK","4408":"RAT2","4409":"IDX2","4410":"DETN","4411":"MIX ","4412":"CUTO","4413":"RES ","4414":"DRIV","4415":"DEC ","4416":"FDEC","4417":"BEND","4418":"TIME","4419":"HIT ","4420":"NOIS","4421":"NDEC","4422":"HARD","4423":"HARM","4424":"ATK1","4425":"DEC1","4426":"END1","4427":"CRV1","4428":"ATK2","4429":"DEC2","4430":"END2","4431":"CRV2","4500":"TYPE","4501":"TUNE","4502":"WID ","4503":"LVL ","4504":"COLR","4505":"TONE","4506":"BITS","4507":"SEED","4508":"BAND","4509":"BW  ","4510":"TILT","4511":"STR ","4512":"MOVE","4513":"RATE","4514":"LEAK","4515":"GRID","4516":"RATE","4517":"SIZE","4518":"CLMP","4519":"EDGE","4520":"VAR ","4521":"BED ","4522":"REPT","4523":"FAIL","4524":"R1  ","4525":"R2  ","4526":"R3  ","4527":"R4  ","4528":"R5  ","4529":"R6  ","4530":"R7  ","4531":"R8  ","4532":"R9  ","4533":"R10 ","4534":"R11 ","4535":"R12 ","4536":"R13 ","4537":"R14 ","4538":"R15 ","4539":"R16 ","4540":"R17 ","4541":"R18 ","4542":"R19 ","4543":"R20 ","4544":"R21 ","4545":"R22 ","4546":"R23 ","4547":"R24 ","4548":"R25 ","4549":"R26 ","4550":"R27 ","4551":"R28 ","4552":"R29 ","4553":"R30 ","4554":"R31 ","4555":"R32 ","4556":"L1  ","4557":"L2  ","4558":"L3  ","4559":"L4  ","4560":"L5  ","4561":"L6  ","4562":"L7  ","4563":"L8  ","4564":"L9  ","4565":"L10 ","4566":"L11 ","4567":"L12 ","4568":"L13 ","4569":"L14 ","4570":"L15 ","4571":"L16 ","4572":"L17 ","4573":"L18 ","4574":"L19 ","4575":"L20 ","4576":"L21 ","4577":"L22 ","4578":"L23 ","4579":"L24 ","4580":"L25 ","4581":"L26 ","4582":"L27 ","4583":"L28 ","4584":"L29 ","4585":"L30 ","4586":"L31 ","4587":"L32 ","4600":"MODE","4601":"TUNE","4602":"WID ","4603":"LVL ","4604":"BODY","4605":"DEC ","4606":"BRGT","4607":"DAMP","4608":"STRC","4609":"INHR","4610":"MASS","4611":"BEND","4612":"TIME","4613":"NOIS","4614":"NDEC","4615":"COLR","4616":"HIT ","4617":"HARD","4618":"HDEC","4619":"PNCH","4620":"SPOT","4621":"COUP","4622":"DETN","4623":"SEED","4624":"DRIV","4625":"CLIP","4626":"BIAS","4627":"SAG ","4628":"REC ","4629":"TONE","4630":"MIX ","4631":"OUT ","4800":"TYPE","4801":"TUNE","4802":"WID ","4803":"LVL ","4804":"PART","4805":"TILT","4806":"STRC","4807":"PHAS","4808":"HARM","4809":"SUBS","4810":"BAL ","4811":"DETN","4812":"DRFT","4813":"RATE","4814":"DAMP","4815":"TIME","4816":"GAP ","4817":"SCAT","4818":"RISE","4819":"SUS ","4820":"DEC ","4821":"VAR ","4822":"PJIT","4823":"SHAP","4824":"R1  ","4825":"R2  ","4826":"R3  ","4827":"R4  ","4828":"R5  ","4829":"R6  ","4830":"R7  ","4831":"R8  ","4832":"R9  ","4833":"R10 ","4834":"R11 ","4835":"R12 ","4836":"R13 ","4837":"R14 ","4838":"R15 ","4839":"R16 ","4840":"R17 ","4841":"R18 ","4842":"R19 ","4843":"R20 ","4844":"R21 ","4845":"R22 ","4846":"R23 ","4847":"R24 ","4848":"R25 ","4849":"R26 ","4850":"R27 ","4851":"R28 ","4852":"R29 ","4853":"R30 ","4854":"R31 ","4855":"R32 ","4856":"L1  ","4857":"L2  ","4858":"L3  ","4859":"L4  ","4860":"L5  ","4861":"L6  ","4862":"L7  ","4863":"L8  ","4864":"L9  ","4865":"L10 ","4866":"L11 ","4867":"L12 ","4868":"L13 ","4869":"L14 ","4870":"L15 ","4871":"L16 ","4872":"L17 ","4873":"L18 ","4874":"L19 ","4875":"L20 ","4876":"L21 ","4877":"L22 ","4878":"L23 ","4879":"L24 ","4880":"L25 ","4881":"L26 ","4882":"L27 ","4883":"L28 ","4884":"L29 ","4885":"L30 ","4886":"L31 ","4887":"L32 ","4888":"D1  ","4889":"D2  ","4890":"D3  ","4891":"D4  ","4892":"D5  ","4893":"D6  ","4894":"D7  ","4895":"D8  ","4896":"D9  ","4897":"D10 ","4898":"D11 ","4899":"D12 ","4900":"D13 ","4901":"D14 ","4902":"D15 ","4903":"D16 ","5000":"BODY","5001":"TUNE","5002":"WID ","5003":"LVL ","5004":"FWAV","5005":"FOCT","5006":"FND ","5007":"BODL","5008":"WAVE","5009":"PRES","5010":"PW  ","5011":"CROS","5012":"DRIV","5013":"BDEC","5014":"TYPE","5015":"LVL ","5016":"COLR","5017":"TRK ","5018":"TWID","5019":"FILT","5020":"CUT ","5021":"RES ","5022":"FDRV","5023":"KEY ","5024":"FENV","5025":"FDEC","5026":"PUNC","5027":"PTIM","5028":"DRIV","5029":"LOW ","5030":"TDEC","5031":"TATK","5090":"STAR"};
+const E16_LABELS={"0":"POS ","1":"FLD ","2":"SPD ","3":"STK ","4":"ENG ","5":"JOIN","6":"LVL ","133":"VARI","384":"SCAN","385":"MODE","386":"PATH","388":"BLND","389":"SHAP","390":"OFST","391":"SKEW","392":"CURV","393":"SLEW","394":"STR ","395":"RATI","512":"MODE","513":"SND ","514":"RATE","515":"BAS ","516":"PATH","517":"STEP","518":"SEED","519":"TRVL","520":"JITR","521":"DUTY","522":"MRAT","523":"MSYM","524":"MSHP","525":"TRIG","526":"OVLP","527":"LAYR","528":"ERAT","529":"REPT","530":"ESTP","531":"PITC","532":"LEVL","533":"CURV","640":"MODE","641":"SIZE","642":"DENS","643":"QUAL","644":"PIT ","645":"WIN ","646":"SPRD","647":"SPRY","648":"BIAS","649":"PSPR","650":"REV%","651":"SVAR","652":"LVAR","653":"TIME","654":"TSC ","655":"ESKW","656":"PROC","657":"PAMT","658":"REGN","659":"ADVN","768":"MODE","769":"LEN ","770":"LAYR","771":"PIT ","772":"SHAP","773":"EDGE","774":"SPRD","775":"REV%","776":"SPRY","777":"BIAS","778":"DVAR","779":"PSPR","780":"LVAR","781":"PHAS","782":"ADVN","896":"ADV ","897":"MODE","898":"CLCK","899":"DIV ","900":"RATE","901":"TVAR","902":"GATE","903":"JOIN","904":"REGN","905":"REPT","906":"REV%","907":"PVAR","908":"LVAR","909":"LORD","910":"POLY","911":"RSRC","1030":"PLAY","1031":"SSRC","1032":"CNT ","1152":"MODE","1153":"CLCK","1154":"DIV ","1155":"RATE","1156":"BUFF","1157":"REPT","1158":"CHNC","1159":"OVRD","1160":"STEP","1161":"PULS","1162":"ROTA","1163":"JUMP","1164":"PITC","1165":"REV%","1166":"DCAY","1167":"SEED","1280":"GRUP","1281":"REPT","1282":"STRD","1283":"ADVN","1284":"ORDR","1285":"PROC","1286":"DPTH","1287":"DTAL","1408":"MODE","1409":"BLUR","1410":"DCAY","1411":"PIT ","1412":"TILT","1413":"SMER","1536":"MODE","1537":"AMP ","1538":"FREQ","1539":"OFST","1540":"BLUR","1541":"PIT ","1664":"MODE","1665":"RATE","1666":"LEN ","1667":"SCAT","1668":"RNGE","1669":"GRUP","1670":"SPRD","1671":"SEED","1672":"RSRC","1673":"REGN","1792":"PIT ","1793":"FORM","1794":"SMTH","1795":"TUNE","1796":"FRZE","1797":"KEYT","1798":"ROUG","1799":"SUB ","1921":"TONE","1922":"DRIV","1923":"BITS","1924":"RATE","1925":"DLY ","1926":"FDBK","1927":"WDTH","1928":"MIX ","1929":"X-PN","2048":"RATE","2049":"DPTH","2050":"MIX ","2051":"RAMP","2052":"BAL ","2053":"XOVR","2054":"SPRD","2176":"FMT ","2177":"REC ","2182":"HISS","2183":"MIX ","2184":"AGE ","2185":"CRNK","2186":"MECH","2187":"INRT","2304":"ALGO","2305":"DECY","2306":"PRE ","2307":"DAMP","2308":"DIFF","2309":"MOD ","2310":"WDTH","2311":"MIX ","2432":"OUT ","2438":"BLND","2441":"ADLY","2442":"BDLY","2443":"AREV","2444":"BREV","2445":"CURV","2448":"CDLY","2449":"DDLY","2450":"CREV","2451":"DREV","2453":"PRIO","2454":"THR ","3200":"SIZE","3201":"AMUT","3202":"TMUT","3203":"EVOL","3204":"MEM ","3205":"PULL","3206":"LAW ","3207":"DRFT","3210":"CAPT","3328":"RATE","3329":"FORM","3330":"SIZE","3331":"WIN ","3332":"SKEW","3333":"OMIT","3334":"BRST","3335":"JITT","3338":"ERAT","3339":"EDEP","3340":"FRAT","3341":"FDEP","3342":"SPRY","3343":"FVAR","3344":"REV%","3345":"KEYT","4200":"TYPE","4201":"TUNE","4202":"WID ","4203":"LVL ","4204":"ART ","4205":"DEC ","4206":"NOIS","4207":"DRIV","4208":"SHAP","4209":"PW  ","4210":"DET ","4211":"SUB ","4212":"CUT ","4213":"RES ","4214":"PTS ","4215":"EVOL","4216":"CURV","4217":"DRFT","4218":"RATE","4219":"DYN ","4220":"SEED","4221":"MODL","4222":"BNKA","4223":"POSA","4224":"BNKB","4225":"POSB","4226":"BLND","4227":"RATI","4228":"FM  ","4229":"DET ","4230":"BEND","4231":"PDEC","4232":"SCAN","4233":"SDEC","4234":"SUB ","4235":"IMPT","4236":"NDEC","4237":"COLR","4238":"TONE","4239":"COMP","4300":"EXC ","4301":"PICK","4302":"HIT ","4303":"TUNE","4304":"MOTN","4305":"DAMP","4306":"BRGT","4307":"WID ","4308":"MASS","4309":"TENS","4310":"CENT","4311":"PROF","4312":"FORC","4313":"PRES","4314":"FRZ ","4315":"SEED","4316":"ART ","4317":"IMPT","4318":"HARD","4319":"DEC ","4320":"BEND","4321":"TIME","4322":"LOSS","4323":"AMP ","4324":"GAIN","4325":"BASS","4326":"MID ","4327":"FREQ","4328":"TREB","4329":"CAB ","4330":"OUT ","4400":"MODE","4401":"TUNE","4402":"WID ","4403":"LVL ","4404":"ALG ","4405":"RAT1","4406":"IDX1","4407":"FDBK","4408":"RAT2","4409":"IDX2","4410":"DETN","4411":"MIX ","4412":"CUTO","4413":"RES ","4414":"DRIV","4415":"DEC ","4416":"FDEC","4417":"BEND","4418":"TIME","4419":"HIT ","4420":"NOIS","4421":"NDEC","4422":"HARD","4423":"HARM","4424":"ATK1","4425":"DEC1","4426":"END1","4427":"CRV1","4428":"ATK2","4429":"DEC2","4430":"END2","4431":"CRV2","4500":"TYPE","4501":"TUNE","4502":"WID ","4503":"LVL ","4504":"COLR","4505":"TONE","4506":"BITS","4507":"SEED","4508":"BAND","4509":"BW  ","4510":"TILT","4511":"STR ","4512":"MOVE","4513":"RATE","4514":"LEAK","4515":"GRID","4516":"RATE","4517":"SIZE","4518":"CLMP","4519":"EDGE","4520":"VAR ","4521":"BED ","4522":"REPT","4523":"FAIL","4524":"R1  ","4525":"R2  ","4526":"R3  ","4527":"R4  ","4528":"R5  ","4529":"R6  ","4530":"R7  ","4531":"R8  ","4532":"R9  ","4533":"R10 ","4534":"R11 ","4535":"R12 ","4536":"R13 ","4537":"R14 ","4538":"R15 ","4539":"R16 ","4540":"R17 ","4541":"R18 ","4542":"R19 ","4543":"R20 ","4544":"R21 ","4545":"R22 ","4546":"R23 ","4547":"R24 ","4548":"R25 ","4549":"R26 ","4550":"R27 ","4551":"R28 ","4552":"R29 ","4553":"R30 ","4554":"R31 ","4555":"R32 ","4556":"L1  ","4557":"L2  ","4558":"L3  ","4559":"L4  ","4560":"L5  ","4561":"L6  ","4562":"L7  ","4563":"L8  ","4564":"L9  ","4565":"L10 ","4566":"L11 ","4567":"L12 ","4568":"L13 ","4569":"L14 ","4570":"L15 ","4571":"L16 ","4572":"L17 ","4573":"L18 ","4574":"L19 ","4575":"L20 ","4576":"L21 ","4577":"L22 ","4578":"L23 ","4579":"L24 ","4580":"L25 ","4581":"L26 ","4582":"L27 ","4583":"L28 ","4584":"L29 ","4585":"L30 ","4586":"L31 ","4587":"L32 ","4600":"MODE","4601":"TUNE","4602":"WID ","4603":"LVL ","4604":"BODY","4605":"DEC ","4606":"BRGT","4607":"DAMP","4608":"STRC","4609":"INHR","4610":"MASS","4611":"BEND","4612":"TIME","4613":"NOIS","4614":"NDEC","4615":"COLR","4616":"HIT ","4617":"HARD","4618":"HDEC","4619":"PNCH","4620":"SPOT","4621":"COUP","4622":"DETN","4623":"SEED","4624":"DRIV","4625":"CLIP","4626":"BIAS","4627":"SAG ","4628":"REC ","4629":"TONE","4630":"MIX ","4631":"OUT ","4800":"TYPE","4801":"TUNE","4802":"WID ","4803":"LVL ","4804":"PART","4805":"TILT","4806":"STRC","4807":"PHAS","4808":"HARM","4809":"SUBS","4810":"BAL ","4811":"DETN","4812":"DRFT","4813":"RATE","4814":"DAMP","4815":"TIME","4816":"GAP ","4817":"SCAT","4818":"RISE","4819":"SUS ","4820":"DEC ","4821":"VAR ","4822":"PJIT","4823":"SHAP","4824":"R1  ","4825":"R2  ","4826":"R3  ","4827":"R4  ","4828":"R5  ","4829":"R6  ","4830":"R7  ","4831":"R8  ","4832":"R9  ","4833":"R10 ","4834":"R11 ","4835":"R12 ","4836":"R13 ","4837":"R14 ","4838":"R15 ","4839":"R16 ","4840":"R17 ","4841":"R18 ","4842":"R19 ","4843":"R20 ","4844":"R21 ","4845":"R22 ","4846":"R23 ","4847":"R24 ","4848":"R25 ","4849":"R26 ","4850":"R27 ","4851":"R28 ","4852":"R29 ","4853":"R30 ","4854":"R31 ","4855":"R32 ","4856":"L1  ","4857":"L2  ","4858":"L3  ","4859":"L4  ","4860":"L5  ","4861":"L6  ","4862":"L7  ","4863":"L8  ","4864":"L9  ","4865":"L10 ","4866":"L11 ","4867":"L12 ","4868":"L13 ","4869":"L14 ","4870":"L15 ","4871":"L16 ","4872":"L17 ","4873":"L18 ","4874":"L19 ","4875":"L20 ","4876":"L21 ","4877":"L22 ","4878":"L23 ","4879":"L24 ","4880":"L25 ","4881":"L26 ","4882":"L27 ","4883":"L28 ","4884":"L29 ","4885":"L30 ","4886":"L31 ","4887":"L32 ","4888":"D1  ","4889":"D2  ","4890":"D3  ","4891":"D4  ","4892":"D5  ","4893":"D6  ","4894":"D7  ","4895":"D8  ","4896":"D9  ","4897":"D10 ","4898":"D11 ","4899":"D12 ","4900":"D13 ","4901":"D14 ","4902":"D15 ","4903":"D16 ","5000":"BODY","5001":"TUNE","5002":"WID ","5003":"LVL ","5004":"FWAV","5005":"FOCT","5006":"FND ","5007":"BODL","5008":"WAVE","5009":"PRES","5010":"PW  ","5011":"CROS","5012":"DRIV","5013":"BDEC","5014":"TYPE","5015":"LVL ","5016":"COLR","5017":"TRK ","5018":"TWID","5019":"FILT","5020":"CUT ","5021":"RES ","5022":"FDRV","5023":"KEY ","5024":"FENV","5025":"FDEC","5026":"PUNC","5027":"PTIM","5028":"DRIV","5029":"LOW ","5030":"TDEC","5031":"TATK","5090":"STAR"};
 const E16_ROW_TITLES=["ENGINE","STACK PATH","MOTION PATH","MOTION SOUND","LANES PLAY","GRAINS MAIN","GRAINS CLOUD","GRAINS PROCESS","CUTUPS CLOCK","CUTUPS PATH","DIRECT PLAY","DIRECT PLAY","SLICE SOURCE","GLITCH CLOCK","GLITCH PATTERN","WEAVE","WEAVE MOTION","WAVESETS","PRISM","MORPH","TEXTURE","TEXTURE SOURCE","FORMANT","STOCHASTIC","PULSAR","PULSAR MOD","TABLE","TABLE WAVE","TABLE SPLINE","TABLE WT OSC","TABLE WT HIT","TABLE WT COLOR","SCANNED","SCAN BODY","SCAN HIT","SCAN AMP","FM","FM COLOR","FM HIT","FM ENVS","NOISE","NOISE BANK","NOISE EVENTS","NOISE BANDS","RESON","RESON BODY","RESON HIT","RESON DRIVE","PARTIALS","PARTIALS TONE","PARTIALS PACKET","PARTIALS BANDS","LOWFORM","LOWFORM BODY","LOWFORM SHAPE","LOWFORM TEXTURE","PACKETS","MOTOR","EVENT CLOCK","EVENT SHAPE","PART COLOR","STEREO ROTARY","FX SENDS","FX SENDS","DELAY RETURN","REVERB","TAPE"];
 const E16_PAGES=["ENGINE","STACK","ENG 1","ENG 2","ENG 3","ENG 4","SENDS","COLOR","ROTARY","DELAY","REVERB","TAPE"];
 const E16_ENGINES=["MOTN","LANS","GRNS","CUTS","SAMP","SLIC","GLCH","WEAV","WSET","PRSM","MORP","TEXT","FORM","STOC","PLSR","TABL","SCAN","FM","NOIS","RESON","PART","LOWF"];
@@ -9033,7 +9546,9 @@ function pollMidiControls(){
     const query=selection.slice(0,8).join(';');
     if(query!==midiSurface.query){
         try{
-            const result=typeof host_module_set_param_blocking==='function'
+            // Binding a read-only page view must not add a blocking audio-frame
+            // transaction to the bounded playing UI poll cycle.
+            const result=uiPolling.cached?host_module_set_param('midi_view',query):typeof host_module_set_param_blocking==='function'
                 ?host_module_set_param_blocking('midi_view',query,10):host_module_set_param('midi_view',query);
             if(result===false||result===0)return;
             midiSurface.query=query;
@@ -9256,10 +9771,10 @@ export function describeMovePages(clip,part,tempo=120,settings={}){
  for(const [k,p] of Object.entries(PARAMS))p.value=panelDefaults[k];
  const own=clip.parts[part];
  for(const [key,value] of Object.entries({...clip.parameters,...own.parameters}))if(PARAMS[key])PARAMS[key].value=value;
- state.splitEnabled=!['single','layers'].includes(clip.mode);state.sharedDual=['shared-dual','bank'].includes(clip.mode);state.quadMode=['quad','sequence'].includes(clip.mode);state.bankMode=clip.mode==='bank';state.splitFocus=part;state.view='main';
+ state.splitEnabled=!['single','layers','material'].includes(clip.mode);state.sharedDual=['shared-dual','bank'].includes(clip.mode);state.quadMode=['quad','sequence'].includes(clip.mode);state.bankMode=clip.mode==='bank';state.splitFocus=part;state.view='main';
  state.algorithm=thruMidi.MIDI_PARAMETERS.find(p=>p.key==='algorithm')?.options?.indexOf(own.engine.toUpperCase())??0;
  state.algorithm=['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform'].indexOf(own.engine);
- PARAMS.split_mode.value=['single','split','shared-dual','quad','bank','layers','sequence'].indexOf(clip.mode);
+ PARAMS.split_mode.value=['single','split','shared-dual','quad','bank','layers','sequence','material'].indexOf(clip.mode);
  sequenceUi.active=clip.mode==='sequence';layersUi.active=clip.mode==='layers';sequenceSoundUi.active=false;sequenceUi.held=!!settings.__sequenceStepActive;
  if(PARAMS.algorithm)PARAMS.algorithm.value=state.algorithm;
  if(PARAMS.root_note)PARAMS.root_note.value=own.root??60;if(PARAMS.scale)PARAMS.scale.value=own.scale??0;if(PARAMS.tempo_bpm)PARAMS.tempo_bpm.value=tempo;
@@ -9270,7 +9785,7 @@ export function describeMovePages(clip,part,tempo=120,settings={}){
  if(Array.isArray(settings.__lfos)){const selected=Math.max(0,Math.min(7,settings.__lfoEdit||0));lfoUi.data={selected,values:settings.__lfos,parts:[...Array(clip.parts.length).keys(),4],engines:settings.__lfoEngines||[-1,...clip.parts.map(p=>['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform'].indexOf(p.engine))],allowed:settings.__lfoAllowed||[0],primary:['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform'].indexOf(clip.parts[settings.__lfos[selected][9]]?.engine),motionSound:clip.parts[settings.__lfos[selected][9]]?.parameters?.motion_sound??0};for(let slot=0;slot<8;++slot)LFO_FIELDS.forEach((f,i)=>{PARAMS['lfo'+(slot+1)+'_'+f].value=settings.__lfos[slot][i];});PARAMS.lfo_select.value=selected+1;syncLfoPageKeys();}
  const map=activeSliceMap({focus:part,patch:(settings.__sliceLane??part+1)-1,patches:settings.__slicePatches,sampleMarkers:settings.__sampleMarkers,document:{clips:[clip]}},part);
  Object.assign(sliceSourceUi,{lane:settings.__sliceLane??part+1,part,kind:{equal:0,transients:1,file:2,edited:3}[map?.kind]??0,count:map?.count??0});state.lane=sliceSourceUi.lane;
- sequenceUi.data={slice:{count:settings.__sliceCount??64,own:!!settings.__sliceExplicit}};
+ sequenceUi.data={slice:{count:settings.__sliceCount??128,own:!!settings.__sliceExplicit}};
  SEQUENCE_TRIG_PAGE.keys[0]=SEQUENCE_BURST_PAGE.keys[0]=state.algorithm===5?'seq_slice':'seq_pos';
  SEQUENCE_LANE_PAGE.keys[5]=PARAMS.seq_duration_mode.value>=.5?'seq_time_ms':'seq_gate';
  SEQUENCE_TRIG_PAGE.keys[3]=SEQUENCE_BURST_PAGE.keys[3]=PARAMS.seq_duration_mode.value>=.5?'seq_trig_time_ms':'seq_trig_gate';
@@ -9280,7 +9795,7 @@ export function describeMovePages(clip,part,tempo=120,settings={}){
   return choices;
  };
  const panelKeys=page=>page.lfo||page.lfoSetup?['lfo_select',...page.keys.slice(1)]:page.keys;
- const result=parameterPages().map(page=>({title:page.title,category:pageCategoryForPage(page),global:!!page.global,keys:Array.from({length:8},(_,i)=>panelKeys(page)[i]||null),cells:Array.from({length:8},(_,i)=>{const key=panelKeys(page)[i],p=key&&!inactiveControl(key)&&controlForKey(key);return p?{key:p.key||key,label:p.label||key,shortLabel:p.shortLabel||p.label||key,min:p.min,max:p.max,step:p.step,choices:p.lfoField==='dest'&&p.values?destinationChoices(p):p.lfoField&&p.values?p.values.map(value=>[value,p.lfoField==='dest'?(value?(LFO_DESTINATIONS[value].page+' / '+LFO_DESTINATIONS[value].name):'OFF'):p.lfoField==='engine'?(value<0?'ANY':ALGORITHMS[value]):p.lfoField==='target'?['A','B','C','D','FX'][value]:String(value)]):null,labels:p.labels||null,unit:p.unit||'',value:p.value,readOnly:!!p.readOnly}:null;})}));
+ const result=parameterPages().map(page=>({title:page.title,category:pageCategoryForPage(page),global:!!page.global,keys:Array.from({length:8},(_,i)=>panelKeys(page)[i]||null),cells:Array.from({length:8},(_,i)=>{const key=panelKeys(page)[i],p=key&&!inactiveControl(key)&&controlForKey(key);return p?{key:p.key||key,label:p.label||key,shortLabel:p.shortLabel||p.label||key,min:p.min,max:p.max,step:p.step,choices:p.lfoField==='dest'&&p.values?destinationChoices(p):p.lfoField&&p.values?p.values.map(value=>[value,p.lfoField==='dest'?(value?(LFO_DESTINATIONS[value].page+' / '+LFO_DESTINATIONS[value].name):'OFF'):p.lfoField==='engine'?(value<0?'ANY':ALGORITHMS[value]):p.lfoField==='target'?['A','B','C','D','GLOBAL'][value]:String(value)]):null,labels:p.labels||null,unit:p.unit||'',value:p.value,readOnly:!!p.readOnly}:null;})}));
  return result.filter(p=>p.category>=0);
 }
 export function moveScale(scale){return {label:SCALE_LABELS[scale]||SCALE_LABELS[0],shortLabel:SCALE_ABBREVIATIONS[scale]||SCALE_ABBREVIATIONS[0],intervals:SCALE_INTERVALS[scale]||SCALE_INTERVALS[0]};}
@@ -9296,4 +9811,28 @@ export function describeLayersAutomation(layout,index){
   const p=layersFxControl('layers_fx'+field),algorithm=Math.round(PARAMS.layers_fx0.value);if(!p)return {corner,field,name:'Unused effect control',inactive:true,min:0,max:1};
   return {corner,field,key:'layers_fx'+field,name:p.shortLabel||p.label,min:p.min,max:p.max,step:p.step,options:p.labels||null,fxName:LAYERS_FX_TITLES[algorithm]||'Effect'};
  }finally{for(let i=0;i<12;++i)PARAMS['layers_fx'+i].value=saved[i];}
+}
+// Offline pages use the exact native Move recipe decoder and contextual ranges.
+export function describeProcess(raw){
+ const data={...raw};if(!decodeSynthRecipe(data.recipe,data))throw Error('Invalid Process recipe');
+ const before=synthUi.data;synthUi.data=data;
+ try{
+  const cell=(family,field,spec)=>{const [label,min,max,step,format]=spec,setup=family==='edit';
+   const value=setup?(field===13?data.seed:data.values[field]):synthDetailValues(family)[field];
+   let protect=null;if(setup&&field!==13)protect={key:'lock',field,on:!!(data.locks&(1<<field))};
+   if(family==='resynth')protect={key:'detail_lock',field:30+field,on:data.protected[30+field]==='1'};
+   if(family==='conv')protect={key:'extended_lock',field,on:!!(data.extendedLocks&(1<<field))};
+   if(family==='transfer')protect={key:'transfer_lock',field,on:!!(data.hybridLocks&(1<<field))};
+   if(family==='trace')protect={key:'work_lock',field:24+field,on:data.workProtected[24+field]==='1'};
+   if(family==='mod')protect={key:'detail_lock',field:23+field,on:data.protected[23+field]==='1'};
+   return {family,field,label,min,max,step:step||Math.max(.001,(max-min)/1000),log:step===0,labels:family==='mod'&&field===3?['OFF',...synthRowNames()]:Array.isArray(format)?format:null,unit:Array.isArray(format)?'':format||'',value,display:setup?synthFieldValue(field,value):synthDetailValue(family,field),available:setup?synthSetupAvailable(field):synthDetailAvailable(family,field),protect};};
+  const setup=[[0,[data.type===7?'MAX':'LEN',.04,12,.01,'s']],[1,['ROOT',24,96,1]],[2,['WID',0,1,.01,'pct']],[3,['ATK',0,2000,1,'ms']],[4,['REL',0,4000,1,'ms']],[5,['LVL',0,1,.01,'pct']],[13,['SEED',0,65535,1]],[12,['LOOP',0,1,1,['OFF','ON']]]].map(([i,s])=>cell('edit',i,s));
+  const pages=[{name:'Process Setup',cells:setup}];
+  const add=(family,name)=>{const specs=synthSpecs(family);for(let offset=0;offset<specs.length;offset+=8)pages.push({name:name+(offset?' '+(offset/8+1):''),cells:specs.slice(offset,offset+8).map((s,i)=>cell(family,offset+i,s))});};
+  const family=data.type===11&&data.hybridStyle?'transfer':SYNTH_FAMILIES[data.type];
+  add(family,SYNTH_TITLES[data.type]);if(data.type===3&&data.spectral[0]===1)add('trace','RSYN Trace');
+  if(data.type<15)add('mod','Offline modulation');
+  const slots=data.type===3?[[0,'Source']]:data.type===7?[[1,'Primary'],[2,'Impulse']]:data.type===11?Array.from({length:data.hybridStyle?data.transfer[8]:data.hybridParams[1]},(_,i)=>[i+3,i?'Donor '+String.fromCharCode(65+i):'Material A']):[[7,[15,16].includes(data.type)?'Source file / folder':'Source'],...([16,19].includes(data.type)?[[8,data.type===16?'Target':'Impulse (CONV only)']]:[])];
+  return {data,methods:SYNTH_TYPE_ORDER.map(id=>({id,name:SYNTH_TITLES[id]})),pages,slots:slots.map(([slot,label])=>({slot,label,directory:slot===7&&[15,16].includes(data.type)})),curves:Array.from({length:4},(_,row)=>({row,name:synthRowNames()[row],limit:synthLimits()[row],available:synthCurveAvailable(row),points:data.curves[row]}))};
+ }finally{synthUi.data=before;}
 }

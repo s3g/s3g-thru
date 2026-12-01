@@ -76,11 +76,11 @@ bool controlLfoDestinationAvailable(const s3g_thru_lfo::Config &c,
   if (!dest)
     return true;
   const auto &d = destinations[dest];
-  if (!(d.modes & (1u << performanceMode())))
+  if (!(d.modes & (1u << (materialMode ? 0 : performanceMode()))))
     return false;
   const bool global = d.domain == Domain::shared || d.domain == Domain::layers;
   if (global)
-    return c.target == 4;
+    return c.target == 4 && (d.parameter!=-12 || !timingExternallyOwned());
   if (c.target < 0 || c.target >= controlLfoPartCount())
     return false;
   if (d.domain != Domain::engine)
@@ -263,7 +263,7 @@ void advanceControlLfos(std::size_t count) {
     auto c = controlLfoConfiguration(i);
     controlLfoEffective[i] = c;
     auto &r = controlLfoRuntime[i];
-    r.advance(c, int(count), sampleRate, tempoBpm, rate,
+    r.advance(c, int(count), sampleRate, playbackTempoBpm(), rate,
               clipPlaying || clipRecording);
     const int dest =
         std::clamp(int(c.v[destination]), 0, int(destinations.size()) - 1);
@@ -325,6 +325,7 @@ void applyControlLfoWindow(Engine::Controls &c,int part,bool position=true) cons
   c.sampleWindowModulation=field.routed||(position&&pos.routed);
 }
 float controlLfoValueForKey(int target,const char*key,float base,int algorithm=-1,float fraction=1) const {
+  if(!std::strcmp(key,"tempo_bpm"))return playbackTempoBpm();
   const int eventField=sequenceLfoField(key);
   if(eventField>=0){if(target<0||target>=4)return base;int count=0;if(eventField==0){const int row=target==splitFocus?sequenceStep:sequenceSteps[target],child=target==splitFocus?sequenceChild:sequenceChildren[target];(void)sequenceLfoBase(target,row,child,0,&count);}return sequenceLfoValue(target,eventField,base,count);}
   const int id=controlLfoDestinationForKey(key);
@@ -349,7 +350,7 @@ void applyControlLfoControls(Engine::Controls &c, int part,
         continue;
       const auto &d = destinations[r.id.dest];
       if (d.domain != domain || d.parameter < 0 ||
-          !(d.modes & (1u << performanceMode())))
+          !(d.modes & (1u << (materialMode ? 0 : performanceMode()))))
         continue;
       if (domain == Domain::engine &&
           (!(d.engines & (1u << int(c.algorithm))) ||
@@ -733,6 +734,7 @@ const char *controlLfoResolvedKey(int target, int dest) const {
 }
 float controlLfoManualBase(int target, int dest) const {
   const auto &d = s3g_thru_lfo::destinations[dest];
+  if(d.parameter==-12)return timingAutomationBpm;
   const bool global = target == 4;
   const auto &c =
       global ? (clipPlaying ? clipControls : controls)
@@ -793,7 +795,7 @@ int formatControlLfoLive(char *out, int capacity) const {
     if (count == 24)
       return;
     const auto &d = destinations[dest];
-    if (!(d.modes & (1u << performanceMode())))
+    if (!(d.modes & (1u << (materialMode ? 0 : performanceMode()))))
       return;
     int alg = target < 4 ? int(liveControlsForPart(target).algorithm) : -1;
     if (d.domain == Domain::engine && (alg<0||!(d.engines & (1u << alg))))

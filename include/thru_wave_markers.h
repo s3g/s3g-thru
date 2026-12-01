@@ -44,12 +44,31 @@ inline void copy(std::FILE *from, std::FILE *to, std::uint64_t start,
     n -= count;
   }
 }
+// Append markers to a newly rendered WAV, then fix its RIFF length. The caller
+// still owns publication/fsync and removes its temporary file on failure.
+inline void appendMarkers(std::FILE* output,const std::vector<Marker>& markers,std::size_t frames) {
+  need(output&&frames&&markers.size()<=128,"Invalid rendered marker map");
+  if(markers.empty())return;
+  need(markers.front().position==0,"First slice must start at zero");
+  raw(output,"cue ",4);put(output,std::uint32_t(4+24*markers.size()));put(output,std::uint32_t(markers.size()));
+  std::uint32_t previous=0;
+  for(std::size_t i=0;i<markers.size();++i){
+    const auto& m=markers[i];need(std::isfinite(m.position)&&m.position>=0&&m.position<1&&m.label.size()<=23,"Invalid rendered marker");
+    const auto at=std::uint32_t(std::llround(m.position*frames));need(at<frames&&(!i||at>previous),"Duplicate rendered marker");previous=at;
+    put(output,std::uint32_t(i+1));put(output,at);raw(output,"data",4);put(output,0);put(output,0);put(output,at);
+  }
+  std::uint32_t bytes=4;for(const auto& m:markers){const auto n=std::uint32_t(5+m.label.size());bytes+=8+n+(n&1);}
+  raw(output,"LIST",4);put(output,bytes);raw(output,"adtl",4);
+  for(std::size_t i=0;i<markers.size();++i){const auto& label=markers[i].label;const auto n=std::uint32_t(5+label.size());raw(output,"labl",4);put(output,n);put(output,std::uint32_t(i+1));raw(output,label.c_str(),label.size()+1);if(n&1)raw(output,"\0",1);}
+  const auto end=ftello(output);need(end>12&&std::uint64_t(end-8)<=4294967295ULL,"Rendered WAV too large");
+  need(fseeko(output,4,SEEK_SET)==0,"Cannot finish rendered WAV");put(output,std::uint32_t(end-8));need(fseeko(output,0,SEEK_END)==0,"Cannot finish rendered WAV");
+}
 inline void write(std::FILE *input, std::FILE *output,
                   const std::vector<Marker> &markers, std::size_t loadedFrames,
                   double loadedRate) {
   need(input && output && loadedFrames && loadedRate > 0 &&
            std::isfinite(loadedRate) && !markers.empty() &&
-           markers.size() <= 64,
+           markers.size() <= 128,
        "Invalid marker map");
   struct stat before {};
   need(fstat(fileno(input), &before) == 0 && S_ISREG(before.st_mode) &&

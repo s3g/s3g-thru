@@ -8,6 +8,7 @@ const byLock=new Map(PANEL_PARAMETERS.filter(p=>p.lock>=0).map(p=>[p.lock,p]));
 const laneKeys=['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate','seq_scale','seq_duration_mode','seq_time_ms','seq_direction','seq_path'];
 const recipeKeys=['seq_type','seq_recipe_hits','seq_recipe_map','seq_recipe_order','seq_recipe_repeat','seq_recipe_write','seq_recipe_amount','seq_recipe_seed','seq_recipe_regions','seq_recipe_preroll','seq_recipe_from','seq_recipe_to','seq_recipe_pitch','seq_recipe_span','seq_recipe_accents','seq_recipe_depth','seq_recipe_duration','seq_recipe_min','seq_recipe_max','seq_recipe_human','seq_recipe_probability','seq_recipe_shift'];
 export function curveMeta(target,context={}){
+ if(target.type==='timing')return {...byKey.get('tempo_bpm'),context:'Global timing'};
  if(target.key&&byKey.has(target.key))return byKey.get(target.key);
  if(['parameter','part-parameter'].includes(target.type))return byLock.get(target.index)||null;
  for(const[type,base,count]of domains)if(target.type===type&&target.index<count)return PANEL_PARAMETERS.find(p=>p.id===base+target.index)||null;

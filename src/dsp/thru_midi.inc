@@ -41,6 +41,8 @@ float midiMaximum(const ThruInstance& t,const MidiParameter& p,int part=-1) {
     if(!std::strcmp(p.key,"seq_recipe_min")||!std::strcmp(p.key,"seq_recipe_max"))return (t.sequenceRunning()?t.sequencePlayback:t.sequenceLive).tracks[owner].timeMode?30000.f:32.f;
     if(!std::strcmp(p.key,"seq_duck_key"))return float(t.outputMixerCount());
     if(!std::strcmp(p.key,"partials_count")){auto c=t.liveControlsForPart(owner).partials.patches[t.tableEditLane(owner)];float locked=0;if(t.sequenceSoundEditValue(4800,owner,locked))s3g_thru_partials::set(c,s3g_thru_partials::type,locked);if(c.v[s3g_thru_partials::type]>1.5f)return 8;}
+    int warpPass=0;const int warpField=ThruInstance::warpKey(p.key,warpPass);
+    if(warpField==6&&t.activeClipSlot())return t.activeClipSlot()->warps.stages[warpPass].grid;
     return p.maximum;
 }
 

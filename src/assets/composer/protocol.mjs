@@ -1,4 +1,4 @@
-export const PANEL_PROTOCOL=2, PANEL_BUILD='0.34.3';
+export const PANEL_PROTOCOL=2, PANEL_BUILD='0.35.0-test.27';
 import {uniqueId} from './format.mjs';
 export class MoveConnection {
   constructor(onStatus = () => {}) {
@@ -28,7 +28,7 @@ export class MoveConnection {
     const poll = async () => {
       if (this.closed || !this.connected) return;
       try { await this.poll(); } catch (error) { this.onStatus({ok:false,message:error.message}); }
-      if (!this.closed && this.connected) this.timer = setTimeout(poll,this.live || this.preview || this.pending ? 100 : 600);
+      if (!this.closed && this.connected) this.timer = setTimeout(poll,this.live || this.preview || this.pending || this.processOpen ? 100 : 600);
     };
     this.timer = setTimeout(poll,100);
     return reply;
@@ -92,7 +92,7 @@ export class MoveConnection {
           if(status.client!==this.client||status.request!==request)continue;
           if(this.epoch&&this.epoch!==status.epoch)throw Error('Thru restarted during the operation');
           this.root=status.root;this.revision=status.revision;this.preview=!!status.preview;
-          if(status.ok||!['samples','sample','markers'].includes(op))this.onStatus(status);
+          if(status.ok||!['samples','sample','markers','process','projects'].includes(op))this.onStatus(status);
           if(!status.ok)throw Object.assign(Error(status.message),{device:true});return status;
         }catch(error){
           if(error.device||error.message.includes('restarted')||error.status&&error.status!==404)throw error;

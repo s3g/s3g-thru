@@ -7,7 +7,7 @@
 #include <cstring>
 
 namespace s3g_thru {
-constexpr std::size_t sliceCapacity=64;
+constexpr std::size_t sliceCapacity=128;
 struct SliceMap {
     std::array<float,sliceCapacity+1> points{};
     std::array<std::array<char,24>,sliceCapacity> labels{};

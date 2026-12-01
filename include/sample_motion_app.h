@@ -1,4 +1,6 @@
 #pragma once
+#include "thru_material.h"
+#include "thru_timing_warp.h"
 
 #include "thru_source_motion.h"
 
@@ -41,7 +43,7 @@ public:
     static constexpr std::size_t kLaneChannels = 2u;
     static constexpr std::size_t kNoLane = kStackLanes;
     static constexpr std::size_t kResampleInputOffset = kChannels;
-    static constexpr std::size_t kRegionCount = 64u;
+    static constexpr std::size_t kRegionCount = 128u;
     static constexpr std::size_t kRegionBoundaryCount = kRegionCount + 1u;
 
     enum class PlaybackAlgorithm : std::uint8_t {
@@ -545,6 +547,7 @@ public:
         float cutRateHz = 8.0f;
         float cutTempoBpm = 120.0f;
         float cutSwing = 0.5f;
+        const s3g_thru_warp::Map* timingWarp = nullptr;
         float cutTimeVariation = 0.0f;
         float cutGate = 1.0f;
         float cutJoinMs = 10.0f;
@@ -564,6 +567,7 @@ public:
         float sampleRegionCount = 16.0f;
         float sampleLane = 0.0f;
         float sampleSlice = 0.0f;
+        s3g_thru_material::SourceView materialSource{};
         bool sampleRegionOverride = false, sampleRegionAbsolute = false;
         bool sampleEditCrossfade = false;
         float sampleRegionLow = 0, sampleRegionHigh = 1, sampleRegionLead = 0;
@@ -1104,8 +1108,8 @@ public:
         } else {
             resetReader();
             // The caller has established silence (including voice stealing).
-            // Pulsar must start its pulse/modulation clocks at note onset,
-            // independent of the algorithm previously occupying this voice.
+            // Start time-sensitive readers at note onset without advancing
+            // the algorithm that previously used this voice slot.
             inaudibleNoteStart_ = true;
             retriggerFadeRemaining_ = retriggerFadeFrames_;
         }
@@ -1204,12 +1208,26 @@ public:
                 1.0f, outputSampleRate_ * laneSlewSeconds));
             lastLaneSlewMs_ = requestedLaneSlewMs;
         }
+        const bool material = static_cast<bool>(controls.materialSource);
+        const float materialGain = material
+            ? clamp(controls.laneGains[static_cast<std::size_t>(clamp(controls.sampleLane, 0.0f,
+                static_cast<float>(kStackLanes - 1u)))], 0.0f, 4.0f)
+            : 1.0f;
+        // Material applies lane level once, after rendering. In particular,
+        // sample-backed Glitch repeats and already sounding Pulsar heads
+        // should respond to the same smoothed trim as the other readers.
         for (std::size_t lane = 0u; lane < kStackLanes; ++lane) {
-            targetControlsLaneGains_[lane]
-                = clamp(controls.laneGains[lane], 0.0f, 4.0f);
+            targetControlsLaneGains_[lane] = material ? 1.0f
+                : clamp(controls.laneGains[lane], 0.0f, 4.0f);
         }
         if (inaudibleNoteStart_) {
-            if (controls.algorithm == PlaybackAlgorithm::pulsar || sourceFree(controls.algorithm)) {
+            if (material) {
+                materialLaneGain_ = materialGain;
+                std::fill_n(activeControlsLaneGains_, kStackLanes, 1.0f);
+            }
+            // Material's first slice belongs to the incoming reader.
+            if (controls.materialSource || controls.algorithm == PlaybackAlgorithm::pulsar
+                || sourceFree(controls.algorithm)) {
                 currentAlgorithm_ = pendingAlgorithm_ = requestedAlgorithm_ = controls.algorithm;
                 algorithmFadeRemaining_ = 0u;
             }
@@ -1343,8 +1361,12 @@ public:
                     // Wavesets glides continuous controls without rebuilding
                     // readers; structural edits own their boundary/overlap
                     // policy independently of the shared Join smoother.
-                    renderWavesetsFrame(preparedControls, wetOutput);
+                    renderWavesetsFrame(preparedControls, wetOutput, frame == 0u);
                     break;
+            }
+            if (material) {
+                materialLaneGain_ += (materialGain - materialLaneGain_) * controlGainSlew_;
+                for (auto& sample : wetOutput) sample *= materialLaneGain_;
             }
             advanceLaneClock();
             if (laneControlCountdown != 0u) {
@@ -1465,6 +1487,7 @@ public:
     PlaybackAlgorithm playbackAlgorithm() const { return currentAlgorithm_; }
     bool prepared() const { return prepared_; }
     bool playing() const { return playing_; }
+    bool sampleReaderDone() const { return sampleDone_; }
     bool resonNoteFinished() const { return currentAlgorithm_ == PlaybackAlgorithm::reson && resonInstrument_.finished; }
     float tableScopeSample(int lane,std::size_t frame)const{return lane>=0&&lane<4?tableScope_[lane][frame%128]:0;}
 
@@ -2142,8 +2165,9 @@ private:
         WavesetControlState active {};
         std::size_t overlapRemaining = 0u, overlapLength = 0u, waitFrames = 0u;
         WavesetSeam seam {}, tailSeam {};
+        Window materialWindow {}, materialTailWindow {};
         float last[2u] {};
-        bool atBoundary = false;
+        bool atBoundary = false, materialGroupBoundary = false;
     };
     static constexpr std::size_t kNoWavesetUnit = static_cast<std::size_t>(-1);
 
@@ -2238,6 +2262,7 @@ private:
         resetPulsar();
         spectralVoice_.reset();imprintInitialized_=false;imprintMix_=0;for(auto& event:textureEvents_)event={};textureCountdown_=0;textureStep_=0;textureSeed_=-1;morphSecondaryPosition_=-1;
         grainCountdown_ = 0.0;
+        materialGrainStarted_ = false;
         grainSerial_ = 0u;
         grainProcessIndex_ = 0u;
         grainSourcePhase_ = 0.0;
@@ -2258,12 +2283,16 @@ private:
         cutLaneBase_ = cutLanePressure_ = -1;
         cutOverrideValid_ = false;
         cutCountdown_ = 0.0;
+        materialCutStarted_ = false;
         cutStep_ = 0u;
         cutWalkRegion_ = 0u;
         cutRepeatIndex_ = 0u;
         cutRepeatedRegion_ = 0u;
         cutSwingPhase_ = false;
-        glitchLiveHeads_={};glitchLiveCountdown_=0;
+        cutWarpBeat_ = 0;
+        glitchSourceHeads_={};glitchSourceCountdown_=0;
+        glitchMaterialSource_ = glitchTailMaterialSource_ = {};
+        materialGlitchStarted_ = false;
         glitchWriteIndex_ = 0u;
         glitchHistoryFrames_ = 0u;
         glitchReadStart_ = 0u;
@@ -2668,6 +2697,27 @@ private:
             static_cast<double>(clamp01(controls.locus)) * frames,
             half, frames - half);
         return { center - half, center + half };
+    }
+
+    Window materialWindow(const Controls& c) const
+    {
+        return materialWindow(c, c.materialSource.current());
+    }
+
+    Window materialWindow(const Controls& c, const s3g_thru_material::Cell& cell) const
+    {
+        const double span = (double(cell.end) - cell.start) * sourceFrames_;
+        const double width = clamp(double(clamp01(c.field)) * span, std::min(4., span), span);
+        const double local = clamp(double(clamp01(c.locus)) * span, width * .5, span - width * .5);
+        const double low = double(cell.start) * sourceFrames_ + local - width * .5;
+        return {low, low + width};
+    }
+
+    Window currentEventWindow(const Controls& c)
+    {
+        if (!c.materialSource) return smoothEventWindow(c);
+        c.materialSource.select(false);
+        return materialWindow(c);
     }
 
     Window smoothEventWindow(const Controls& controls)
@@ -3253,6 +3303,10 @@ private:
 
     LaneBlend makeNaturalEventLaneBlend(float phase, const Controls& controls) const
     {
+        if (controls.materialSource) {
+            const auto lane = std::size_t(controls.sampleLane);
+            return {lane, lane, 1.f, 0.f};
+        }
         Controls natural=controls;
         natural.performanceLaneFixed=-1;
         natural.performanceLaneAmount=0;
@@ -4544,7 +4598,7 @@ private:
             window.low, window.high - 1.0);
     }
 
-    void startGrain(const Controls& controls, const Window& window)
+    void startGrain(const Controls& controls, Window window)
     {
         Grain* slot = nullptr;
         for (std::size_t index = 0u; index < grainVoiceLimit_; ++index) {
@@ -4561,9 +4615,14 @@ private:
             return;
         }
 
-        const double width = std::max(1.0, window.high - window.low);
         const bool doublet = controls.grainProcess == GrainProcess::doublets
             && grainDoubletPending_;
+        if (controls.materialSource) {
+            controls.materialSource.select(!doublet && materialGrainStarted_);
+            materialGrainStarted_ = true;
+            window = materialWindow(controls);
+        }
+        const double width = std::max(1.0, window.high - window.low);
         const double sourcePhase = controls.grainAdvance == GrainAdvance::grain
             ? grainSourcePhase_ : phase_;
         double position = doublet ? grainDoubletPosition_
@@ -4687,7 +4746,7 @@ private:
 
     void renderGrainsFrame(const Controls& controls, float* wet)
     {
-        const Window window = smoothEventWindow(controls);
+        const Window window = currentEventWindow(controls);
         fieldLow_ = window.low;
         fieldHigh_ = window.high;
         const double width = std::max(1.0, window.high - window.low);
@@ -4808,7 +4867,7 @@ private:
         return 0.0f;
     }
 
-    void startLongGrain(const Controls& controls, const Window& window)
+    void startLongGrain(const Controls& controls, Window window)
     {
         LongGrain* slot = nullptr;
         for (std::size_t index = 0u;
@@ -4820,6 +4879,10 @@ private:
             }
         }
         if (!slot) return;
+        if (controls.materialSource) {
+            controls.materialSource.select(longGrainSerial_ != 0);
+            window = materialWindow(controls);
+        }
 
         const double width = std::max(1.0, window.high - window.low);
         const std::size_t layer = longGrainSerial_ % longGrainLayerLimit_;
@@ -4912,7 +4975,7 @@ private:
 
     void renderLongGrainsFrame(const Controls& controls, float* wet)
     {
-        const Window window = smoothEventWindow(controls);
+        const Window window = currentEventWindow(controls);
         fieldLow_ = window.low;
         fieldHigh_ = window.high;
         const double width = std::max(1.0, window.high - window.low);
@@ -5134,10 +5197,13 @@ private:
         return steered;
     }
 
-    void beginCut(const Controls& controls,
-                  const Window& window,
-                  std::size_t intervalFrames)
+    void beginCut(const Controls& controls, Window window, std::size_t intervalFrames)
     {
+        if (controls.materialSource) {
+            controls.materialSource.select(cutRepeatIndex_ == 0u && materialCutStarted_);
+            window = materialWindow(controls);
+            materialCutStarted_ = true;
+        }
         const std::size_t requestedJoin = static_cast<std::size_t>(
             outputSampleRate_
             * clamp(controls.cutJoinMs, 0.0f, 100.0f) * 0.001f);
@@ -5168,14 +5234,15 @@ private:
         // event so its retirement fade can overlap the incoming attack.
         // Shorter gates retain the existing fade to silence and silent gap.
         cutCurrent_.gateFrames = gate + (controls.cutGate >= 1.0f ? join : 0u);
-        cutCurrent_.lane = stackMode_
-            ? cutLane(controls) : kNoLane;
-        cutHasSelection_ = cutCurrent_.lane < kStackLanes;
+        cutCurrent_.lane = controls.materialSource ? static_cast<std::size_t>(controls.sampleLane)
+            : stackMode_ ? cutLane(controls) : kNoLane;
+        cutSelectedLane_ = cutCurrent_.lane;
+        cutHasSelection_ = cutSelectedLane_ < kStackLanes;
         cutCurrent_.gain = 1.0f - randomUnit()
             * clamp01(controls.cutLevelVariation);
         const double width = std::max(1.0, window.high - window.low);
-        const auto span = eventRegionSpan(controls, controls.cutRegionMode,
-            cutCurrent_.lane, window);
+        const auto span = controls.materialSource ? EventRegionSpan{} :
+            eventRegionSpan(controls, controls.cutRegionMode, cutCurrent_.lane, window);
         const std::size_t regions = span.count ? span.count
             : static_cast<std::size_t>(clamp(controls.cutRegionCount, 1.0f,
                 static_cast<float>(kCutRegionCount)));
@@ -5264,8 +5331,9 @@ private:
             0.0f, std::floor(controls.sampleSlice)));
         config.lane = requestedSampleLane(controls);
         config.sliced = sliced;
-        config.modulatedWindow = !sliced && controls.sampleWindowModulation;
-        if(config.modulatedWindow)config.window=eventWindowInitialized_?eventWindow_:controlWindow(controls);
+        config.modulatedWindow = !sliced && (controls.sampleWindowModulation || controls.materialSource);
+        if (controls.materialSource) config.window = materialWindow(controls);
+        else if(config.modulatedWindow)config.window=eventWindowInitialized_?eventWindow_:controlWindow(controls);
         if (sliced && controls.sampleRegionOverride) {
             config.overrideRegion = true; config.absoluteRegion = controls.sampleRegionAbsolute;
             config.low = clamp01(controls.sampleRegionLow);
@@ -5571,8 +5639,10 @@ private:
 
     void renderSampleFrame(const Controls& controls, bool sliced, float* wet)
     {
-        const Window window = smoothEventWindow(controls);
-        const bool windowOverlap=!sliced&&(controls.sampleWindowModulation||currentSampleConfig_.modulatedWindow
+        const auto& material = controls.materialSource;
+        const Window window = currentEventWindow(controls);
+        const int slice = material ? material.cursor->slice : -1;
+        const bool windowOverlap=!sliced&&(material||controls.sampleWindowModulation||currentSampleConfig_.modulatedWindow
             ||(sampleEditRemaining_&&outgoingEditSample_.modulatedWindow));
         if ((!controls.sampleEditCrossfade || !sliced) && !windowOverlap) {
             sampleEditRemaining_ = 0u;
@@ -5588,10 +5658,14 @@ private:
         if (!sampleConfigInitialized_) {
             currentSampleConfig_ = requestedSampleConfig_;
             currentSampleMode_ = currentSampleConfig_.mode;
+            materialSampleSlice_ = slice;
             sampleConfigInitialized_ = true;
         } else if (sampleEditRemaining_ == 0u
-            && !sameSampleConfig(currentSampleConfig_,requestedSampleConfig_)) {
-            const bool resetPhase=!windowOverlap||!sameSampleConfig(currentSampleConfig_,requestedSampleConfig_,false);
+            && (!sameSampleConfig(currentSampleConfig_,requestedSampleConfig_)
+                || materialSampleSlice_ != slice)) {
+            const bool resetPhase=materialSampleSlice_ != slice || !windowOverlap
+                || !sameSampleConfig(currentSampleConfig_,requestedSampleConfig_,false);
+            materialSampleSlice_ = slice;
             outgoingEditSample_ = currentSampleConfig_;
             outgoingEditPhase_ = phase_; outgoingEditDone_ = sampleDone_;
             currentSampleConfig_ = requestedSampleConfig_;
@@ -5602,6 +5676,7 @@ private:
             sampleEditRemaining_ = readerTransitionFrames_ * 2u;
         }
         const double oldStretch=stretchPhase_;
+        const double previousPhase = phase_;
         renderSampleReader(currentSampleConfig_,window,controls,phase_,sampleDone_,wet,true);
         const double nextStretch=stretchPhase_;
         if (sampleEditRemaining_ != 0u) {
@@ -5616,6 +5691,9 @@ private:
             for (std::size_t ch=0;ch<kChannels;++ch) wet[ch]=outgoing[ch]+(wet[ch]-outgoing[ch])*mix;
             --sampleEditRemaining_;
         }
+        if (material && currentSampleMode_ == SampleMode::loop && sampleEditRemaining_ == 0u
+            && phase_ < previousPhase)
+            material.select();
     }
 
     static float cutEnvelope(const CutReader& reader)
@@ -5673,9 +5751,7 @@ private:
 
     void renderCutupsFrame(const Controls& controls, float* wet)
     {
-        const Window window = smoothEventWindow(controls);
-        fieldLow_ = window.low;
-        fieldHigh_ = window.high;
+        const Window window = controls.materialSource ? Window{} : smoothEventWindow(controls);
         if (cutCountdown_ <= 0.0) {
             double interval = 1.0;
             if (controls.cutClock == CutClock::tempo) {
@@ -5695,6 +5771,10 @@ private:
                     ? 2.0 * static_cast<double>(1.0f - swing)
                     : 2.0 * static_cast<double>(swing);
                 cutSwingPhase_ = !cutSwingPhase_;
+                const double beatFrames=static_cast<double>(outputSampleRate_)*60.0/clamp(controls.cutTempoBpm,1.0f,999.0f);
+                const double length=interval/beatFrames;
+                if(controls.timingWarp)interval=(controls.timingWarp->map(cutWarpBeat_+length)-controls.timingWarp->map(cutWarpBeat_))*beatFrames;
+                cutWarpBeat_+=length;
             } else {
                 interval = static_cast<double>(outputSampleRate_)
                     / static_cast<double>(clamp(
@@ -5709,6 +5789,8 @@ private:
             cutCountdown_ += static_cast<double>(intervalFrames);
         }
         cutCountdown_ -= 1.0;
+        fieldLow_ = controls.materialSource ? cutCurrent_.low : window.low;
+        fieldHigh_ = controls.materialSource ? cutCurrent_.high : window.high;
 
         float stereo[kLaneChannels] {};
         for (std::size_t channel = 0u;
@@ -5842,19 +5924,21 @@ private:
         }
     }
 
-    void buildPreparedWavesetGroup(WavesetReader& reader,
+    bool buildPreparedWavesetGroup(WavesetReader& reader,
         const WavesetControlState& control, const Window& window,
-        std::size_t lane, double cursor, std::size_t exactBase = kNoWavesetUnit)
+        std::size_t lane, double cursor, std::size_t exactBase = kNoWavesetUnit,
+        bool completeCyclesOnly = false)
     {
-        ++wavesetGroupBuilds_;
         const bool initializeControls = !reader.initialized;
         const auto* bank = wavesetBanks_[lane];
         const std::size_t frames = stackMode_ ? laneFrames_[lane] : sourceFrames_;
         if (bank && bank->frames != frames) bank = nullptr;
         const double scale = sourceFrames_ > 1u
             ? static_cast<double>(frames - 1u) / (sourceFrames_ - 1u) : 1.0;
-        const double low = std::floor(window.low * scale);
-        const double high = std::max(low + 1.0, std::floor(window.high * scale));
+        const double materialScale = static_cast<double>(frames) / std::max<std::size_t>(1u, sourceFrames_);
+        const double low = completeCyclesOnly ? window.low * materialScale : std::floor(window.low * scale);
+        const double high = completeCyclesOnly ? window.high * materialScale
+            : std::max(low + 1.0, std::floor(window.high * scale));
         const auto detail = std::min<std::size_t>(
             static_cast<std::size_t>(control.detail), 4u);
         const auto* map = bank ? &bank->crossings[detail] : nullptr;
@@ -5879,6 +5963,8 @@ private:
                     : static_cast<std::size_t>(end - map->begin() - 1u);
             }
         }
+        if (completeCyclesOnly && (!map || last <= first)) return false;
+        ++wavesetGroupBuilds_;
         reader.availableCycleSpan = map && last > first
             ? (*map)[last].position - (*map)[first].position : high - low;
         reader.sourceFrames = frames;
@@ -5928,7 +6014,7 @@ private:
             reader.groupCursor = unit.start;
             if (initializeControls) reader.omitGain = wavesetOmitTarget(reader);
             updateWavesetRate(reader);
-            return;
+            return true;
         }
         const auto count = last - first;
         reader.groupSize = std::min(control.groupSize, count);
@@ -5956,6 +6042,7 @@ private:
         reader.groupCursor = reader.units[0u].start;
         if (initializeControls) reader.omitGain = wavesetOmitTarget(reader);
         updateWavesetRate(reader);
+        return true;
     }
 
     std::size_t orderedWavesetIndex(const WavesetReader& reader,
@@ -6322,7 +6409,7 @@ private:
 
     void advanceWavesetTransitionReader(WavesetReader& reader,
                                         WavesetSeam& seam, double increment,
-                                        const Window& window, std::size_t lane)
+                                        const Window& window, std::size_t lane, bool material)
     {
         reader.oscillatorPhase += increment;
         while (reader.oscillatorPhase >= 1.0 - 1.0e-12) {
@@ -6334,7 +6421,7 @@ private:
                 reader.cycleOffset = 0u;
                 if (++reader.repeatIndex >= reader.repeats) {
                     reader.repeatIndex = 0u;
-                    advancePreparedWavesetGroup(reader, window, lane, true);
+                    advancePreparedWavesetGroup(reader, window, lane, true, material);
                 }
             }
             reader.oscillatorPhase = 0.0;
@@ -6355,6 +6442,7 @@ private:
     {
         if (!previous.initialized || state.overlapRemaining != 0u) return;
         state.tail = previous;
+        state.materialTailWindow = state.materialWindow;
         state.tailSeam = state.seam;
         state.seam = {};
         updateWavesetRate(state.tail);
@@ -6407,7 +6495,7 @@ private:
     }
 
     void applyWavesetOverlap(WavesetLaneState& state, const Window& window,
-                              std::size_t lane, float* stereo)
+                              std::size_t lane, float* stereo, bool material)
     {
         if (state.overlapRemaining == 0u) return;
         glideWavesetControls(state.tail, state.tail.processAmount, state.tail.join);
@@ -6424,7 +6512,7 @@ private:
         for (std::size_t ch = 0u; ch < 2u; ++ch)
             stereo[ch] = old[ch] * (1.0f - gain) + stereo[ch] * gain;
         advanceWavesetTransitionReader(state.tail, state.tailSeam,
-            state.tail.phaseIncrement, window, lane);
+            state.tail.phaseIncrement, material ? state.materialTailWindow : window, lane, material);
         if (--state.overlapRemaining == 0u) {
             state.tail = {};
             state.tailSeam = {};
@@ -6433,7 +6521,7 @@ private:
     }
 
     void advancePreparedWavesetGroup(WavesetReader& reader,
-        const Window& window, std::size_t lane, bool outgoing = false)
+        const Window& window, std::size_t lane, bool outgoing = false, bool material = false)
     {
         if (reader.direction == WavesetDirection::pendulum)
             reader.pendulumForward = !reader.pendulumForward;
@@ -6458,7 +6546,7 @@ private:
         control.detail = reader.detail;
         control.processAmount = reader.processAmount;
         control.join = reader.join;
-        buildPreparedWavesetGroup(reader, control, window, lane, cursor, base);
+        buildPreparedWavesetGroup(reader, control, window, lane, cursor, base, material);
     }
 
     // Correct actual level/slope seams, preserving natural contiguous audio.
@@ -6509,11 +6597,48 @@ private:
         ++wavesetSeamCorrections_;
     }
 
-    void renderWavesetLane(WavesetLaneState& state, const Window& window,
-        std::size_t lane, float* stereo)
+    void refreshMaterialWaveset(WavesetLaneState& state, const Controls& controls,
+                                std::size_t lane)
+    {
+        const auto& source = controls.materialSource;
+        auto candidate = *source.cursor;
+        if (candidate.slice < 0 || (source.advance && (candidate.focus != candidate.selectedFocus
+                || state.current.advance != WavesetAdvance::hold))) {
+            candidate.select(*source.map, source.spread);
+        }
+        const auto window = materialWindow(controls, source.map->slices[candidate.slice]);
+        auto& reader = state.current;
+        if (reader.initialized && candidate.slice == source.cursor->slice
+            && state.materialWindow.low == window.low && state.materialWindow.high == window.high) {
+            *source.cursor = candidate;
+            return;
+        }
+        const auto previous = reader;
+        if (!buildPreparedWavesetGroup(reader, wavesetRequestedControls_, window, lane, 0.0,
+                                      kNoWavesetUnit, true)) return;
+        reader.oscillatorPhase = 0.0;
+        beginWavesetOverlap(state, previous);
+        state.materialWindow = window;
+        state.active = wavesetRequestedControls_;
+        state.waitFrames = 0u;
+        *source.cursor = candidate;
+    }
+
+    void renderWavesetLane(WavesetLaneState& state, Window window,
+        std::size_t lane, float* stereo, const Controls& controls, bool blockStart)
     {
         auto& reader = state.current;
         const auto& requested = wavesetRequestedControls_;
+        const bool material = static_cast<bool>(controls.materialSource);
+        if (material) {
+            if ((!reader.initialized && blockStart)
+                || (state.materialGroupBoundary && state.overlapRemaining == 0u)) {
+                refreshMaterialWaveset(state, controls, lane);
+            }
+            state.materialGroupBoundary = false;
+            if (!reader.initialized) return;
+            window = state.materialWindow;
+        }
         const auto* bank = wavesetBanks_[lane];
         const std::uint64_t revision = bank ? bank->revision : 0u;
         const bool change = !sameWavesetStructure(state.active, requested)
@@ -6533,27 +6658,29 @@ private:
         } else if (change) {
             ++state.waitFrames;
             const auto maximumWait = static_cast<std::size_t>(outputSampleRate_ * 0.020f);
-            if (state.overlapRemaining == 0u && (state.atBoundary
+            if (state.overlapRemaining == 0u && (!material || blockStart) && (state.atBoundary
                 || wavesetSafeControlPoint(state) || state.waitFrames >= maximumWait)) {
                 const WavesetReader previous = reader;
                 const auto index = orderedWavesetIndex(reader, reader.cycleOffset);
                 const double cursor = reader.units[index].start;
                 const bool rebuild = previous.requestedGroupSize != requested.groupSize
                     || previous.detail != requested.detail || previous.mapRevision != revision;
-                state.active = requested;
-                if (rebuild) {
-                    buildPreparedWavesetGroup(reader, requested, window, lane, cursor);
-                } else {
-                    reader.repeats = requested.repeats;
-                    reader.stride = requested.stride;
-                    reader.advance = requested.advance;
-                    reader.direction = requested.direction;
-                    reader.process = requested.process;
+                const bool ready = !rebuild || buildPreparedWavesetGroup(reader, requested, window, lane, cursor,
+                                                kNoWavesetUnit, material);
+                if (ready) {
+                    state.active = requested;
+                    if (!rebuild) {
+                        reader.repeats = requested.repeats;
+                        reader.stride = requested.stride;
+                        reader.advance = requested.advance;
+                        reader.direction = requested.direction;
+                        reader.process = requested.process;
+                    }
+                    reader.repeatIndex = std::min(previous.repeatIndex, reader.repeats - 1u);
+                    updateWavesetRate(reader);
+                    beginWavesetOverlap(state, previous);
                 }
-                reader.repeatIndex = std::min(previous.repeatIndex, reader.repeats - 1u);
-                updateWavesetRate(reader);
-                beginWavesetOverlap(state, previous);
-                state.waitFrames = 0u;
+                if (ready || blockStart) state.waitFrames = 0u;
             }
         } else state.waitFrames = 0u;
         state.atBoundary = false;
@@ -6561,7 +6688,7 @@ private:
         updateWavesetRate(reader);
         renderWavesetStereo(reader, stereo);
         applyWavesetSeam(state.seam, stereo);
-        applyWavesetOverlap(state, window, lane, stereo);
+        applyWavesetOverlap(state, window, lane, stereo, material);
         state.last[0u] = stereo[0u];
         state.last[1u] = stereo[1u];
 
@@ -6578,7 +6705,8 @@ private:
                 reader.cycleOffset = 0u;
                 if (++reader.repeatIndex >= reader.repeats) {
                     reader.repeatIndex = 0u;
-                    advancePreparedWavesetGroup(reader, window, lane);
+                    advancePreparedWavesetGroup(reader, window, lane, false, material);
+                    state.materialGroupBoundary = material;
                 }
             }
             increment = updateWavesetRate(reader);
@@ -6587,14 +6715,14 @@ private:
         }
     }
 
-    void renderWavesetsFrame(const Controls&, float* wet)
+    void renderWavesetsFrame(const Controls& controls, float* wet, bool blockStart)
     {
         const float notePitch = clamp(wavesetBlockControls_.notePitch, 0.001f, 512.0f);
         if (!wavesetPitchInitialized_) {
             wavesetNotePitch_ = notePitch;
             wavesetPitchInitialized_ = true;
         } else wavesetNotePitch_ += (notePitch - wavesetNotePitch_) * speedSlew_;
-        const Window window = smoothEventWindow(wavesetBlockControls_);
+        const Window window = controls.materialSource ? Window{} : smoothEventWindow(wavesetBlockControls_);
         fieldLow_ = window.low;
         fieldHigh_ = window.high;
         float mixed[2u] {};
@@ -6604,7 +6732,8 @@ private:
             const float weight = stackMode_ ? laneWeights_[lane] : 1.0f;
             if ((stackMode_ && laneFrames_[lane] == 0u) || weight <= 1.0e-5f) continue;
             float stereo[2u] {};
-            renderWavesetLane(wavesetLanes_[lane], window, lane, stereo);
+            if (controls.materialSource && lane != static_cast<std::size_t>(controls.sampleLane)) continue;
+            renderWavesetLane(wavesetLanes_[lane], window, lane, stereo, controls, blockStart);
             const float gain = weight * (stackMode_ ? activeControlsLaneGains_[lane] : 1.0f);
             mixed[0u] += stereo[0u] * gain;
             mixed[1u] += stereo[1u] * gain;
@@ -6612,7 +6741,12 @@ private:
         }
         for (std::size_t channel = 0u; channel < kChannels; ++channel)
             wet[channel] = mixed[channel & 1u];
-        const auto& reader = wavesetLanes_[wavesetDisplayLane_].current;
+        const auto& display = wavesetLanes_[wavesetDisplayLane_];
+        const auto& reader = display.current;
+        if (controls.materialSource) {
+            fieldLow_ = display.materialWindow.low;
+            fieldHigh_ = display.materialWindow.high;
+        }
         if (reader.initialized && reader.sourceFrames != 0u) {
             const auto& unit = reader.units[orderedWavesetIndex(reader, reader.cycleOffset)];
             displayPosition_ = (unit.start + reader.oscillatorPhase * (unit.end - unit.start))
@@ -6675,10 +6809,36 @@ private:
         return (rotated * pulses) % steps < pulses;
     }
 
+    struct GlitchSliceSource {
+        double start = 0.0, step = 0.0;
+        std::size_t lane = kNoLane;
+    };
+
+    void prepareMaterialGlitchSlice(const Controls& controls, std::size_t requested,
+                                    float jumpChoice)
+    {
+        const Window window = materialWindow(controls);
+        const auto lane = static_cast<std::size_t>(controls.sampleLane);
+        const double width = window.high - window.low;
+        const double normalStep = laneSampleRates_[lane] / outputSampleRate_
+            / std::max(1.0e-12, lanePositionScales_[lane]) * std::max(0.05f, speed_);
+        glitchSliceFrames_ = std::max<std::size_t>(8u,
+            std::min(requested, static_cast<std::size_t>(width / normalStep)));
+        const double step = std::min(normalStep, width / glitchSliceFrames_);
+        const double available = std::max(0.0, width - glitchSliceFrames_ * step);
+        const double maxJump = controls.glitchMode == GlitchMode::scatter
+            || controls.glitchMode == GlitchMode::override
+            ? outputSampleRate_ * clamp(controls.glitchJumpMs, 0.0f, 160.0f) * 0.001 * step
+            : 0.0;
+        const double offset = available - jumpChoice * std::min(available, maxJump);
+        glitchMaterialSource_ = { window.low + offset, step, lane };
+    }
+
     void retireGlitch()
     {
         if (!glitchActive_ || glitchSliceFrames_ == 0u) return;
         glitchTailReadStart_ = glitchReadStart_;
+        glitchTailMaterialSource_ = glitchMaterialSource_;
         glitchTailSliceFrames_ = glitchSliceFrames_;
         glitchTailRepeatIndex_ = glitchRepeatIndex_;
         glitchTailReadPhase_ = glitchReadPhase_;
@@ -6691,18 +6851,13 @@ private:
 
     void beginGlitch(const Controls& controls, std::size_t intervalFrames)
     {
-        if (glitchHistoryFrames_ < 16u) return;
-        if (controls.glitchBufferLocked
-            && glitchHistoryFrames_ < kGlitchBufferFrames) {
-            return;
-        }
+        const bool material = static_cast<bool>(controls.materialSource);
+        if (!material && (glitchHistoryFrames_ < 16u
+            || (controls.glitchBufferLocked && glitchHistoryFrames_ < kGlitchBufferFrames))) return;
         retireGlitch();
         const std::size_t requested = static_cast<std::size_t>(
             outputSampleRate_ * clamp(
                 controls.glitchSliceMs, 2.0f, 160.0f) * 0.001f);
-        glitchSliceFrames_ = std::max<std::size_t>(8u,
-            std::min({ requested, glitchHistoryFrames_,
-                       kGlitchBufferFrames - 1u }));
         const std::uint32_t seed = static_cast<std::uint32_t>(clamp(
             std::round(controls.glitchSeed), 1.0f, 9999.0f));
         const std::uint32_t salt = static_cast<std::uint32_t>(
@@ -6713,20 +6868,29 @@ private:
         const float randomA = hashUnit(hash);
         const float randomB = hashUnit(hash ^ 0x68bc21ebu);
         const float randomC = hashUnit(hash ^ 0x02e5be93u);
-        const std::size_t maximumJump = std::min<std::size_t>(
-            glitchHistoryFrames_ - glitchSliceFrames_,
-            static_cast<std::size_t>(outputSampleRate_
-                * clamp(controls.glitchJumpMs, 0.0f, 160.0f) * 0.001f));
-        std::size_t jump = 0u;
-        if (controls.glitchMode == GlitchMode::scatter
-            || controls.glitchMode == GlitchMode::override) {
-            jump = static_cast<std::size_t>(randomA
-                * static_cast<float>(maximumJump));
+        if (material) {
+            if (!glitchActive_ && !controls.glitchBufferLocked && materialGlitchStarted_) {
+                const int previous = controls.materialSource.cursor->slice;
+                controls.materialSource.select();
+                if (controls.materialSource.cursor->slice != previous) glitchSourceCountdown_ = 0u;
+            }
+            prepareMaterialGlitchSlice(controls, requested, randomA);
+            materialGlitchStarted_ = true;
+        } else {
+            glitchSliceFrames_ = std::max<std::size_t>(8u,
+                std::min({ requested, glitchHistoryFrames_, kGlitchBufferFrames - 1u }));
+            const std::size_t maximumJump = std::min<std::size_t>(
+                glitchHistoryFrames_ - glitchSliceFrames_,
+                static_cast<std::size_t>(outputSampleRate_
+                    * clamp(controls.glitchJumpMs, 0.0f, 160.0f) * 0.001f));
+            std::size_t jump = 0u;
+            if (controls.glitchMode == GlitchMode::scatter
+                || controls.glitchMode == GlitchMode::override) {
+                jump = static_cast<std::size_t>(randomA * static_cast<float>(maximumJump));
+            }
+            glitchReadStart_ = wrapGlitchIndex(
+                glitchWriteIndex_ + kGlitchBufferFrames - glitchSliceFrames_ - jump);
         }
-        const std::size_t newest = wrapGlitchIndex(
-            glitchWriteIndex_ + kGlitchBufferFrames
-                - glitchSliceFrames_ - jump);
-        glitchReadStart_ = newest;
         glitchReadPhase_ = 0.0;
         glitchRepeatIndex_ = 0u;
         glitchRepeatLimit_ = static_cast<std::size_t>(clamp(
@@ -6757,6 +6921,7 @@ private:
                             std::size_t repeatIndex,
                             float mix,
                             float decayControl,
+                            const GlitchSliceSource& source,
                             const float* dry,
                             float* stereo) const
     {
@@ -6780,7 +6945,11 @@ private:
                 / static_cast<float>(fadeFrames));
         const float amount = clamp01(mix) * smoothStep(edge);
         for (std::size_t channel = 0u; channel < kLaneChannels; ++channel) {
-            const float repeated = glitchBuffer_[channel][read] * decay;
+            const float captured = source.lane < kStackLanes
+                ? sampleLaneAt(source.lane, channel,
+                    source.start + std::min(wrappedPhase, double(sliceFrames - 1u)) * source.step)
+                : glitchBuffer_[channel][read];
+            const float repeated = captured * decay;
             stereo[channel] = dry[channel]
                 + (repeated - dry[channel]) * amount;
         }
@@ -6789,34 +6958,52 @@ private:
     // Two bounded window readers feed Glitch's existing repeat buffer. At 1x
     // their overlapping histories align; pitch changes retain the captured
     // source and window until its short crossfade completes.
-    std::array<LongGrain,2> glitchLiveHeads_{};
-    std::size_t glitchLiveCountdown_=0;
-    void renderLiveGlitchSource(const Controls& controls,float* dry) {
-        const auto window=smoothEventWindow(controls);
+    std::array<LongGrain,2> glitchSourceHeads_{};
+    std::size_t glitchSourceCountdown_=0;
+    GlitchSliceSource glitchMaterialSource_{}, glitchTailMaterialSource_{};
+    bool materialGlitchStarted_ = false;
+
+    void renderWindowedGlitchSource(const Controls& controls, float* dry) {
+        const bool material = static_cast<bool>(controls.materialSource);
+        if (material && !glitchActive_ && !controls.glitchBufferLocked
+            && controls.materialSource.cursor->focus != controls.materialSource.cursor->selectedFocus) {
+            controls.materialSource.select();
+            glitchSourceCountdown_ = 0u;
+        }
+        const auto window=currentEventWindow(controls);
         fieldLow_=window.low;fieldHigh_=window.high;
-        if(!glitchLiveCountdown_) {
-            for(auto& h:glitchLiveHeads_)if(!h.active) {
+        if(!glitchSourceCountdown_) {
+            for(auto& h:glitchSourceHeads_)if(!h.active) {
                 h={};h.active=true;h.liveAnchor=liveBirthAnchor();
                 h.low=window.low;h.high=window.high;
                 h.position=window.low+clamp(double(controls.noteStartOffset),0.,.99)*(window.high-window.low);
                 h.increment=std::max(.05f,speed_);
+                double limit = double(liveView_.safeFrames);
+                if (material) {
+                    const auto lane = static_cast<std::size_t>(controls.sampleLane);
+                    h.lanes.first = h.lanes.second = lane;
+                    h.increment *= laneSampleRates_[lane] / outputSampleRate_
+                        / std::max(1.0e-12, lanePositionScales_[lane]);
+                    limit = double(outputSampleRate_) * .128;
+                }
                 const double duration=std::min({double(outputSampleRate_)*.128,
-                    (window.high-window.low)/h.increment,double(liveView_.safeFrames)});
+                    (window.high-window.low)/h.increment,limit});
                 h.duration=std::max<std::size_t>(16,std::size_t(std::max(16.,duration)));
                 h.edgeFrames=std::max<std::size_t>(1,std::min(h.duration/4,std::size_t(outputSampleRate_*.005f)));
                 h.shape=LongGrainShape::plateau;h.seam=joinFrames(window,controls.join);
-                glitchLiveCountdown_=h.duration-h.edgeFrames;
+                glitchSourceCountdown_=h.duration-h.edgeFrames;
                 break;
             }
         }
-        if(glitchLiveCountdown_)--glitchLiveCountdown_;
+        if(glitchSourceCountdown_)--glitchSourceCountdown_;
         float sum=0;
-        for(auto& h:glitchLiveHeads_)if(h.active) {
+        for(auto& h:glitchSourceHeads_)if(h.active) {
             const float gain=longGrainEnvelope(h);sum+=gain;
             const auto head=makeEventReadHead(h.position,h.increment,h.low,h.high,h.seam);
             for(std::size_t ch=0;ch<kChannels;++ch)
-                dry[ch]+=readLiveHead(ch,head.a,head.b,head.mix,head.gain,h.liveAnchor)*gain;
-            displayPosition_=h.liveAnchor+h.position-liveBirthAnchor();
+                dry[ch] += (material ? readLaneBlendHead(ch, head, h.lanes)
+                    : readLiveHead(ch,head.a,head.b,head.mix,head.gain,h.liveAnchor)) * gain;
+            displayPosition_ = material ? h.position : h.liveAnchor+h.position-liveBirthAnchor();
             advanceEventPosition(h.position,h.increment,h.low,h.high,h.seam);
             if(++h.age>=h.duration)h.active=false;
         }
@@ -6828,7 +7015,7 @@ private:
         source.motion = MotionMode::forward;
         source.motionSound = MotionSound::continuous;
         float dry[kChannels] {};
-        if(liveView_)renderLiveGlitchSource(source,dry);
+        if (liveView_ || source.materialSource) renderWindowedGlitchSource(source,dry);
         else renderContinuousFrame(source, join, false, false, dry);
         if (!glitchControlInitialized_) {
             glitchMix_ = clamp01(controls.glitchMix);
@@ -6846,7 +7033,7 @@ private:
         // inheriting an empty or unusably tiny repeat buffer.
         const bool fillingLockedHistory = controls.glitchBufferLocked
             && glitchHistoryFrames_ < kGlitchBufferFrames;
-        if (!glitchActive_
+        if (!controls.materialSource && !glitchActive_
             && (!controls.glitchBufferLocked || fillingLockedHistory)) {
             glitchBuffer_[0u][glitchWriteIndex_] = dry[0u];
             glitchBuffer_[1u][glitchWriteIndex_] = dry[1u];
@@ -6881,7 +7068,9 @@ private:
         if (glitchActive_ && glitchSliceFrames_ != 0u) {
             renderGlitchReader(glitchReadStart_, glitchSliceFrames_,
                 glitchReadPhase_, glitchReadIncrement_, glitchRepeatIndex_,
-                glitchMix_, glitchDecay_, dry, stereo);
+                glitchMix_, glitchDecay_, glitchMaterialSource_, dry, stereo);
+            if (controls.materialSource)
+                displayPosition_ = glitchMaterialSource_.start + glitchReadPhase_ * glitchMaterialSource_.step;
             glitchReadPhase_ += glitchReadIncrement_;
             bool wrapped = false;
             if (glitchReadPhase_ >= static_cast<double>(glitchSliceFrames_)) {
@@ -6892,6 +7081,13 @@ private:
                 wrapped = true;
             }
             if (wrapped) {
+                if (controls.materialSource && !controls.glitchBufferLocked && controls.materialSource.advance
+                    && controls.materialSource.cursor->focus != controls.materialSource.cursor->selectedFocus) {
+                    controls.materialSource.select();
+                    prepareMaterialGlitchSlice(controls, glitchSliceFrames_, 0.5f);
+                    glitchReadPhase_ = glitchReadIncrement_ < 0.0 ? glitchSliceFrames_ - 1.0 : 0.0;
+                    glitchSourceCountdown_ = 0u;
+                }
                 ++glitchRepeatIndex_;
                 if (controls.glitchMode == GlitchMode::divide
                     && glitchSliceFrames_ > 16u) {
@@ -6910,7 +7106,7 @@ private:
             renderGlitchReader(glitchTailReadStart_, glitchTailSliceFrames_,
                 glitchTailReadPhase_, glitchTailReadIncrement_,
                 glitchTailRepeatIndex_, glitchTailMix_, glitchTailDecay_,
-                dry, tail);
+                glitchTailMaterialSource_, dry, tail);
             const float transition = smoothStep(static_cast<float>(
                 glitchTailAge_) / static_cast<float>(
                     std::max<std::size_t>(1u, safetyFadeFrames_)));
@@ -6997,6 +7193,7 @@ private:
     float performanceEventAmount_=0, performanceEventTarget_=0;
     float laneWeights_[kStackLanes] {};
     float laneWeightTargets_[kStackLanes] {};
+    float materialLaneGain_ = 1.0f;
     float activeControlsLaneGains_[kStackLanes] {
         1.0f, 1.0f, 1.0f, 1.0f,
     };
@@ -7014,6 +7211,7 @@ private:
     Grain grains_[kGrainVoiceCount] {};
     std::size_t grainVoiceLimit_ = 8u;
     double grainCountdown_ = 0.0;
+    bool materialGrainStarted_ = false;
     double grainIntervalFrames_ = 2000.0;
     std::size_t grainDurationFrames_ = 4320u;
     float grainDensityHz_ = 24.0f;
@@ -7053,6 +7251,8 @@ private:
     CutLaneOrder cutLaneOrder_ = CutLaneOrder::down;
     CutPolyPath cutLanePoly_ = CutPolyPath::together;
     double cutCountdown_ = 0.0;
+    bool materialCutStarted_ = false;
+    double cutWarpBeat_ = 0;
     std::size_t cutStep_ = 0u;
     std::size_t cutWalkRegion_ = 0u;
     std::size_t cutRepeatIndex_ = 0u;
@@ -7179,6 +7379,7 @@ private:
     bool outgoingEditDone_ = false;
     std::size_t sampleEditRemaining_ = 0u;
     bool sampleConfigInitialized_ = false;
+    int materialSampleSlice_ = -1;
     bool sampleConfigPending_ = false;
     PlaybackAlgorithm currentAlgorithm_ = PlaybackAlgorithm::motion;
     PlaybackAlgorithm pendingAlgorithm_ = PlaybackAlgorithm::motion;

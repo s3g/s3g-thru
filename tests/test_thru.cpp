@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 #include "test_clip_format_helpers.h"
@@ -1667,11 +1668,8 @@ void testWavesetMidiPitch(plugin_api_v2_t* api)
         render(api, instance, 80);
     }
     api->destroy_instance(instance);
-    for (const auto& folder : {library, directory + "/captures", directory}) {
-        for (const auto& file : directoryFiles(folder))
-            assert(std::remove(file.c_str()) == 0);
-        assert(std::remove(folder.c_str()) == 0);
-    }
+    assert(directory.find("/tmp/")==0);
+    assert(std::filesystem::remove_all(directory)>0);
 }
 
 } // namespace
@@ -1917,7 +1915,7 @@ int main()
         {104, "cut_level_variation", "1.0000"}, {105, "cut_lane_order", "6"},
         {106, "cut_poly_path", "3"}, {107, "cut_region_mode", "1"},
         {108, "sample_mode", "3"}, {109, "slice_region_mode", "1"},
-        {110, "slice_regions", "64"}, {111, "pad_mode", "3"},
+        {110, "slice_regions", "128"}, {111, "pad_mode", "3"},
         {112, "lane_variation", "4"}, {113, "preview_level", "1.0000"},
         {59, "motion_rate_basis", "1"},
         {60, "motion_path_rate", "80.0000"},
@@ -3733,7 +3731,7 @@ int main()
         == sizeof(clipMagic));
     assert(std::memcmp(clipMagic, "S3GTHR3", 7u) == 0);
     assert(std::fread(&clipVersion, sizeof(clipVersion), 1u, clipFile) == 1u);
-    assert(clipVersion == 64u);
+    assert(clipVersion == 67u);
     std::fclose(stateFile);
     std::fclose(laneFile);
     std::fclose(clipFile);
@@ -3931,7 +3929,7 @@ int main()
     assert(std::fread(clipMagic, 1u, sizeof(clipMagic), clipFile)
         == sizeof(clipMagic));
     assert(std::fread(&clipVersion, sizeof(clipVersion), 1u, clipFile) == 1u);
-    assert(clipVersion == 64u);
+    assert(clipVersion == 67u);
     assert(std::fclose(clipFile) == 0);
 
     std::remove(statePath.c_str());
@@ -3954,7 +3952,8 @@ int main()
         assert(std::remove(path.c_str()) == 0);
     }
     assert(std::remove(capturesDir.c_str()) == 0);
-    assert(std::remove(persistenceDir.c_str()) == 0);
+    assert(persistenceDir.find("/tmp/")==0);
+    assert(std::filesystem::remove_all(persistenceDir)>0);
     std::puts("s3g Thru native tests: PASS");
     return 0;
 }

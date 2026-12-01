@@ -5,7 +5,7 @@
   <rect width="128" height="64" fill="#050706"/>
   <g shape-rendering="crispEdges" font-family="DejaVu Sans Mono, IBM Plex Mono, monospace" font-size="6" font-style="normal" font-weight="400" text-rendering="geometricPrecision">
     <text x="1" y="5.5" fill="#dce8e1">FADE AUDIO &lt;&gt;</text>
-    <text x="110" y="5.5" fill="#dce8e1">8/8</text>
+    <text x="110" y="5.5" fill="#dce8e1">8/9</text>
     <text x="1" y="16.5" fill="#dce8e1">WORKER CPU     780 us</text>
     <text x="1" y="26.5" fill="#dce8e1">WALL/WAKE   0.9/0.2ms</text>
     <text x="1" y="36.5" fill="#dce8e1">START/RUN         0/0</text>

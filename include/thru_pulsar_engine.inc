@@ -51,7 +51,7 @@ void preparePulsarControls(const Controls &c) {
         pulsarDcPole_ = std::exp(-6.28318530718f * 8 / outputSampleRate_);
     }
 }
-void launchPulsar(const Controls &c, const Window &window, double age, float minimumInterval) {
+void launchPulsar(const Controls &c, Window window, double age, float minimumInterval) {
     // Three minimum intervals leave a spare reader for edits and fractional
     // scheduling. A live acceleration can temporarily exhaust the pool; omit
     // that emission rather than interrupting an audible reader.
@@ -85,6 +85,17 @@ void launchPulsar(const Controls &c, const Window &window, double age, float min
     if (!head) {
         pulsarLimited_ = true;
         return;
+    }
+    if (const auto& material = c.materialSource) {
+        const auto& cursor = *material.cursor;
+        // A timbre change between pulsarets leaves the emission phase intact.
+        // Limit automatic changes to about 25 per second at pitched rates.
+        const bool due = cursor.selectedFocus != cursor.focus || event >= cursor.nextPulse;
+        if (due) {
+            material.select(cursor.nextPulse != 0);
+            material.cursor->nextPulse = event + std::uint64_t(std::max(1., std::ceil(.04 * outputSampleRate_ / minimumInterval)));
+        }
+        window = materialWindow(c);
     }
     *head = {};
     head->active = true;
@@ -124,8 +135,9 @@ void launchPulsar(const Controls &c, const Window &window, double age, float min
         const float increment = static_cast<float>(span / duration);
         head->increment[lane] = increment;
         head->lod[lane] = increment > 1 ? std::log2(increment) : 0;
-        head->weight[lane] =
-            stackMode_ ? laneWeights_[lane] * activeControlsLaneGains_[lane] : 1;
+        head->weight[lane] = c.materialSource
+            ? (lane == std::size_t(c.sampleLane) ? activeControlsLaneGains_[lane] : 0.f)
+            : stackMode_ ? laneWeights_[lane] * activeControlsLaneGains_[lane] : 1;
         total += head->weight[lane];
     }
     // Preserve deliberate lane gain settings while bounding an accidental sum
@@ -145,7 +157,7 @@ void launchPulsar(const Controls &c, const Window &window, double age, float min
         std::max<std::size_t>(1, sourceFrames_));
 }
 void renderPulsarFrame(const Controls &c, float *wet) {
-    const auto window = smoothEventWindow(c);
+    const auto window = currentEventWindow(c);
     fieldLow_ = window.low;
     fieldHigh_ = window.high;
     const double width = std::max(1., window.high - window.low);

@@ -82,6 +82,7 @@
             else if(c.type==4)s.cancelPerformanceGestures();
             else if(c.type==7)s.tempoBpm=c.value*.001f;
             else if(c.type==8)s.releaseMidiInput(c.value);
+            else if(c.type==9)s.setTimingSwing(c.value*.000001f);
             else if(c.type==6){s.releaseExternalNotes();if(c.value)s.midiPauseClip();}
             else if(c.type==5){const std::uint8_t bytes[]{static_cast<std::uint8_t>(c.value),static_cast<std::uint8_t>(c.value>>8),static_cast<std::uint8_t>(c.value>>16)};s.handleNoteMidi(bytes,3,c.source);}
         }
@@ -278,9 +279,17 @@
         copyLayersRuntimeTo(s);copySequenceRuntimeTo(s);s.composerReleaseAges=composerReleaseAges;s.composerReleaseTimes=composerReleaseTimes;
         s.legacyControlLfos=legacyControlLfos;s.controlLfoPool=controlLfoPool;s.controlLfoRouted=controlLfoRouted;s.controlLfoRuntime=controlLfoRuntime;s.controlLfoEffective=controlLfoEffective;s.controlLfoOverrides=controlLfoOverrides;
         copyPatternClip(s.clipSlots[0],*activeClipSlot());s.activeClip=0;s.clipPlaying=clipPlaying;s.clipNeedsStart=clipNeedsStart;
+        s.materialMode=materialMode;s.materialSettings=materialSettings;s.materialPrograms=materialPrograms;s.materialAutomatedParameters=materialAutomatedParameters;s.materialTouches=materialTouches;s.materialClipPads=materialClipPads;
+        s.materialTouchAge=materialTouchAge;s.materialLastPad=materialLastPad;s.materialLastLane=materialLastLane;
+        s.materialMaps=materialMaps;s.projectSerial=projectSerial;
+        if(materialMode){
+            for(auto& map:s.materialMaps)if(map.clip==activeClip)map.clip=0;
+            for(auto& voice:s.voices)for(auto* source:{&voice.material,&voice.materialTail})
+                if(source->clip==activeClip)source->clip=0;
+        }
         s.clipPositionMs=clipPositionMs;s.clipAbsolutePositionMs=clipAbsolutePositionMs;
         s.pulsarClipCycle=pulsarClipCycle;
-        s.tempoBpm=tempoBpm;s.tempoSwing=tempoSwing;s.transportBeats=transportBeats;
+        s.tempoBpm=tempoBpm;s.effectiveTempoBpm=effectiveTempoBpm;s.timingAutomationBpm=timingAutomationBpm;s.timingBpmApplied=timingBpmApplied;s.timingClockOverride=timingExternallyOwned();s.tempoSwing=tempoSwing;s.transportBeats=transportBeats;
         s.renderClockSamples.store(renderClockSamples.load(std::memory_order_relaxed),std::memory_order_relaxed);
         s.rootNote=rootNote;s.padOctave=padOctave;s.padScale=padScale;s.padMode=padMode;s.pressureMode=pressureMode;
         s.stackScanPaused=stackScanPaused;s.glitchBufferLocked=glitchBufferLocked;s.noteClock=noteClock;
@@ -369,6 +378,14 @@
         laneSourceLabels=s.laneSourceLabels;
         wavesetSourceRevisions=s.wavesetSourceRevisions;
         selectedLane=s.selectedLane;
+        materialMode=s.materialMode;materialSettings=s.materialSettings;materialPrograms=s.materialPrograms;materialAutomatedParameters=s.materialAutomatedParameters;materialTouches=s.materialTouches;materialClipPads=s.materialClipPads;
+        materialTouchAge=s.materialTouchAge;materialLastPad=s.materialLastPad;materialLastLane=s.materialLastLane;
+        materialMaps=s.materialMaps;
+        if(materialMode){
+            for(auto& map:materialMaps)if(map.finished)map.clip=patternFrom;
+            for(auto& voice:voices)for(auto* source:{&voice.material,&voice.materialTail})
+                if(source->lane>=0)source->clip=patternFrom;
+        }
         padMappedNotes=s.padMappedNotes;
         ignorePadRelease=s.ignorePadRelease;
         s.copyLayersRuntimeTo(*this);s.copySequenceRuntimeTo(*this);composerReleaseAges=s.composerReleaseAges;composerReleaseTimes=s.composerReleaseTimes;
@@ -382,7 +399,7 @@
         clipPositionMs=s.clipPositionMs;
         clipAbsolutePositionMs=s.clipAbsolutePositionMs;
         pulsarClipCycle=s.pulsarClipCycle;
-        tempoBpm=s.tempoBpm;
+        tempoBpm=s.tempoBpm;effectiveTempoBpm=s.effectiveTempoBpm;timingAutomationBpm=s.timingAutomationBpm;timingBpmApplied=s.timingBpmApplied;
         tempoSwing=s.tempoSwing;
         transportBeats=s.transportBeats;
         rootNote=s.rootNote;

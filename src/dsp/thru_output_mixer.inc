@@ -1,9 +1,15 @@
-int outputMixerCount() const {return splitEnabled?partCount():1;}
+int outputMixerCount() const {return materialMode ? 4 : splitEnabled ? partCount() : 1;}
+
+static int outputMixerPanIndex(const char* key) {
+    return !std::strncmp(key,"seq_pan_",8) && key[8]>='1' && key[8]<='4' && key[9]==0
+        ? key[8]-'1' : -1;
+}
 void resetOutputMixerRuntime(){
     sequenceStripProcessor.reset();splitDuckGainState.fill(1);splitDuckKey=-1;
     splitDuckEnvelope=0;splitDuckHpfInput={};splitDuckHpfOutput={};splitDuckHoldRemaining={};
 }
 void syncOutputMixerMode(int target){
+    if(target==s3g_thru_material::mode)target=0;
     if(target<0||target>6||sequenceLive.mixerMode==target)return;
     sequenceLive.modeMixes[sequenceLive.mixerMode]=sequenceLive.mix;
     sequenceLive.mix=sequenceLive.modeMixes[target];sequenceLive.mixerMode=target;
@@ -22,7 +28,8 @@ int outputDuckField(const char* key) const {
 }
 bool outputMixerValue(const char* key,int part,float& value) const {
     const auto& mix=sequenceLive.mix;part=clampValue(part,0,3);
-    if(!std::strncmp(key,"seq_pan_",8)&&key[8]>='1'&&key[8]<='4'&&key[9]==0){value=mix.strips[key[8]-'1'].pan;return true;}
+    const int pan=outputMixerPanIndex(key);
+    if(pan>=0){value=materialMode ? materialPrograms[pan].pan : mix.strips[pan].pan;return true;}
     const auto& strip=mix.strips[part];const int field=outputMixerField(key);
     if(field>=0){const float values[]{strip.lowDb,strip.midDb,strip.highDb,strip.midHz,strip.solo?1.f:0.f,splitEnabled?float(settingsForPart(part).muted):strip.muted?1.f:0.f};value=values[field];return true;}
     const int duck=outputDuckField(key);if(duck<0)return false;
@@ -43,17 +50,21 @@ void commitOutputMixer(int part,const char* key){
     outputMixerUndoAt=now;
     sequenceLive.modeMixes[sequenceLive.mixerMode]=sequenceLive.mix;
     sequencePlayback.mix=sequenceLive.mix;
-    if(auto* clip=activeClipSlot()){clip->sequence.mix=sequenceLive.mix;clip->sequence.modeMixes=sequenceLive.modeMixes;clip->sequence.mixerMode=sequenceLive.mixerMode;clip->occupied=true;}
+    if(auto* clip=activeClipSlot()){
+        clip->sequence.mix=sequenceLive.mix;clip->sequence.modeMixes=sequenceLive.modeMixes;
+        clip->sequence.mixerMode=sequenceLive.mixerMode;clip->occupied=true;
+        if(materialMode)clip->materialPrograms[part].pan=materialPrograms[part].pan;
+    }
     activeClipOccupied=true;++sequenceRevision;markPersistentStateDirty();
 }
 bool setOutputMixerParameter(const char* key,const char* text){
-    int part=splitEnabled?splitFocus:0,field=outputMixerField(key),pan=-1,duck=outputDuckField(key);
+    int part=splitEnabled?splitFocus:0,field=outputMixerField(key),pan=outputMixerPanIndex(key),duck=outputDuckField(key);
     const bool direct=!std::strcmp(key,"seq_strip_edit");float value=parseFloat(text,NAN);
-    if(!std::strncmp(key,"seq_pan_",8)&&key[8]>='1'&&key[8]<='4'&&key[9]==0)pan=key[8]-'1';
     if(!direct&&field<0&&duck<0&&pan<0)return false;
     if(direct){char tail=0;if(std::sscanf(text,"%d,%d,%f %c",&part,&field,&value,&tail)!=3||field<0||field>5)return true;}
     if(pan>=0)part=pan;
-    if(part<0||part>=outputMixerCount()||!std::isfinite(value))return true;
+    const int count = materialMode && pan<0 ? 1 : outputMixerCount();
+    if(part<0||part>=count||!std::isfinite(value))return true;
     if(projectLocked()){setError("Finish project operation first");return true;}
     if(field==5&&sequenceMode()){
         const int previous=splitFocus;selectSplitPart(part,false);
@@ -62,8 +73,10 @@ bool setOutputMixerParameter(const char* key,const char* text){
     const auto now=renderClockSamples.load(std::memory_order_relaxed);
     if(!undoAvailable||activeClip!=outputMixerUndoClip||part!=outputMixerUndoPart||std::strcmp(key,outputMixerUndoKey.data())||now-outputMixerUndoAt>std::uint64_t(sampleRate*2))pushClipUndo(activeClip);
     auto& mix=sequenceLive.mix;auto& strip=mix.strips[part];
-    if(pan>=0)strip.pan=clampValue(value,-1.f,1.f);
-    else if(field>=0){
+    if(pan>=0) {
+        float& target = materialMode ? materialPrograms[part].pan : strip.pan;
+        target=clampValue(value,-1.f,1.f);
+    } else if(field>=0){
         if(field==0)strip.lowDb=clampValue(value,-12.f,12.f);
         if(field==1)strip.midDb=clampValue(value,-12.f,12.f);
         if(field==2)strip.highDb=clampValue(value,-12.f,12.f);
@@ -71,7 +84,7 @@ bool setOutputMixerParameter(const char* key,const char* text){
         if(field==4)strip.solo=value>=.5f;
         if(field==5){if(splitEnabled){splitParts[part].settings.muted=value>=.5f;sequenceMuted[part]=value>=.5f;}else strip.muted=value>=.5f;}
     } else {
-        if(duck==0)mix.priority=clampValue(int(std::lround(value)),0,outputMixerCount());
+        if(duck==0)mix.priority=clampValue(int(std::lround(value)),0,count);
         if(duck==1)mix.depthDb=clampValue(value,0.f,24.f);
         if(duck==2)mix.thresholdDb=clampValue(value,-60.f,0.f);
         if(duck==3)mix.attackMs=clampValue(value,1.f,250.f);
@@ -106,7 +119,12 @@ int outputMixerState(char* out,int capacity) const {
     int at=std::snprintf(out,capacity,"{\"mode\":%d,\"count\":%d,\"layers\":%d,\"strips\":[",performanceMode(),outputMixerCount(),layersLive.active?1:0);
     auto add=[&](const char* fmt,auto... args){if(at<0||at>=capacity)return;const int n=std::snprintf(out+at,capacity-at,fmt,args...);at=n<0||n>=capacity-at?capacity:at+n;};
     for(int p=0;p<4;++p){const auto& s=sequenceLive.mix.strips[p];add("%s[%.6g,%.6g,%.6g,%.6g,%d,%d]",p?",":"",double(s.lowDb),double(s.midDb),double(s.highDb),double(s.midHz),s.solo?1:0,splitEnabled?settingsForPart(p).muted:s.muted?1:0);}
-    add("%s","],\"pan\":[");for(int p=0;p<4;++p)add(p?",%.6g":"%.6g",double(sequenceLive.mix.strips[p].pan));
+    add("%s","],\"pan\":[");for(int p=0;p<4;++p)add(p?",%.6g":"%.6g",
+        double(materialMode ? materialPrograms[p].pan : sequenceLive.mix.strips[p].pan));
+    if(materialMode){
+        add("%s","],\"levels\":[");
+        for(int p=0;p<4;++p)add(p?",%.6g":"%.6g",double(controls.laneGains[p]));
+    }
     add("%s","],\"duck\":[");const char* keys[]{"seq_duck_key","seq_duck_depth","seq_duck_threshold","seq_duck_attack","seq_duck_hold","seq_duck_release","seq_duck_hpf","seq_duck_knee"};
     for(int i=0;i<8;++i){float v=0;outputMixerValue(keys[i],0,v);add(i?",%.6g":"%.6g",double(v));}add("%s", "]}");return at<capacity?at:-1;
 }

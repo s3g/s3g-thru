@@ -52,6 +52,16 @@ int main() {
         for(std::size_t i=0;i<marked.size();++i)difference+=std::abs(marked[i]-alternate[i]);
         assert(difference>1.f);
     }
+    // The shared event readers must accept the entire 128-slice map, rather
+    // than silently falling back to 64 equal divisions.
+    s3g_thru::SliceMap wide;wide.count=128;for(int i=0;i<=128;++i)wide.points[i]=float(i)/128;
+    for(auto algorithm:{Engine::PlaybackAlgorithm::cutups,Engine::PlaybackAlgorithm::texture}) {
+        Engine::Controls c;c.algorithm=algorithm;c.locus=.5f;c.field=1;c.join=.1f;c.manualLane=0;c.laneCycles=.125f;
+        c.cutups=Engine::CutupsMode::reverse;c.cutRateHz=.25f;c.cutClock=Engine::CutClock::free;c.cutRegionMode=Mode::file;
+        c.textureMode=2;c.textureRate=.25f;c.textureLengthMs=2000;c.textureRange=0;c.textureRegionMode=Mode::file;c.noteStartOffset=.995f;
+        const auto authored=render(c,wide,true);c.cutRegionMode=c.textureRegionMode=Mode::transients;const auto reference=render(c,wide,false);
+        double power=0;for(std::size_t i=0;i<authored.size();++i){assert(std::abs(authored[i]-reference[i])<.00001f);power+=authored[i]*authored[i];}assert(power>.001);
+    }
     // Authored markers remain in file coordinates under a narrow FIELD.
     auto f=std::make_unique<RegionFixture>();Engine::Controls c;c.algorithm=Engine::PlaybackAlgorithm::cutups;
     c.cutups=Engine::CutupsMode::reverse;c.cutClock=Engine::CutClock::free;c.cutRateHz=.25f;

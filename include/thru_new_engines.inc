@@ -96,11 +96,8 @@ int textureInterval(int requested, std::uint16_t mask) const {
     return best;
 }
 void renderTextureFrame(const Controls &controls, float *wet) {
-    const Window window = smoothEventWindow(controls);
-    fieldLow_ = window.low;
-    fieldHigh_ = window.high;
-    const double width = std::max(1.0, window.high - window.low);
-    displayPosition_ = window.low + phase_ * width;
+    Window window = currentEventWindow(controls);
+    double width = std::max(1.0, window.high - window.low);
     const auto group =
         static_cast<std::size_t>(clamp(std::round(controls.textureGroup), 2.0f, 8.0f));
     const auto mode = static_cast<int>(clamp(std::round(controls.textureMode), 0.0f, 3.0f));
@@ -117,6 +114,11 @@ void renderTextureFrame(const Controls &controls, float *wet) {
                 break;
             }
         if (event) {
+            if (controls.materialSource) {
+                controls.materialSource.select(textureStep_ != 0u);
+                window = materialWindow(controls);
+                width = std::max(1.0, window.high - window.low);
+            }
             const auto step = textureStep_ % group;
             const float range = clamp(controls.textureRange, 0.0f, 24.0f);
             const int pattern[]{0, 2, 4, 1, 5, 3, 6, 2};
@@ -137,7 +139,8 @@ void renderTextureFrame(const Controls &controls, float *wet) {
                 makeNaturalEventLaneBlend(lanePhase_ + controls.lanePhaseOffset, controls);
             const auto lane = event->lanes.first;
             double low = window.low, high = window.high, position = low + origin * width;
-            const auto span = eventRegionSpan(controls, controls.textureRegionMode, lane, window);
+            const auto span = controls.materialSource ? EventRegionSpan{} :
+                eventRegionSpan(controls, controls.textureRegionMode, lane, window);
             if (span.count > 1 || (span.count && (controls.eventRegions[lane].count || controls.textureRegionMode != RegionMode::transients))) {
                 const double extent = span.absolute ? static_cast<double>(sourceFrames_) : width;
                 const double base = span.absolute ? 0 : window.low;
@@ -151,7 +154,8 @@ void renderTextureFrame(const Controls &controls, float *wet) {
                 if (!controls.eventRegions[lane].count && controls.textureRegionMode == RegionMode::transients
                     && high <= low + 1) { low = window.low; high = window.high; }
                 position = low;
-            } else if (!liveView_ && !span.count && controls.textureRegionMode != RegionMode::transients
+            } else if (!controls.materialSource && !liveView_ && !span.count
+                       && controls.textureRegionMode != RegionMode::transients
                        && lane < kStackLanes) {
                 const auto count = static_cast<std::size_t>(clamp(controls.textureRegionCount, 1.f, 64.f));
                 const auto region = std::min(count - 1, static_cast<std::size_t>(clamp01(origin) * count));
@@ -161,7 +165,10 @@ void renderTextureFrame(const Controls &controls, float *wet) {
             }
             const float pitch =
                 clamp(controls.notePitch, .001f, 512.0f) * std::pow(2.0f, interval / 12.0f);
-            event->increment = sourceSampleRate_ / outputSampleRate_ * pitch;
+            event->increment = controls.materialSource
+                ? laneSampleRates_[lane] / outputSampleRate_
+                    / std::max(1.0e-12, lanePositionScales_[lane]) * pitch
+                : sourceSampleRate_ / outputSampleRate_ * pitch;
             const float length =
                 clamp(controls.textureLengthMs, 20.0f, 2000.0f) * (mode == 3 && step ? .4f : 1.0f);
             event->duration = std::max<std::size_t>(
@@ -218,6 +225,9 @@ void renderTextureFrame(const Controls &controls, float *wet) {
     const float normalize = 1 / std::max(1.0f, sum);
     for (std::size_t ch = 0; ch < kChannels; ++ch)
         wet[ch] = stereo[ch & 1u] * normalize;
+    fieldLow_ = window.low;
+    fieldHigh_ = window.high;
+    displayPosition_ = window.low + phase_ * width;
     phase_ = wrapPhase(phase_ +
                        static_cast<double>(speed_) * sourceSampleRate_ / outputSampleRate_ / width);
 }

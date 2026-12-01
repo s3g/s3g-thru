@@ -1,5 +1,7 @@
 #pragma once
 #include "thru_control_lfo.h"
+#include "thru_swing.h"
+#include "thru_timing_warp.h"
 #include "thru_sequence_sound_locks.h"
 #include "thru_sequence_lock_catalog.h"
 #include <algorithm>
@@ -278,7 +280,8 @@ struct EventList {
 inline void schedule(const Pattern &pattern, double start, double increment,
                      int frames, EventList &out,
                      std::array<double, lanes> beatOffsets = {},
-                     const std::array<DirectionTraversal,lanes>* traversal = nullptr) {
+                     const std::array<DirectionTraversal,lanes>* traversal = nullptr,
+                     double swing = .5, const s3g_thru_warp::Map* warp = nullptr) {
   out.size = 0;
   out.overflow = false;
   for (int t = 0; t < lanes; ++t) {
@@ -287,9 +290,9 @@ inline void schedule(const Pattern &pattern, double start, double increment,
       continue;
     const double span = rates[track.rate];
     const double localStart = start + beatOffsets[t];
-    const auto first = std::int64_t(std::floor(localStart / span)) - 2;
-    const auto last =
-        std::int64_t(std::ceil((localStart + frames * increment) / span)) + 1;
+    const auto musical=[&](double beat){return s3g_thru_swing::unwarp((warp?warp->map(beat,true):beat)/span,swing);};
+    const auto first = std::int64_t(std::floor(musical(localStart))) - 2;
+    const auto last = std::int64_t(std::ceil(musical(localStart + frames * increment))) + 1;
     for (auto n = std::max<std::int64_t>(0, first); n <= last; ++n) {
       const auto position=traversal?(*traversal)[t].at(track,n):directionPosition(track,n);
       const int row=position.step;
@@ -304,7 +307,10 @@ inline void schedule(const Pattern &pattern, double start, double increment,
         continue;
       for (int c = 0; c < step.count; ++c) {
         const double authored = (n + step.micro + step.events[c].when) * span;
-        const double onset = n == 0 ? std::max(0.0, authored) : authored;
+        const double shifted = swing == .5 ? authored
+            : s3g_thru_swing::warp(authored / span, swing) * span;
+        const double warped = warp ? warp->map(shifted) : shifted;
+        const double onset = n == 0 ? std::max(0.0, warped) : warped;
         const double relative = (onset - localStart) / increment;
         if (relative < -1 || relative > frames + 1)
           continue;

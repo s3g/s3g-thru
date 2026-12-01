@@ -60,7 +60,24 @@ static void testSliceSourceConsistency() {
   t.reset();std::filesystem::remove_all(folder);
   std::cout<<"Slice source consistency: Equal six vs File four vs Transient sixteen, Edited/Auto, undo, fallback, full marked regions and held-trig counts: PASS\n";
 }
+static void test128Addresses(){
+  auto t=std::make_unique<ThruInstance>();assert(t->prepare(nullptr));t->setPerformanceMode(6);source(*t,0);
+  auto& map=t->fileSliceMaps[0];map={};map.count=128;for(int i=0;i<=128;++i)map.points[i]=float(i)/128;
+  s3g_thru_sequence::SoundLockSet locks;locks.put(s3g_thru_sequence::sliceLockId,128);
+  const auto info=t->sequenceSliceInfo(t->controls,map,2,.1f,&locks);
+  assert(info.valid&&info.number==128&&info.low==127.f/128&&info.high==1&&info.points[128]==1);
+  s3g_thru_generate::Context ctx;ctx.count=128;for(int i=0;i<128;++i)ctx.points[i]=float(i)/128;
+  s3g_thru_generate::Config config;config.v[s3g_thru_generate::rhythm]=2;config.v[s3g_thru_generate::map]=3;
+  auto lane=t->sequenceLive.tracks[0];lane.length=32;const auto generated=s3g_thru_generate::build(lane,config,ctx);assert(generated.enabled>0);
+  t->setPerformanceMode(0);t->controls.algorithm=Engine::PlaybackAlgorithm::slices;t->controls.sampleRegionMode=Engine::RegionMode::file;t->controls.sampleLane=0;t->rootNote=60;
+  std::array<bool,128> reached{};auto& voice=t->voices[0];voice.sourcePad=-1;voice.part=0;voice.sequence.active=false;
+  for(int note=0;note<128;++note){voice.note=note;voice.sliceCached=false;t->prepareSliceVoice(voice,t->controls);const int index=(note-60+128)%128;assert(voice.sliceLow==float(index)/128);reached[index]=true;}
+  for(bool hit:reached)assert(hit);
+  assert(t->engine.setLaneRegions(0,map.points.data(),128));
+  std::puts("128 slice addresses: final explicit trig lock, terminal boundary, native region reader and onset-source scheduling: PASS");
+}
 int main(int argc,char** argv) {
+  test128Addresses();
   testSliceSourceConsistency();
   char folder[]="/tmp/thru-sequence-slices-test.XXXXXX";assert(mkdtemp(folder));
   auto t=std::make_unique<ThruInstance>();assert(t->prepare(folder));t->stopBackgroundWork();t->setPerformanceMode(6);

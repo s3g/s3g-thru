@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Projects and portable backups - s3g Thru manual</title>
-    <meta name="description" content="Export and import complete s3g Thru projects with their samples in a single .thru file.">
+    <meta name="description" content="Open and name projects on Move, recover automatic snapshots, and transfer complete .thru backups with their samples.">
     <link rel="stylesheet" href="assets/styles.css">
   </head>
   <body>
@@ -13,10 +13,41 @@
       <main class="content" id="content">
         <p class="eyebrow">Save · transfer · reopen</p>
         <h1>Projects and portable backups</h1>
-        <p class="lead">A <code>.thru</code> project is one file containing the complete clip and chain bank, instrument settings, slice edits and every sample those clips and Bank pads use. Recordings and imported library samples travel together.</p>
+        <p class="lead">Keep named projects on Move and switch between them in the Projects browser. Each project holds its clip and chain bank, instrument settings, slice edits and sample assignments. Export a <code>.thru</code> file to back up the complete project, including its audio, or transfer it to another device.</p>
         <p><strong>Use project export and import for backups and transfers between devices.</strong> Download an exported file to the computer through Schwung Manager to keep a copy away from Move.</p>
         <p>Open <kbd>Capture</kbd> + <kbd>Menu</kbd>, scroll down to <strong>Projects</strong> (9/9) and click the main encoder. Use the main encoder or Up/Down to choose an action. Finish recording and resolve any save error before starting. Playback stops while a project is prepared.</p>
-        <figure><img src="assets/screens/projects-menu.svg" alt="Projects menu with Export Project and Import Project."><figcaption>Export saves the full current project. Import opens a file list.</figcaption></figure>
+        <figure><img src="assets/screens/projects-menu.svg" alt="Projects browser showing the active name, Open, New, Save As and Rename."><figcaption>The active project name appears above the action list and in the Pages hub footer. Turn the main encoder to reach Recover, Export .thru, Import .thru, Move to Trash and Trash.</figcaption></figure>
+        <p>For the same operations on a computer, choose <strong>Projects…</strong> in the <a href="composer.html#projects">browser live panel</a>. The browser adds typed names, direct backup downloads and .thru uploads.</p>
+        <h2 id="browser">Projects on Move</h2>
+        <table class="readout-table"><thead><tr><th>Action</th><th>What it does</th></tr></thead><tbody>
+          <tr><td>Open</td><td>Choose a saved project, confirm, and wait for its samples to load. Thru validates the project before switching. The previous project remains stored on Move.</td></tr>
+          <tr><td>New</td><td>Confirm and enter a name to create a separate blank project. Existing projects remain available in Open.</td></tr>
+          <tr><td>Save As</td><td>Enter a name to make a separate copy of the current project, with its clips, settings and referenced audio. The copy becomes active.</td></tr>
+          <tr><td>Rename</td><td>Change the active project name with the pad keyboard. Its clips and samples stay assigned.</td></tr>
+          <tr><td>Move to Trash</td><td>Choose an inactive project and confirm its full name. It disappears from Open while its files, recordings and recovery versions remain on Move. Open another project before moving the active one. No storage is freed yet.</td></tr>
+          <tr><td>Trash</td><td>Select a trashed project, then Restore to Open, Recover Version or Delete Forever. Restore returns the original to Open without switching projects; Recover opens a separate copy of a dated version. Delete Forever removes the project and its recovery history after a separate confirmation.</td></tr>
+          <tr><td>Recover</td><td>Choose a project, then a dated recovery version. Confirm to open a separate recovered copy. The original project and its recovery history remain intact.</td></tr>
+        </tbody></table>
+        <p>Click the main encoder to choose. Confirmation starts on Cancel. Back leaves a draft or returns from recovery versions to the project list. Left/Right changes list pages. New and Save As use the same <a href="interface.html#naming">name editor</a> as clips and recordings. Names can use up to 40 letters, numbers, spaces, hyphens and underscores.</p>
+        <p>Open, New, Save As and Recover switch within Thru; no takeover restart is needed. Finish recording and wait for samples or clip fades to finish first. These operations stop playback and save the current project before preparing the next one.</p>
+        <div class="screen-gallery"><figure><img src="assets/screens/projects-open.svg" alt="Named project list on Move."><figcaption>Open selects a saved project on this Move.</figcaption></figure><figure><img src="assets/screens/projects-recover.svg" alt="Dated recovery versions in the Projects browser."><figcaption>Recovery versions show their UTC date and time, newest first.</figcaption></figure></div>
+        <figure><img src="assets/screens/projects-delete.svg" alt="Move to Trash confirmation showing the project name and Cancel selected."><figcaption>Move to Trash keeps the project available to restore or recover.</figcaption></figure>
+        <h2 id="trash">Trash and free storage</h2>
+        <ol>
+          <li>Choose <strong>Projects → Move to Trash</strong>, select an inactive project and confirm its name.</li>
+          <li>Open <strong>Trash</strong> and select the project. Its action page shows estimated storage that deletion could free. Audio retained by another hard link is excluded from this estimate.</li>
+          <li>Choose <strong>Restore to Open</strong> to keep using it, or <strong>Recover Version</strong> to open a separate copy of a dated checkpoint.</li>
+          <li>To remove it permanently, stop playback and finish saving. Choose <strong>Delete Forever</strong>, check the full project name, move from Cancel to Delete Forever, and click.</li>
+        </ol>
+        <div class="screen-gallery"><figure><img src="assets/screens/projects-trash.svg" alt="Trash project actions: Restore to Open, Recover Version, Delete Forever and an estimated storage figure."><figcaption>Trashed projects retain their files until Delete Forever completes.</figcaption></figure><figure><img src="assets/screens/projects-purge.svg" alt="Delete Forever confirmation with the full project name, Cancel selected and Cannot Undo Deletion."><figcaption>Permanent deletion removes the project and its recovery versions. Export a .thru backup first if you may need it later.</figcaption></figure></div>
+        <p>Permanent deletion removes project-owned audio and metadata. Shared library files and exported <code>.thru</code> backups remain in their existing folders. An audio file retained by another project through a hard link stays available there, so the storage recovered can be smaller than the project’s total audio size. Manage unneeded library files and exported backups separately in Schwung Manager’s Files page.</p>
+        <p>If another project or one of its recovery versions refers directly to audio inside the project being deleted, Thru reports <strong>Audio Used Elsewhere</strong> and keeps the files. Use Save As on that other project to retain its own sample copies before removing the original. If a different project’s metadata cannot be checked, <strong>Check Project Files</strong> blocks deletion until it can be read or recovered.</p>
+        <p>Keep Move running during permanent deletion. Once file removal starts, Back cannot cancel it. If interrupted, the remaining item stays in Trash and reports <strong>Delete Incomplete</strong>; retry Delete Forever. Restore is unavailable for a partly deleted project. Completed permanent deletion cannot be undone through Recover.</p>
+        <h2 id="recover">Automatic recovery versions</h2>
+        <p>Thru keeps up to twelve completed recovery versions for each project. A first successful save creates a checkpoint; later changed saves create one at most every five minutes. Switching projects and successfully closing a session also create checkpoints. Each version retains its referenced sample audio, including recordings and Bank pads.</p>
+        <p>Recover opens a new project with “recovered” added to its name. A failed Open or Recover leaves the active project selected. If existing project metadata cannot be read at startup, Thru protects those files from automatic saves and shows <strong>Recovery Needed</strong>. Use Open, Recover or New to choose how to continue.</p>
+        <p>If the current project is protected and you only have a <code>.thru</code> backup, choose New to create a separate working project, then use Import .thru. The protected project files remain intact.</p>
+        <p>Recovery versions are stored on Move, so they do not replace an off-device backup. Continue exporting <code>.thru</code> files and downloading them to your computer.</p>
         <p>To exchange selected clips with optional audio, use the <a href="composer.html#files">browser .thrupack collection tools</a>. Projects export remains the recommended complete backup.</p>
         <h2 id="contents">What the file contains</h2>
         <table class="readout-table"><thead><tr><th>Content</th><th>Included</th></tr></thead><tbody>
@@ -28,7 +59,7 @@
         <p>Device MIDI configuration and Custom controller profiles stay with the destination Move when a project is opened. Project archives include referenced samples. Older recordings that are no longer assigned to any clip remain in their recording folders on Move.</p>
         <h2 id="export">Export a project backup</h2>
         <ol>
-          <li>Open Projects and choose <strong>Export Project</strong>.</li>
+          <li>Open Projects and choose <strong>Export .thru</strong>.</li>
           <li>Enter a project name with the <a href="interface.html#naming">pad keyboard</a> and click the main encoder to continue. Back cancels.</li>
           <li>Thru saves the current settings and waits for referenced recordings to finish saving.</li>
           <li>Watch the progress display. Back cancels the operation.</li>
@@ -42,13 +73,13 @@
         <ul>
           <li>Use a file’s <strong>Download</strong> action to keep a backup on the computer.</li>
           <li>Use <strong>Upload</strong> in this folder to put a <code>.thru</code> project onto Move.</li>
-          <li>Open Projects → Import Project again to refresh the list after uploading.</li>
+          <li>Open Projects → Import .thru again to refresh the list after uploading.</li>
         </ul>
         <p>Schwung Manager provides the file transfer. Thru itself creates and opens the project archive; no Schwung source modification or additional software on Move is required.</p>
         <h2 id="import">Restore or import a project</h2>
         <ol>
           <li>Place the <code>.thru</code> file in Thru Projects.</li>
-          <li>Open Projects → <strong>Import Project</strong>, choose the file and click. Use Left/Right for another page of files.</li>
+          <li>Open Projects → <strong>Import .thru</strong>, choose the file and click. Use Left/Right for another page of files.</li>
           <li>The confirmation starts on Cancel. Choose <strong>Import Project</strong> and click to proceed.</li>
           <li>Thru validates and stages the archive, then creates a <code>BeforeImport-….thru</code> backup of the current project.</li>
           <li>After <strong>Project Imported</strong>, click to exit, then reopen s3g Thru. The imported project loads with its own sample copies.</li>
@@ -56,13 +87,17 @@
         <div class="screen-gallery"><figure><img src="assets/screens/projects-list.svg" alt="Import browser listing .thru project files."><figcaption>Choose the project file. Left/Right changes the browser page.</figcaption></figure><figure><img src="assets/screens/projects-confirm.svg" alt="Import confirmation with Cancel selected."><figcaption>Import requires confirmation and backs up the current project.</figcaption></figure></div>
         <p>After reopening, check the restored lanes and filled Bank pads before removing any backup.</p>
         <p>The current-project backup must succeed before import activates. If it reports a missing source, restore or replace that source first.</p>
-        <p>Imported projects use separate data folders. Their samples are copied into those folders; opening a project keeps the previous project’s files intact. Thru recalls the active project the next time takeover opens. To return to the previous project, import its BeforeImport backup.</p>
+        <p>Imported projects use separate data folders. Their samples are copied into those folders; opening a project keeps the previous project’s files intact. Thru recalls the active project the next time takeover opens. Use Open to return to a previously stored project. The BeforeImport archive also remains available as a portable backup.</p>
         <h2 id="checks">If an operation fails</h2>
         <table class="readout-table"><thead><tr><th>Message or situation</th><th>Action</th></tr></thead><tbody>
+          <tr><td>Stop / Finish Save</td><td>Stop playback, finish recording and wait for Saved before permanent deletion.</td></tr>
           <tr><td>Finish Record / Save</td><td>Finish recording, wait for Saved, or resolve a failed Bank take, then try again.</td></tr>
           <tr><td>Sample Missing</td><td>Restore or replace the missing source in its clip before exporting. Export needs every referenced sample.</td></tr>
           <tr><td>Not Enough Space</td><td>Make room for the imported audio and the current-project backup. Keep copies of recordings before removing files.</td></tr>
           <tr><td>Invalid or unsupported project</td><td>Use the original complete export. Damaged archives and unsupported format versions are rejected before activation.</td></tr>
+          <tr><td>Recovery Needed / Saved Files Protected</td><td>The existing metadata was not loaded successfully. Thru will not replace it with a blank bank. Choose Open, Recover or New in Projects.</td></tr>
+          <tr><td>Invalid Project Kept / Open Failed Kept Set</td><td>The target could not be validated or activated. The current project remains selected.</td></tr>
+          <tr><td>Snapshot Failed</td><td>The current project could not be checkpointed. Check its referenced samples and available storage before switching.</td></tr>
           <tr><td>Import Commit Failed</td><td>The staged project files remain separate. Reopen Thru to check which complete project is active; keep the BeforeImport backup.</td></tr>
           <tr><td>No files found</td><td>Check the folder and <code>.thru</code> extension, finish the upload, then reopen the import browser.</td></tr>
         </tbody></table>
@@ -70,7 +105,7 @@
         <p>Saved and Project Exported appear only after the required file and directory flushes succeed. Keep Move running while saving, exporting or importing.</p>
         <nav class="page-nav" aria-label="Page navigation"><a class="page-nav-link" href="synthesis.html"><span>Previous</span>Process</a><a class="page-nav-link next" href="composer.html"><span>Next</span>Browser live panel</a></nav>
       </main>
-      <aside class="toc" aria-label="On this page"><div class="toc-section"><h2>On this page</h2><a href="#contents">Contents</a><a href="#export">Export</a><a href="#transfer">Transfer files</a><a href="#import">Import</a><a href="#checks">Operation checks</a></div></aside>
+      <aside class="toc" aria-label="On this page"><div class="toc-section"><h2>On this page</h2><a href="#browser">Projects browser</a><a href="#trash">Trash and storage</a><a href="#recover">Recovery versions</a><a href="#contents">Archive contents</a><a href="#export">Export</a><a href="#transfer">Transfer files</a><a href="#import">Import</a><a href="#checks">Operation checks</a></div></aside>
     </div>
     <footer class="manual-footer">s3g Thru · Projects</footer>
     <script src="assets/lightbox.js"></script>

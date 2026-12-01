@@ -28,10 +28,12 @@ mkdir -p "$module_dir"
 "$cxx_bin" \
   -std=c++17 -O3 -Wall -Wextra -Werror -fPIC -fvisibility=hidden \
   -static-libstdc++ -static-libgcc \
-  -I"$repo_dir/include" \
+  -I"$repo_dir/include" -DEIGEN_MPL2_ONLY \
+  -isystem "$repo_dir/third_party/eigen" -isystem "$repo_dir/third_party/flucoma-core/include" \
   -shared -Wl,-soname,dsp.so -Wl,--no-undefined -Wl,--exclude-libs,ALL \
   -Wl,--version-script="$repo_dir/src/dsp/thru_exports.map" \
   "$repo_dir/src/dsp/thru_module.cpp" \
+  "$repo_dir/src/dsp/thru_sample_analysis.cpp" "$repo_dir/src/dsp/thru_sample_build.cpp" \
   -lm -pthread \
   -o "$module_dir/dsp.so"
 
@@ -60,11 +62,11 @@ fi
 "$repo_dir/scripts/verify-move-abi.sh" "$module_dir/dsp.so"
 
 cp "$repo_dir/src/module.json" "$module_dir/module.json"
-cp "$repo_dir/src/ui.js" "$module_dir/ui.js"
 cp "$repo_dir/src/midi-map.mjs" "$module_dir/midi-map.mjs"
 cp "$repo_dir/src/help.json" "$module_dir/help.json"
 cp "$repo_dir/src/web_ui.html" "$module_dir/web_ui.html"
 cp -R "$repo_dir/src/assets" "$module_dir/assets"
+node "$repo_dir/scripts/stage-ui.mjs" "$module_dir"
 cp "$repo_dir/LICENSE" "$module_dir/LICENSE"
 cp "$repo_dir/THIRD_PARTY_NOTICES.md" "$module_dir/THIRD_PARTY_NOTICES.md"
 

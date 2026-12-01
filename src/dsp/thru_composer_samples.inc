@@ -205,11 +205,9 @@ std::string composerStoreNamedFile(const std::string &source,
     }
   } cleanup{temporary};
   for (int serial = 1; serial <= 9999; ++serial) {
+    const auto dot=name.rfind('.');
     const auto target = folder + "/" +
-                        (serial == 1 ? name
-                                     : name.substr(0, name.size() - 4) + "-" +
-                                           std::to_string(serial) +
-                                           name.substr(name.size() - 4));
+                        (serial == 1 ? name : name.substr(0,dot)+"-"+std::to_string(serial)+(dot==std::string::npos?"":name.substr(dot)));
     need(target.size() < kPersistencePathSize, "sample",
          "sample path is too long");
     struct stat st {};
@@ -280,7 +278,7 @@ void composerPrepareSample(const ComposerJson &request) {
   composerSampleClip = integer("clip", 0, 63);
   composerSamplePart = integer("part", 0, 3);
   composerSampleLane = integer("lane", 0, 3);
-  composerSampleMode = integer("mode", 0, 6);
+  composerSampleMode = integer("mode", 0, s3g_thru_material::mode);
   composerSampleMarkers = false;
   composerSamplePreviewLow = 0;
   composerSamplePreviewHigh = 1;
@@ -356,7 +354,7 @@ void serviceComposerSample() {
       fail("Settings changed; try loading the sample again");
       return;
     }
-    if (audioRecording() || clipRecording || namingBusy() || synthOpened ||
+    if (audioRecording() || clipRecording || namingBusy() || (synthOpened && !(job==1 && composerSamplePreview)) ||
         projectJob.load() != projectIdle || partCaptureRecording ||
         partCapturePublishing || bankJob.load() || liveCaptureJob.load() ||
         pendingCaptureSaveMask || patternBusy() || clipPreparationInFlight() ||

@@ -12,7 +12,9 @@ enum ComposerPhase {
   composerFinished,
   composerActive,
   composerFailure,
-  composerSampleLoading
+  composerSampleLoading,
+  composerProcessWaiting,
+  composerProjectsWaiting
 };
 struct ComposerTransaction {
   std::unique_ptr<PersistenceSnapshot> original;
@@ -92,6 +94,8 @@ static bool composerToken(const char *text) {
   return true;
 }
 bool setComposerParam(const char *key, const char *value) {
+  if(!std::strcmp(key,"composer_process_stop")){if(!std::strcmp(value,composerPanelOwner.data()))composerProcessStopOwner.store(composerPanelOwnerGeneration.load()+1,std::memory_order_release);return true;}
+
   if (!std::strcmp(key, "composer_cancel")) {
     if (isTruthy(value))
       composerCancel.store(true, std::memory_order_release);
@@ -123,6 +127,7 @@ bool setComposerParam(const char *key, const char *value) {
   const int phase = composerPhase.load(std::memory_order_acquire);
   if (phase != composerIdle && phase != composerActive)
     return true;
+  composerProjectsPacket.store(!std::strcmp(op,"projects")||!std::strcmp(op,"hello"),std::memory_order_release);
   std::memcpy(composerPacket.data(), value, size + 1);
   composerLiveRevision.store(persistentRevision, std::memory_order_release);
   composerLiveActive.store(activeClip);
@@ -179,7 +184,7 @@ static void composerCopyFile(const std::string &source,
   std::remove(temporary.c_str());
   s3g_thru_pack::need(ok, target, "asset copy failed");
 }
-static ComposerJson composerWavMetadata(const std::string &path) {
+static ComposerJson composerWavMetadata(const std::string &path,double limitSeconds=0) {
   using namespace s3g_thru_pack;
   need(projectWavValid(path), path, "invalid WAV audio");
   const int fd = ::open(path.c_str(), O_RDONLY);
@@ -230,7 +235,8 @@ static ComposerJson composerWavMetadata(const std::string &path) {
            bytes >= std::size_t(align) && bytes % align == 0 && rate >= 8000 &&
            rate <= 384000,
        path, "unsupported WAV encoding");
-  const auto frames = bytes / align;
+  const auto totalFrames = bytes / align;
+  const auto frames = limitSeconds>0?std::min(totalFrames,std::size_t(rate*limitSeconds)):totalFrames;
   auto wave = ComposerJson::array();
   for (int bin = 0; bin < 128; ++bin) {
     float low = 0, high = 0;
@@ -643,7 +649,7 @@ void composerStatus(const std::string &phase, bool ok,
          {"total", composerCopyTotal.load()},
          {"root", composerRoot},
          {"result", composerResult},
-         {"undo", composerUndoReady.load()}, {"panel",composerPanelPath},{"panelVersion",composerPanelPublishedVersion},{"panelError",composerPanelError},{"panelErrorClip",composerPanelErrorClip},{"panelProtocol",2},{"panelBuild","0.34.3"}});
+         {"undo", composerUndoReady.load()}, {"panel",composerPanelPath},{"panelVersion",composerPanelPublishedVersion},{"panelError",composerPanelError},{"panelErrorClip",composerPanelErrorClip},{"panelProtocol",2},{"panelBuild","0.35.0-test.27"}});
     for(int attempt=0;attempt<3;++attempt){const auto before=composerLayersSequence.load(std::memory_order_acquire);if(before&1u)continue;const bool active=composerLayersActive.load(),override=composerLayersOverride.load();const int layerPoints=composerLayersPointCount.load();std::array<float,11> values{};for(std::size_t i=0;i<values.size();++i)values[i]=composerLayersPublished[i].load();if(composerLayersSequence.load(std::memory_order_acquire)!=before)continue;
       state["layers"]=composerObject({{"active",active},{"recorded",layerPoints},{"override",override},{"xy",ComposerJson::Array{values[0],values[1]}},{"weights",ComposerJson::Array{values[2],values[3],values[4],values[5]}},{"pressure",values[6]},{"algorithms",ComposerJson::Array{values[7],values[8],values[9],values[10]}}});break;}
     const int history=composerHistoryPublished.load();state["history"]=composerObject({{"undo",bool(history&1)},{"redo",bool(history&2)},{"action",history>>2}});
@@ -657,11 +663,13 @@ void composerStatus(const std::string &phase, bool ok,
       cursors.push(c.load(std::memory_order_acquire));
     state["cursors"] = std::move(cursors);
     for(int attempt=0;attempt<2;++attempt){const auto seq=composerReadoutSequence.load(std::memory_order_acquire);if(seq&1u)continue;auto bindings=ComposerJson::array();for(int i=0;i<composerReadoutCount.load();++i){const auto route=composerReadoutRoutes[i].load();if(route!=0xffffffffu)bindings.push(ComposerJson::Array{ComposerJson(composerReadoutIds[i].load()),ComposerJson(int(route>>24)),ComposerJson(int(route&65535u)),ComposerJson(int((route>>16)&255u))});}auto values=ComposerJson::array();for(int i=0;i<composerReadoutCount.load();++i)if(composerReadoutValid[i].load())values.push(ComposerJson::Array{ComposerJson(composerReadoutIds[i].load()),ComposerJson(composerReadoutValues[i].load())});auto hit=ComposerJson::array();for(const auto& v:composerSequenceHit)hit.push(v.load());auto readout=composerObject({{"hit",composerObject({{"serial",std::to_string(composerSequenceHitSerial.load())},{"values",std::move(hit)}})},{"clip",composerReadoutClip.load()},{"part",composerReadoutPart.load()},{"patch",composerReadoutPatch.load()},{"step",composerReadoutStep.load()},{"child",composerReadoutChild.load()},{"values",std::move(values)},{"bindings",std::move(bindings)}});if(seq==composerReadoutSequence.load(std::memory_order_acquire)){state["readout"]=std::move(readout);break;}}
+state["projects"]=composerProjectsSummary;
+state["process"]=composerObject({{"path",composerProcessPath},{"version",composerProcessVersion}});
 state["sampleLoad"]=composerObject({{"job",composerSampleJob.load()},{"progress",composerSampleProgress.load()},{"audition",composerSampleAudible.load()}});
     state["sequenceClock"]=composerClockJson();state["emittedAt"]=double(composerClock());
     state["performance"]=composerPerformancePath;state["performanceVersion"]=composerPerformanceVersion;state["recording"]=bool(composerRecordPublished.load());state["positionMs"]=composerPositionPublished.load();state["noteCount"]=composerNotePublished.load();state["pointCount"]=composerPointPublished.load();state["recordMask"]=composerMaskPublished.load();
     // A refused sample operation is a local dialog error, not a lost connection.
-    const bool sampleError=!ok&&(composerOperation=="samples"||composerOperation=="sample"||composerOperation=="markers");
+    const bool sampleError=!ok&&(composerOperation=="samples"||composerOperation=="sample"||composerOperation=="markers"||composerOperation=="process"||composerOperation=="projects");
     if(sampleError){state["ok"]=true;state["phase"]="ready";state["message"]="";}
     s3g_thru_pack::atomicFile(composerRoot + "/status.json", s3g_thru_json::stringify(state));
     if(sampleError){state["ok"]=false;state["phase"]=phase;state["message"]=message;}
@@ -676,7 +684,12 @@ state["sampleLoad"]=composerObject({{"job",composerSampleJob.load()},{"progress"
 }
 #include "thru_composer_samples.inc"
 #include "thru_composer_markers.inc"
+#include "thru_composer_process.inc"
+#include "thru_composer_projects.inc"
 bool processComposerWorker() {
+  if(processComposerProjectsWorker())return true;
+  if(projectLocked()&&composerPhase.load()!=composerRequest)return false;
+  if(processComposerProcessWorker())return true;
   const int phase = composerPhase.load(std::memory_order_acquire);
   if (phase == composerRequest) {
     try {
@@ -712,6 +725,10 @@ bool processComposerWorker() {
                             std::memory_order_release);
         return true;
       }
+      if(composerOperation=="projects"){
+        s3g_thru_pack::need(!std::strcmp(composerPanelOwner.data(),composerClient.c_str())&&!composerOwned.load(),"projects","Reconnect the live panel and finish preview first");
+        composerPrepareProjects(composerSampleRequest());return true;
+      }
       s3g_thru_pack::need(
           !projectImportInstalled.load(std::memory_order_acquire), "project",
           "reopen Thru after importing a project before using the composer");
@@ -735,6 +752,11 @@ bool processComposerWorker() {
         composerOwned.store(true, std::memory_order_release);
         composerPhase.store(composerInstall, std::memory_order_release);
         return true;
+      }
+      if(composerOperation=="process"){
+        if(composerProcessJob.load()!=0)return false;
+        s3g_thru_pack::need(!std::strcmp(composerPanelOwner.data(),composerClient.c_str())&&!composerOwned.load(),"process","Reconnect the live panel and finish preview first");
+        composerPrepareProcess(composerSampleRequest());return true;
       }
       if(composerOperation=="samples"||composerOperation=="sample"||composerOperation=="markers"){
         s3g_thru_pack::need(!std::strcmp(composerPanelOwner.data(),composerClient.c_str()),"sample","Reconnect the live panel before loading samples");
@@ -918,6 +940,7 @@ void serviceComposer() {
   }
   const auto now = composerClock();
   serviceComposerSample();
+  serviceComposerProcess();
   composerSampleAudible.store(previewActive&&sampleRequestPreview,std::memory_order_relaxed);
   if(!composerOwned.load()){serviceComposerWorkspace();captureComposerClock();captureComposerReadouts(*this);captureComposerPanel();captureComposerPerformance();}
   composerLiveRevision.store(persistentRevision, std::memory_order_release);

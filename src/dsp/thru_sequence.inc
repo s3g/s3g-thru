@@ -11,7 +11,7 @@ void resetSequenceClock() {
   if(sequenceSoundEditClip!=activeClip){sequenceEditStep=-1;sequenceSoundEditPart=sequenceSoundEditClip=-1;}
   resetSequenceSoundRuntime();
   sequenceBeat = 0;sequenceClockPrimed=false;
-  sequenceBeatOffsets.fill(0);
+  sequenceBeatOffsets.fill(0);sequenceWarpOffsets.fill(0);
   sequenceEventCount = {};sequenceWindowStarts={};sequenceLastHits={};
   sequenceCursor.fill(-1);
   for (auto &cursor : sequencePublishedCursor)
@@ -39,10 +39,10 @@ void ensureSequenceClip() {
   if (!clip->clipRecorded) {
     clip->clipRecorded = true;
     clip->takeCount = 1;
-    clip->recordedTempoBpm = tempoBpm;
+    clip->recordedTempoBpm = playbackTempoBpm();
     clip->recordedBeats = 4;
     clip->timingMode = ClipTimingMode::beatSync;
-    clip->clipDurationMs = std::uint32_t(std::lround(240000.f / tempoBpm));
+    clip->clipDurationMs = std::uint32_t(std::lround(240000.f / playbackTempoBpm()));
   }
   clip->occupied = activeClipOccupied = true;
 }
@@ -57,9 +57,9 @@ void sequenceChanged(bool undo = true) {
   ensureSequenceClip();
 }
 std::int64_t sequenceLaneTick(int part, int rate) const {
-  const double localBeat = sequenceBeat + sequenceBeatOffsets[part];
+  const double localBeat = sequenceLocalBeat(part);
   return std::max<std::int64_t>(
-      0, std::int64_t(std::floor(localBeat / s3g_thru_sequence::rates[rate] +
+      0, std::int64_t(std::floor(s3g_thru_swing::unwarp(sequenceWarpBeat(localBeat,true) / s3g_thru_sequence::rates[rate], tempoSwing) +
                                  1e-9)));
 }
 int sequenceLaneCursor(int part, const s3g_thru_sequence::Lane &lane) const {
@@ -76,11 +76,12 @@ void syncSequenceRatePhases() {
     if (previous >= 0) {
       // Keep the absolute lane step number and fraction through a RATE edit.
       // Each lane may change independently, including recorded RATE gestures.
-      const double phase = (sequenceBeat + sequenceBeatOffsets[part]) /
-                           s3g_thru_sequence::rates[previous];
-      sequenceBeatOffsets[part] =
-          std::max(0.0, phase) * s3g_thru_sequence::rates[rate] -
-          sequenceBeat;
+      const double base=sequenceBeat+sequenceBeatOffsets[part];
+      const double phase=s3g_thru_swing::unwarp(sequenceWarpBeat(sequenceLocalBeat(part),true)/s3g_thru_sequence::rates[previous],tempoSwing);
+      const double unwarped=s3g_thru_swing::unwarp(base/s3g_thru_sequence::rates[previous],tempoSwing);
+      sequenceBeatOffsets[part]=s3g_thru_swing::warp(std::max(0.0,unwarped),tempoSwing)*s3g_thru_sequence::rates[rate]-sequenceBeat;
+      sequenceWarpOffsets[part]=sequenceWarpMap()?sequenceWarpBeat(s3g_thru_swing::warp(std::max(0.0,phase),tempoSwing)*s3g_thru_sequence::rates[rate])-sequenceBeat-sequenceBeatOffsets[part]:0;
+
     }
     sequenceLastRate[part] = rate;
     // The step tick remains monotonic, so the existing event deduplication
@@ -181,7 +182,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
       activeClipSlot()
           ? clampValue(double(activeClipSlot()->clipRate), .25, 4.0)
           : 1.0;
-  const double increment = tempoBpm / (60.0 * sampleRate) * speed;
+  const double increment = playbackTempoBpm() / (60.0 * sampleRate) * speed;
   double gateMs = lane.timeMode
       ? clampValue(double(s3g_thru_sequence::resolveTime(lane, step, child)), 10.0, 30000.0)
       : std::max(.25, gateBeats / increment * 1000 / sampleRate);
@@ -213,6 +214,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
                                                         sampleRate / 1000))));
   voice.sequence.releaseAt = voice.sequence.frames - releaseFrames;
   voice.engineSlot = -1;
+  voice.material = {};
   voice.assignedAlgorithm = -1;
   voice.entryVariation = {};
   voice.note = clampValue(
@@ -448,14 +450,14 @@ std::size_t serviceSequenceBeforeBlock(std::size_t maximum) {
           : 1.0;
   const double increment = (midiSyncSource && midiClockStopped)
                                ? 0
-                               : tempoBpm / (60.0 * sampleRate) * speed;
+                               : playbackTempoBpm() / (60.0 * sampleRate) * speed;
   if (increment <= 0)
     return maximum;
   for(int p=0;p<4;++p)sequenceDirections[p].synchronize(sequencePlayback.tracks[p],
       sequenceLaneTick(p,sequencePlayback.tracks[p].rate),sequenceEmittedTick[p]);
   s3g_thru_sequence::schedule(sequencePlayback, sequenceBeat, increment,
                               int(maximum), sequenceEvents,
-                              sequenceBeatOffsets,&sequenceDirections);
+                              sequenceSchedulingOffsets(),&sequenceDirections,tempoSwing,sequenceWarpMap());
   return serviceSequenceEvents(maximum);
 }
 void refreshSequencePlayback(){
@@ -504,10 +506,10 @@ std::size_t serviceSequenceEvents(std::size_t maximum){
   if(clipPlaying&&(!clipRecording||!clipReplacing)){
     const auto* clip=activeClipSlot();
     double playbackSpeed=clip?clampValue(double(clip->clipRate),.25,4.0):1.0;
-    if(clip&&clip->timingMode==ClipTimingMode::beatSync)playbackSpeed*=tempoBpm/std::max(1.f,clip->recordedTempoBpm);
+    if(clip&&clip->timingMode==ClipTimingMode::beatSync)playbackSpeed*=playbackTempoBpm()/std::max(1.f,clip->recordedTempoBpm);
     const double perFrame=playbackSpeed*1000.0/sampleRate;
-    if(perFrame>0)for(int p=0;p<4;++p)if(sequenceRecipeNext[p]>clipPositionMs&&std::isfinite(sequenceRecipeNext[p]))
-      count=std::min(count,std::size_t(std::max(1.0,std::ceil((sequenceRecipeNext[p]-clipPositionMs)/perFrame-1e-7))));
+    if(clip&&perFrame>0)for(int p=0;p<4;++p)if(sequenceRecipeNext[p]>clipPositionMs&&std::isfinite(sequenceRecipeNext[p]))
+      count=std::min(count,std::size_t(std::max(1.0,std::ceil((clipSwingTime(*clip,sequenceRecipeNext[p],false)-clipSwingTime(*clip,clipPositionMs,false))/perFrame-1e-7))));
   }
   for (int i = 0; i < sequenceEvents.size; ++i) {
     const auto &event = sequenceEvents.items[i];
@@ -538,7 +540,7 @@ void advanceSequenceClock(std::size_t count) {
           ? clampValue(double(activeClipSlot()->clipRate), .25, 4.0)
           : 1.0;
   if (!midiSyncSource || !midiClockStopped)
-    sequenceBeat += double(count) * tempoBpm / (60.0 * sampleRate) * speed;
+    sequenceBeat += double(count) * playbackTempoBpm() / (60.0 * sampleRate) * speed;
   for (int part = 0; part < 4; ++part) {
     const auto &l = sequencePlayback.tracks[part];
     sequenceCursor[part] = sequenceLaneCursor(part, l);
@@ -759,9 +761,9 @@ bool setSequenceParameter(const char *key, const char *text) {
     auto *clip = activeClipSlot();
     if (clip) {
       clip->recordedBeats = clampValue(value, 1.f, 64.f);
-      clip->recordedTempoBpm = tempoBpm;
+      clip->recordedTempoBpm = playbackTempoBpm();
       clip->clipDurationMs =
-          std::uint32_t(std::lround(clip->recordedBeats * 60000 / tempoBpm));
+          std::uint32_t(std::lround(clip->recordedBeats * 60000 / playbackTempoBpm()));
       clip->timingMode = ClipTimingMode::beatSync;
     }
   }
@@ -876,7 +878,7 @@ int sequenceState(char *b, int capacity) const {
   const auto *clip = activeClipSlot();
   const double clipRate = clip ? clampValue(double(clip->clipRate), .25, 4.0) : 1.0;
   const double stepMs = s3g_thru_sequence::rates[displayLane.rate] * 60000.0 /
-                        (std::max(1.0, double(tempoBpm)) * clipRate);
+                        (std::max(1.0, double(playbackTempoBpm())) * clipRate);
   int at = std::snprintf(
       b, capacity,
       "{\"active\":%d,\"clip\":%d,\"edit\":%d,\"rec\":%u,\"step\":%d,\"held\":%d,\"child\":"
@@ -1143,6 +1145,7 @@ void copySequenceRuntimeTo(ThruInstance &other) const {
   other.sequenceBeat = sequenceBeat;
   other.sequenceClockPrimed=sequenceClockPrimed;
   other.sequenceBeatOffsets = sequenceBeatOffsets;
+  other.sequenceWarpOffsets = sequenceWarpOffsets;
   other.sequenceLastEvent = sequenceLastEvent;
   other.sequenceWindowStarts=sequenceWindowStarts;
   other.sequenceLastRate = sequenceLastRate;
@@ -1182,8 +1185,8 @@ void initializeSequenceClip(ClipSlot &clip) {
     return;
   clip.clipRecorded = true;
   clip.takeCount = 1;
-  clip.recordedTempoBpm = tempoBpm;
+  clip.recordedTempoBpm = playbackTempoBpm();
   clip.recordedBeats = 4;
-  clip.clipDurationMs = std::uint32_t(std::lround(240000.f / tempoBpm));
+  clip.clipDurationMs = std::uint32_t(std::lround(240000.f / playbackTempoBpm()));
   clip.timingMode = ClipTimingMode::beatSync;
 }

@@ -95,18 +95,24 @@ void testFormerTransitionTakeMigration() {
     assert(t->clipChain()[1].clip==5&&t->clipChain()[1].fade.time==8000);
     // A new save drops obsolete gesture records and keeps the zeroed format-19 footer inside the current format.
     assert(t->savePersistentState());file=std::fopen(path.c_str(),"rb");assert(file);
-    constexpr long bankTailBytes=4+64*(24+16*(768+32))+4+64*(8+16*12)+4+64*4*(4+2*(8+65*4+64*24));
+    auto* sliceProbe=std::tmpfile();assert(sliceProbe);assert(t->writeSliceExtension(sliceProbe,t->clipSlots));const long sliceBytes=std::ftell(sliceProbe);assert(sliceBytes>0);assert(std::fclose(sliceProbe)==0);
+    const long bankTailBytes=4+64*(24+16*(768+32))+4+64*(8+16*12)+sliceBytes;
     constexpr long layersTailBytes=4+64*(8+LayerPatch::size*4);
     constexpr long sequenceTailBytes=4+64*s3g_thru_sequence::patternSize*4
         +4+64*(4*(2+32*9)+4*6+8)*4
         +4+64*4*32*2;
-    constexpr long engineTailBytes=4+64*5*11*4+4+64*5*18*4+4+64*5*8*4+bankTailBytes+layersTailBytes+sequenceTailBytes+2*(4+64*4*4); // Lane preferences and Pulsar seeds.
+    const long engineTailBytes=4+64*5*11*4+4+64*5*18*4+4+64*5*8*4+bankTailBytes+layersTailBytes+sequenceTailBytes+2*(4+64*4*4); // Lane preferences and Pulsar seeds.
     constexpr long directionBytes=4+64*4*8;
     constexpr long shiftBytes=4+64*4*4;
     constexpr long pathBytes=4+64*4*4;
     constexpr long lfoBytes=4+64*(10*124+4*2*32*24)+4+64*(8*200+4*2*32*72)+4+64*8*72+4+64*5*4*40*4;
-    // Include source programs and the append-only event-region footer.
-    constexpr long sourceBytes=4+64*5*13*4+4+64*5*2*4;
+    // Count every extension after the touch-window footer.
+    std::uint32_t materialProgramBytes=0;
+    assert(std::fseek(file,-8,SEEK_END)==0 && readU32(file,materialProgramBytes));
+    assert(materialProgramBytes>=4u+64u*4u*4u);
+    constexpr long fixedSourceBytes=4+64*5*13*4+4+64*5*2*4+4+64*(8+4*8*4)
+        +4+64*4+4+64*4*4; // TLV1, ERG1, WRP1, MAT1 and FLW1.
+    const long sourceBytes=fixedSourceBytes+materialProgramBytes+4;
     assert(std::fseek(file,-8-sourceBytes,SEEK_END)==0);std::uint32_t touchBytes=0;assert(readU32(file,touchBytes));assert(touchBytes>=264);
     const long scannedBytes=sourceBytes+touchBytes+4+64*5*4+4+64*5*4*32*4+4+64*5*4*104*4+4+64*5*4*32*4+4+64*5*4*88*4+4+64*5*4*9*4+4+64*5*4*16*4+4+64*5*4*7*4+4+64*5*4*8*4+4+64*5*4*23*4;
     assert(std::fseek(file,-8-scannedBytes,SEEK_END)==0);std::uint32_t soundLockTailBytes=0;assert(readU32(file,soundLockTailBytes));

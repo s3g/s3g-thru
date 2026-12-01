@@ -104,8 +104,14 @@ function customMidiDraft(change) {
     if(next[3]===2){next[2]=-1;next[7]=3;}
     customMidiSet('draft',next.join(','));
 }
-function customMidiGroups() {return [...new Set(thruMidi.MIDI_PARAMETERS.map(p=>p.group))];}
-function customMidiParameters(group) {return thruMidi.MIDI_PARAMETERS.filter(p=>p.group===group);}
+const CUSTOM_MIDI_GROUPS=[...new Set(thruMidi.MIDI_PARAMETERS.map(p=>p.group))];
+const CUSTOM_MIDI_BY_GROUP=new Map(CUSTOM_MIDI_GROUPS.map(group=>[group,[]]));
+for(const parameter of thruMidi.MIDI_PARAMETERS)CUSTOM_MIDI_BY_GROUP.get(parameter.group).push(parameter);
+const CUSTOM_MIDI_EMPTY=[];
+const CUSTOM_MIDI_PICKER_ROOT=['Engine page slot','Controller command',...CUSTOM_MIDI_GROUPS];
+const CUSTOM_MIDI_PICKER_ROWS=new Map();
+function customMidiGroups(){return CUSTOM_MIDI_GROUPS;}
+function customMidiParameters(group){return CUSTOM_MIDI_BY_GROUP.get(group)||CUSTOM_MIDI_EMPTY;}
 function customMidiDraftTarget() {
     const b=customMidiUi.data?.draft;if(!b)return null;
     if(b[3]===0)return thruMidi.MIDI_BY_ID.get(b[4])||null;
@@ -118,8 +124,7 @@ function drawCustomMidiEdit() {
     customMidiTitle((d.index<0?'NEW MAP':'MAP '+(d.index+1))+' '+names[tab],(tab+1)+'/3');
     const p=customMidiDraftTarget();let cells,footer;
     if(tab===0){
-        const groups=customMidiGroups(),group=b[3]===0?p?.group:'',params=customMidiParameters(group);
-        void groups;void params;
+        const group=b[3]===0?p?.group:'';
         cells=[['PART',CUSTOM_PARTS[b[2]+1]],['BIND',['PARAM','SLOT','CMD'][b[3]]],
             b[3]===0?['GROUP',group]:null,b[3]===0?['PARAM',p?(SHORT_LABELS[p.key]||p.short_name||p.name).trim():'---']:b[3]===2?['CMD',b[4]+1]:null,
             b[3]===1?['EPAGE',b[5]+1]:null,b[3]===1?['KNOB',b[6]+1]:null,null,null];
@@ -137,10 +142,13 @@ function drawCustomMidiEdit() {
     print(1,57,customMidiFooter(customMidiEditable()?footer:'FACTORY: COPY TO EDIT').slice(0,21),1);
 }
 function customMidiPickerRows() {
-    if(!customMidiUi.pickerTier)return ['Engine page slot','Controller command',...customMidiGroups()];
-    return customMidiUi.pickerGroup==='Commands'?CUSTOM_COMMANDS:customMidiParameters(customMidiUi.pickerGroup).map(p=>p.name);
+    if(!customMidiUi.pickerTier)return CUSTOM_MIDI_PICKER_ROOT;
+    const group=customMidiUi.pickerGroup;if(group==='Commands')return CUSTOM_COMMANDS;
+    if(!CUSTOM_MIDI_PICKER_ROWS.has(group))CUSTOM_MIDI_PICKER_ROWS.set(group,customMidiParameters(group).map(p=>p.name));
+    return CUSTOM_MIDI_PICKER_ROWS.get(group);
 }
-function drawCustomMidiPicker() {
+function drawCustomMidiPicker(){return cachedPanel('drawCustomMidiPicker',renderCustomMidiPicker);}
+function renderCustomMidiPicker() {
     clearDisplay();const rows=customMidiPickerRows();customMidiUi.pickerSelection=clamp(customMidiUi.pickerSelection,0,rows.length-1);
     customMidiTitle(customMidiUi.pickerTier?customMidiUi.pickerGroup:'DESTINATION',(customMidiUi.pickerSelection+1)+'/'+rows.length);
     customMidiRows(rows,customMidiUi.pickerSelection);print(1,57,'CLICK SELECT  BACK UP',1);

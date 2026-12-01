@@ -388,6 +388,9 @@ void testPreviewIsolation()
 
 int main(int argc,char** argv)
 {
+    if(argc==2&&std::strcmp(argv[1],"--from-chain-migration")==0)goto from_chain_migration;
+    if(argc==2&&std::strcmp(argv[1],"--from-editor")==0)goto from_editor;
+    if(argc==2&&std::strcmp(argv[1],"--sample-builders")==0){testSynthBuildersNative();testSliceMarkersAndMaps();testSliceEditorPersistence();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--source-motion")==0){testSourceMotion();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--cutups-levels")==0){testCutupsLaneLevels();testCutupsScanClock();testCutupsHoldAndEdits();testCutupsModuleDisplay();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--naming")==0){testNaming();return 0;}
@@ -538,6 +541,7 @@ int main(int argc,char** argv)
     testChainEditingUndoAndCopies();
     testChainBrowsingAndQueuedLaunch();
     testPatternReturnSourceContinuity();
+from_chain_migration:
     testFormerTransitionTakeMigration();
     testChainStopTransport();
     testSavedChainPlaybackBoundaries();
@@ -578,6 +582,7 @@ after_shared:
     testPreviewRoutesAndTransitions();
     testMixReadouts();
     testSaveStatusAndRecovery();
+from_editor:
     testEditorSnapshot();testEditorChunkSnapshots();
     testSplitDisplayWindows();
     testSingleDisplayWindow();

@@ -5,12 +5,12 @@ struct SequenceSliceInfo {
   bool valid=false,explicitAddress=false,own=false,inherited=false;
   float low=0,high=1,lead=0;
   std::array<char,24> label{};
-  std::array<float,65> points{};
+  std::array<float,s3g_thru::sliceCapacity+1> points{};
 };
 SequenceSliceInfo sequenceSliceInfo(const Engine::Controls& program,
     const s3g_thru::SliceMap& map,int kind,float position,
     const s3g_thru_sequence::SoundLockSet* sound=nullptr,int number=0) const {
-  SequenceSliceInfo out;out.count=int(map.count);out.kind=kind;
+  SequenceSliceInfo out;if(!s3g_thru::validSliceMap(map))return out;out.count=int(map.count);out.kind=kind;
   const auto* address=sound?sound->find(s3g_thru_sequence::sliceLockId):nullptr;
   out.explicitAddress=address!=nullptr||number>0;
   if(program.sampleRegionMode==Engine::RegionMode::file&&kind!=2){out.count=0;out.number=number>0?number:address?int(std::lround(address->value)):1;return out;}

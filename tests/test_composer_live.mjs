@@ -57,8 +57,8 @@ console.log('Engine LIST menu exposure, entry tokens and discarded stale-clip wr
 // Browser header modes use the same seven ordered identities as Move.
 {
  const {MODE_OPTIONS,stepClickValue}=await import('../src/assets/composer/live.mjs');
- assert.deepEqual(MODE_OPTIONS.map(x=>x.value),['single','split','shared-dual','quad','bank','layers','sequence']);
- assert.deepEqual(MODE_OPTIONS.map(x=>x.index),[0,1,2,3,4,5,6]);
+ assert.deepEqual(MODE_OPTIONS.map(x=>x.value),['single','split','shared-dual','quad','bank','layers','sequence','material']);
+ assert.deepEqual(MODE_OPTIONS.map(x=>x.index),[0,1,2,3,4,5,6,7]);
  assert.equal(stepClickValue(false,false),true,'An empty step is enabled and selected');
  assert.equal(stepClickValue(false,true),null,'Another lit step is selected without disabling it');
  assert.equal(stepClickValue(true,true),false,'A second click turns the selected trig off');

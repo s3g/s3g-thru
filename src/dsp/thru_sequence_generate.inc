@@ -91,7 +91,7 @@
         for(std::size_t i=0;i<scale.count;++i)context.scale|=std::uint16_t(1u<<scale.intervals[i]);
         const auto* clip=activeClipSlot();
         context.stepMs=float(s3g_thru_sequence::rates[sequenceGenerateBase.rate]*60000.0
-            /(std::max(1.f,tempoBpm)*(clip?clampValue(clip->clipRate,.25f,4.f):1.f)));
+            /(std::max(1.f,playbackTempoBpm())*(clip?clampValue(clip->clipRate,.25f,4.f):1.f)));
         sequenceGenerateMapName="KEEP";
         if(v[map]>0) {
             const auto lane=std::size_t(sequenceGeneratePart);
@@ -108,7 +108,7 @@
             sequenceGenerateMapName=kind==1?"TRANS":kind==2?"FILE":kind==3?"EDIT":"EQUAL";
             for(std::uint32_t i=0;i<source.count;++i){
                 const float p=kind==0?v[low]+source.points[i]*(v[high]-v[low]):source.points[i];
-                if(p>=v[low]&&p<v[high]&&context.count<64)context.points[context.count++]=p;
+                if(p>=v[low]&&p<v[high]&&context.count<int(context.points.size()))context.points[context.count++]=p;
             }
             if(!context.count){std::snprintf(sequenceGenerateStatus.data(),sequenceGenerateStatus.size(),"NO STARTS IN RANGE");return;}
             const float pre=v[preroll]<0?slicePreRoll(lane,kind):v[preroll];

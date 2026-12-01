@@ -7,11 +7,11 @@ static ComposerJson composerObject(
 static int composerMode(const ClipSlot &c) {
   // Split/Quad preferences survive in a Single clip for its return mode.
   // Only active layout flags determine the visible instrument/part count.
-  return c.sequence.active ? 6 : c.layers.active ? 5 : !c.splitEnabled ? 0
+  return c.materialMode ? s3g_thru_material::mode : c.sequence.active ? 6 : c.layers.active ? 5 : !c.splitEnabled ? 0
       : c.bankMode ? 4 : c.quadMode ? 3 : c.sharedDual ? 2 : 1;
 }
 static bool composerPanelSetting(const char* key) {
-  if(!std::strncmp(key,"layers_",7)||!std::strncmp(key,"lfo",3))return true;
+  if(!std::strncmp(key,"warp",4)||!std::strncmp(key,"layers_",7)||!std::strncmp(key,"lfo",3))return true;
   static constexpr const char* keys[]{"pad_mode","voice_mode","hold_release_ms","scale","pad_octave","pressure_mode","lane_variation","part_mute","stack_scan_paused","glitch_buffer_lock","polyphony_comp",
     "voice_engine_mode","voice_engine_order","voice_engine_edit","voice_engine_assign","voice_engine_depth","voice_engine_octave","voice_engine_position","voice_engine_stack","voice_engine_pan",
     "voice_engine_1","voice_engine_2","voice_engine_3","voice_engine_4","voice_engine_5","voice_engine_6","voice_engine_7","voice_engine_8"};
@@ -381,15 +381,47 @@ static void composerReadSequence(ClipSlot &c, const ComposerJson &j) {
   c.sequence.modeMixes[6] = c.sequence.mix;
   c.sequence.mixerMode = 6;
 }
+static ComposerJson composerWarps(const s3g_thru_warp::Config& config){
+ auto stages=ComposerJson::array();const char* types[]{"off","curve","euclidean"};
+ for(const auto& p:config.stages)stages.push(composerObject({{"type",types[p.type]},{"from",composerBoundary(p.from)},{"to",composerBoundary(p.to)},{"divisions",composerBoundary(p.div)},{"shape",composerBoundary(p.shape)},{"grid",composerBoundary(p.grid)},{"pulses",composerBoundary(p.pulses)},{"mix",composerBoundary(p.mix)}}));
+ return composerObject({{"enabled",config.enabled},{"cycle",s3g_thru_warp::cycles[config.cycle]},{"passes",std::move(stages)}});
+}
+static void composerReadWarps(ClipSlot& clip,const ComposerJson* json){
+ clip.warps={};
+ if(json){auto& cfg=clip.warps;cfg.enabled=json->at("enabled").boolean();const double cycle=json->at("cycle").number();
+  for(int i=0;i<6;++i)if(cycle==s3g_thru_warp::cycles[i])cfg.cycle=i;
+  int i=0;for(const auto& p:json->at("passes").arrayValue()){
+   auto& s=cfg.stages[i++];const auto& type=p.at("type").string();s.type=type=="curve"?1:type=="euclidean"?2:0;
+   s.from=p.at("from").number();s.to=p.at("to").number();s.div=p.at("divisions").number();s.shape=p.at("shape").number();s.grid=p.at("grid").number();s.pulses=p.at("pulses").number();s.mix=p.at("mix").number();
+  }
+ }clip.warpMap.compile(clip.warps);
+}
 static ComposerJson composerClip(const ClipSlot &c, int index) {
   using namespace s3g_thru_pack;
   const int mode = composerMode(c),
             parts =
-                (mode == 0 || mode == 5) ? 1 : mode == 3 || mode == 6 ? 4 : 2;
+                (mode == 0 || mode == 5 || mode == s3g_thru_material::mode) ? 1 : mode == 3 || mode == 6 ? 4 : 2;
   auto j = composerObject({{"id", "clip-" + std::to_string(index + 1)},
                            {"name", c.name.data()},
                            {"mode", modes[mode]},
                            {"parameters", composerParameters(c, -1)}});
+  j["warps"]=composerWarps(c.warps);
+  if (c.materialMode) {
+    const auto& m = c.materialSettings;
+    auto lanes = ComposerJson::array();
+    for (const auto& program : c.materialPrograms) {
+      if (!program.initialized) { lanes.push(ComposerJson{}); continue; }
+      auto values = ComposerJson::object();
+      for (const auto& p : s3g_thru_midi::parameters) {
+        if (p.lock < 0 || p.lock == int(LockParameter::algorithm) || !materialLaneLock(p.lock)
+            || !s3g_thru_pack::soundParameter(p)) continue;
+        values[p.key] = std::clamp(double(program.values[p.lock]), composerBoundary(p.minimum), composerBoundary(p.maximum));
+      }
+      const int engine = int(program.values[int(LockParameter::algorithm)]);
+      lanes.push(composerObject({{"engine",engines[engine]},{"spread",program.spread},{"pan",program.pan},{"parameters",std::move(values)}}));
+    }
+    j["material"] = composerObject({{"play",m.play},{"rate",m.rate},{"spread",m.spread},{"join",m.join},{"lanes",std::move(lanes)}});
+  }
   auto ss = ComposerJson::array(), ps = ComposerJson::array(),
        notes = ComposerJson::array(), curves = ComposerJson::array();
   for (int l = 0; l < 4; ++l)
@@ -411,7 +443,7 @@ static ComposerJson composerClip(const ClipSlot &c, int index) {
   }
   for (int n = 0; n < c.clipNoteCount; ++n) {
     const auto &x = c.clipNotes[n];
-    notes.push(composerObject(
+    auto item = composerObject(
         {{"timeMs", x.startMs},
          {"durationMs", x.durationMs},
          {"note", int(x.note)},
@@ -427,7 +459,12 @@ static ComposerJson composerClip(const ClipSlot &c, int index) {
          {"variation", composerObject({{"octave", x.engineVariation.octave},
                                        {"position", x.engineVariation.position},
                                        {"stack", x.engineVariation.stack},
-                                       {"pan", x.engineVariation.pan}})}}));
+                                       {"pan", x.engineVariation.pan}})}});
+    if (x.materialLane < kLaneCount) {
+      item["materialLane"] = int(x.materialLane) + 1;
+      item["materialLegato"] = x.materialLegato;
+    }
+    notes.push(std::move(item));
   }
   std::map<std::tuple<int, int, int, int>, ComposerJson> groups;
   for (int n = 0; n < c.clipPointCount; ++n) {
@@ -440,6 +477,7 @@ static ComposerJson composerClip(const ClipSlot &c, int index) {
                                     {"index", x.parameter & 255},
                                     {"owner", int(x.sourcePad)},
                                     {"take", int(clipPointTake(x))}});
+      if(x.type==ClipPointType::timing)target["key"]="tempo_bpm";
       if (x.type == ClipPointType::parameter ||
           x.type == ClipPointType::partParameter)
         for (const auto &p : s3g_thru_midi::parameters)
@@ -505,6 +543,7 @@ static bool composerValidPoint(const ClipPoint &x, int takes) {
   COMPOSER_POINT(partialsParameter, partials);
   COMPOSER_POINT(lowformParameter, lowform);
 #undef COMPOSER_POINT
+  if(x.type==ClipPointType::timing)return x.sourcePad==0&&f==0&&value>=1&&value<=999;
   if(x.type==ClipPointType::sourceParameter)return f<s3g_thru_source::fields&&value>=s3g_thru_source::low[f]&&value<=s3g_thru_source::high[f]&&(!s3g_thru_source::discrete(f)||value==std::floor(value));
   if (x.type == ClipPointType::resonDensity)
     return value >= 0 && value <= 100;
@@ -540,10 +579,17 @@ static bool composerValidPoint(const ClipPoint &x, int takes) {
 }
 
 static void composerReadClip(ClipSlot &c, const ComposerJson &j, float tempo) {
+  composerReadWarps(c,j.find("warps"));
   using namespace s3g_thru_pack;
   const int mode = choice(j.at("mode"), "mode", modes);
   c.occupied = true;
-  c.splitEnabled = mode != 0 && mode != 5;
+  c.materialMode = mode == s3g_thru_material::mode;
+  c.materialSettings = {};
+  c.materialPrograms = {};
+  if (const auto* m = j.find("material"))
+    c.materialSettings = {int(composerNumber(*m,"play",0)),int(composerNumber(*m,"rate",4)),
+                          int(composerNumber(*m,"spread",20)),int(composerNumber(*m,"join",12))};
+  c.splitEnabled = mode != 0 && mode != 5 && !c.materialMode;
   c.splitInitialized = c.splitInitialized || c.splitEnabled;
   if(c.splitEnabled){c.sharedDual = mode == 2 || mode == 4;c.quadMode = mode == 3 || mode == 6;}
   c.quadInitialized = c.quadInitialized || c.quadMode;
@@ -568,6 +614,24 @@ static void composerReadClip(ClipSlot &c, const ComposerJson &j, float tempo) {
     (c.splitEnabled ? c.splitValues[p]
                     : c.baseValues)[int(LockParameter::algorithm)] =
         float(choice(part.at("engine"), "engine", engines));
+  }
+  if (const auto* m = j.find("material")) if (const auto* lanes = m->find("lanes")) {
+    for (std::size_t lane = 0; lane < kLaneCount; ++lane) {
+      const auto& input = lanes->arrayValue()[lane];
+      if (input.isNull()) continue;
+      auto& program = c.materialPrograms[lane];
+      program.values = c.baseValues;
+      program.initialized = true;
+      program.spread = int(input.at("spread").number());
+      program.pan = float(composerNumber(input,"pan",0));
+      if (const auto* params = input.find("parameters")) for (const auto& [key, value] : params->objectValue()) {
+        const auto* p = s3g_thru_pack::parameter(key);
+        s3g_thru_pack::need(p && p->lock >= 0 && p->lock != int(LockParameter::algorithm)
+            && materialLaneLock(p->lock), key, "unsupported Material lane parameter");
+        program.values[p->lock] = float(value.number());
+      }
+      program.values[int(LockParameter::algorithm)] = float(choice(input.at("engine"), "engine", engines));
+    }
   }
   for (int l = 0; l < 4; ++l) {
     const auto &source = j.at("sources").arrayValue()[l];
@@ -598,6 +662,10 @@ static void composerReadClip(ClipSlot &c, const ComposerJson &j, float tempo) {
       x.note = std::uint8_t(n.at("note").number());
       x.velocity = std::uint8_t(n.at("velocity").number());
       x.sourcePad = std::uint8_t(composerNumber(n, "pad", 255));
+      const int materialLane = int(composerNumber(n, "materialLane", 0));
+      x.materialLane = materialLane ? std::uint8_t(materialLane - 1) : 255;
+      const auto* legato = n.find("materialLegato");
+      x.materialLegato = legato && legato->boolean();
       x.take = std::uint8_t(composerNumber(n, "take", 0));
       x.part =
           c.splitEnabled ? std::uint8_t(composerNumber(n, "part", 0) + 1) : 0;
@@ -623,9 +691,7 @@ static void composerReadClip(ClipSlot &c, const ComposerJson &j, float tempo) {
                 take = int(composerNumber(t, "take", 0));
       if (const auto *key = t.find("key")) {
         const auto *p = s3g_thru_pack::parameter(key->string());
-        need((type == ClipPointType::parameter ||
-              type == ClipPointType::partParameter) &&
-                 p && p->lock == parameter,
+        need(((type == ClipPointType::parameter || type == ClipPointType::partParameter) && p && p->lock == parameter) || (type==ClipPointType::timing && key->string()=="tempo_bpm" && parameter==0 && owner==0),
              "curve.key", "key and recorded parameter identity disagree");
       }
       if(const auto* windows=curve.find("windows"))for(const auto& window:windows->arrayValue()){

@@ -58,14 +58,20 @@ enum Generator {
   dust,
   wtDrum,
   fmDrum,
+  assemble,
+  mosaic,
+  harvest,
+  rework,
+  variations,
   generatorCount
 };
+inline constexpr bool isSampleBuilder(int type) {return type>=assemble && type<=variations;}
 inline bool isDrumType(int type) { return type==drum || type==fmDrum; }
 inline const char *generatorName(int type) {
   static constexpr const char *names[] = {
       "Spline",      "Wave",   "Bloom",    "Resynth", "Partials",
       "Noise Bank",  "FM",     "Convolve", "Drum",    "Pluck",
-      "Subharmonic", "Hybrid", "Dust", "WT Drum", "FM Drum"};
+      "Subharmonic", "Hybrid", "Dust", "WT Drum", "FM Drum", "Assemble", "Mosaic", "Harvest", "Rework", "Variations"};
   return type >= 0 && type < generatorCount ? names[type] : names[0];
 }
 enum WaveField {
@@ -377,6 +383,10 @@ inline constexpr std::array<float, wtFields> wtMin{
   wtDefaults{0,48,600,1,2,.18f,.55f,.8f, .1f,.35f,2,.18f,0,.35f,.025f,.85f,
              32,22,38,18,2,.3f,.45f,.15f};
 
+enum BuildField {sbCount,sbMin,sbMax,sbSensitivity,sbOrder,sbJoin,sbMatch,sbRepeat,sbRate,sbReverse,sbJitter,sbBalance,sbTreatment,sbAmount,sbGap,sbPreRoll,buildFields};
+inline constexpr std::array<float,buildFields> buildMin{1,5,10,0,0,1,0,0,.25f,0,0,0,0,0,0,0};
+inline constexpr std::array<float,buildFields> buildMax{128,2000,4000,1,5,50,1,1,4,1,1,1,6,1,1000,30};
+inline constexpr std::array<float,buildFields> buildDefaults{16,30,500,.5f,1,5,.8f,.5f,1,0,.1f,.5f,0,.5f,0,3};
 struct Recipe {
   std::array<float, fields> v = defaults;
   std::uint32_t
@@ -385,6 +395,7 @@ struct Recipe {
   std::uint16_t scale = 0xfff;
   std::array<Curve, 4> curves{};
   int type = spline;
+  std::array<float,buildFields> build=buildDefaults;
   std::array<float, waveFields> osc = waveDefaults;
   std::array<float, bloomFields> packets = bloomDefaults;
   std::array<float, modFields> mod = modDefaults;
@@ -416,6 +427,15 @@ struct Recipe {
                               (1u << 26) | (1u << 29) | (1ULL << 38) |
                               (1ULL << 46) | (1ULL << 54);
 };
+inline bool setBuild(Recipe& r,int field,float value) {
+  if(field<0||field>=buildFields||!std::isfinite(value))return false;
+  value=std::clamp(value,buildMin[field],buildMax[field]);
+  if(field==sbCount||field==sbOrder||field==sbTreatment)value=std::round(value);
+  r.build[field]=value;
+  if(field==sbMin)r.build[sbMax]=std::max(r.build[sbMax],value);
+  if(field==sbMax)r.build[sbMin]=std::min(r.build[sbMin],value);
+  return true;
+}
 inline int hybridSourceCount(const Recipe &r) {
   return int(r.hybridStyle ? r.transfer[htSources] : r.hybridParams[hSources]);
 }
@@ -594,6 +614,7 @@ inline std::size_t eventWindowFrames(const Recipe &r, float rate) {
 }
 inline void initializeGenerator(Recipe &r, int type) {
   r.type = type;
+  if(isSampleBuilder(type)) {r.v[width]=1;r.v[attack]=0;r.v[release]=0;r.v[loop]=0;r.v[length]=12;if(type==harvest)r.build[sbOrder]=0;if(type==variations)r.build[sbCount]=8;}
   if (isDrumType(type))
     initializeDrumModel(r, type==fmDrum?10:0);
   if (type == wtDrum) {
@@ -616,6 +637,7 @@ inline void initializeGenerator(Recipe &r, int type) {
     }
 }
 inline std::array<float, 4> limits(const Recipe &r) {
+  if(isSampleBuilder(r.type))return {24,1,1,24};
   if (r.type == dust)
     return {4, 4, 4, 24};
   if (r.type == subharmonic)
@@ -637,7 +659,7 @@ inline std::array<float, 4> limits(const Recipe &r) {
                                        : curveLimits;
 }
 inline bool curveAvailable(const Recipe &r, int row) {
-  if ((r.type == convolution || (isDrumType(r.type) && r.events[eMode] == 0)) &&
+  if ((isSampleBuilder(r.type) || r.type == convolution || (isDrumType(r.type) && r.events[eMode] == 0)) &&
       row != 3)
     return false;
   return row >= 0 && row < 4 &&
@@ -964,6 +986,8 @@ inline bool setWorkshop(Recipe &r, int group, int field, float value) {
 }
 
 inline bool valid(const Recipe &r) {
+  for(int f=0;f<buildFields;++f){Recipe test=r;if(!setBuild(test,f,r.build[f])||test.build!=r.build)return false;}
+
   if (r.hybridStyle > 1 || r.hybridLocks >= (1u << hybridTransferFields)) return false;
   for (int f = 0; f < hybridTransferFields; ++f) {
     const float v = r.transfer[f];
@@ -1440,7 +1464,7 @@ template <class Emit> inline void serializeRecipe(const Recipe &r, Emit emit) {
     std::memcpy(&bits, &v, 4);
     integer(bits);
   };
-  integer(r.type == hybrid ? 13 : r.type == wtDrum ? 11 : r.type==fmDrum?12:10);
+  integer(isSampleBuilder(r.type) ? 14 : r.type == hybrid ? 13 : r.type == wtDrum ? 11 : r.type==fmDrum?12:10);
   integer(std::uint32_t(r.type));
   integer(r.seed);
   integer(r.locks);
@@ -1503,6 +1527,7 @@ template <class Emit> inline void serializeRecipe(const Recipe &r, Emit emit) {
     integer(r.hybridStyle); integer(r.hybridLocks);
     for (float v : r.transfer) scalar(v);
   }
+  if(isSampleBuilder(r.type))for(float v:r.build)scalar(v);
   for (int i = 0; i < 4; ++i)
     emit(std::uint8_t(crc >> (i * 8)));
 }
@@ -1517,12 +1542,12 @@ inline constexpr std::size_t legacyRecipeBytes = 476, previousRecipeBytes = 892,
                              fifthRecipeBytes = 1088, sixthRecipeBytes = 1256,
                              seventhRecipeBytes = 1288,
                              eighthRecipeBytes = 1324, ninthRecipeBytes = 1356,
-                             recipeBytes = 1408, hybridRecipeBytes = 1476, wtRecipeBytes = 1508, maximumRecipeBytes = wtRecipeBytes;
+                             recipeBytes = 1408, buildRecipeBytes = 1472, hybridRecipeBytes = 1476, wtRecipeBytes = 1508, maximumRecipeBytes = wtRecipeBytes;
 inline constexpr std::size_t recipeSize(int type) {
-  return type == hybrid ? hybridRecipeBytes : type == wtDrum ? wtRecipeBytes : recipeBytes;
+  return isSampleBuilder(type) ? buildRecipeBytes : type == hybrid ? hybridRecipeBytes : type == wtDrum ? wtRecipeBytes : recipeBytes;
 }
 inline bool decode(const std::uint8_t *data, std::size_t count, Recipe &out) {
-  if (!data || (count != recipeBytes && count != hybridRecipeBytes && count != wtRecipeBytes && count != previousRecipeBytes &&
+  if (!data || (count != buildRecipeBytes && count != recipeBytes && count != hybridRecipeBytes && count != wtRecipeBytes && count != previousRecipeBytes &&
                 count != thirdRecipeBytes && count != fourthRecipeBytes &&
                 count != fifthRecipeBytes && count != sixthRecipeBytes &&
                 count != seventhRecipeBytes && count != eighthRecipeBytes &&
@@ -1548,7 +1573,8 @@ inline bool decode(const std::uint8_t *data, std::size_t count, Recipe &out) {
         (version == 10 && kind < 13 && count == recipeBytes) ||
         (version == 11 && kind == wtDrum && count == wtRecipeBytes) ||
         (version == 12 && kind == fmDrum && count == recipeBytes) ||
-        (version == 13 && kind == hybrid && count == hybridRecipeBytes)))
+        (version == 13 && kind == hybrid && count == hybridRecipeBytes) ||
+        (version == 14 && kind >= assemble && kind <= variations && count == buildRecipeBytes)))
     return false;
   Recipe next;
   next.type = version == 1 ? spline : int(kind);
@@ -1643,6 +1669,7 @@ inline bool decode(const std::uint8_t *data, std::size_t count, Recipe &out) {
     next.hybridStyle = get(); next.hybridLocks = get();
     for (float &v : next.transfer) v = getFloat();
   } else next.hybridStyle = 0;
+  if(version==14)for(auto& v:next.build)v=getFloat();
   const std::vector<std::uint8_t> checked(data, data + count - 4);
   if (get() != checksum(checked))
     return false;

@@ -17,7 +17,7 @@ void composerPrepareMarkers(const ComposerJson &request) {
   composerSampleClip = composerSampleInteger(request, "clip", 0, 63);
   composerSamplePart = composerSampleInteger(request, "part", 0, 3);
   composerSampleLane = composerSampleInteger(request, "lane", 0, 3);
-  composerSampleMode = composerSampleInteger(request, "mode", 0, 6);
+  composerSampleMode = composerSampleInteger(request, "mode", 0, s3g_thru_material::mode);
   composerMarkerAsset = request.at("asset").string();
   need(composerMarkerAsset.size() == 24 && safeId(composerMarkerAsset),
        "markers", "invalid source identity");
@@ -48,8 +48,8 @@ void composerPrepareMarkers(const ComposerJson &request) {
     for (unsigned char c : composerMarkerName)
       need(c >= 32 && c != 127, "markers", "invalid filename");
     const auto &points = request.at("points").arrayValue();
-    need(!points.empty() && points.size() <= 64, "markers",
-         "use 1 to 64 slice starts");
+    need(!points.empty() && points.size() <= 128, "markers",
+         "use 1 to 128 slice starts");
     composerMarkerPoints.clear();
     double previous = -1;
     for (const auto &p : points) {

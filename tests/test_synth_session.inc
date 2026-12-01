@@ -8,6 +8,7 @@ void testSynthSessionStore(){
  s.drafts[dust].editor.page=6;s.drafts[dust].editor.amount=.37f;
  for(int i=0;i<7;++i){std::snprintf(s.sources[i].path.data(),s.sources[i].path.size(),"/tmp/source-%d.wav",i);std::snprintf(s.sources[i].label.data(),s.sources[i].label.size(),"Source %d",i);s.sources[i].embedded=i%2;}
  const auto packed=encodeSession(s);Session copy;assert(decodeSession(packed,copy)&&encodeSession(copy)==packed);
+ Session legacySession;legacySession.type=resynth;legacySession.drafts[resynth].used=true;initializeGenerator(legacySession.drafts[resynth].recipe,resynth);auto legacy=encodeSession(legacySession);legacy.resize(legacy.size()-4-24);legacy[4]=1;put(legacy,checksum(legacy));Session legacyCopy;assert(decodeSession(legacy,legacyCopy)&&legacyCopy.type==resynth&&!legacyCopy.sources[7].path[0]);
  auto bad=packed;bad[20]^=1;assert(!decodeSession(bad,copy));
  for(std::size_t size:{0u,10u,100u})assert(!decodeSession(std::vector<std::uint8_t>(packed.begin(),packed.begin()+size),copy));
  char directory[]="/tmp/thru-synth-session-store.XXXXXX";assert(mkdtemp(directory));const std::string file=std::string(directory)+"/session.bin";
@@ -28,7 +29,7 @@ void testSynthSessionStore(){
  {std::ofstream corrupt(file,std::ios::binary|std::ios::trunc);corrupt<<"broken";}
  assert(SessionStore::load(file.c_str(),copy)==SessionStore::recovered&&encodeSession(copy)==retained);
  std::filesystem::remove_all(directory);
- std::puts("Synth draft store: all fifteen recipes, editor/source metadata, coalesced newest snapshot, non-audio-thread durable I/O, failed-save preservation, checksum/truncation rejection and backup recovery: PASS");
+ std::puts("Synth draft store: all twenty saved recipe types, editor/source metadata, coalesced newest snapshot, non-audio-thread durable I/O, failed-save preservation, checksum/truncation rejection and backup recovery: PASS");
 }
 void testSynthManualSession(){
  using namespace s3g_thru_synth;using W=Worker;

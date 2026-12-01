@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="384" viewBox="0 0 128 64" role="img" aria-labelledby="title desc">
+  <title id="title">Whole UI frame timing example with combined query wait and phase times</title>
+  <desc id="desc">Whole UI frame timing example with combined query wait and phase times shown as it appears on Ableton Move.</desc>
+  <rect width="128" height="64" fill="#050706"/>
+  <g shape-rendering="crispEdges" font-family="DejaVu Sans Mono, IBM Plex Mono, monospace" font-size="6" font-style="normal" font-weight="400" text-rendering="geometricPrecision">
+    <text x="1" y="5.5" fill="#dce8e1">UI WORK SETTINGS</text>
+    <text x="110" y="5.5" fill="#dce8e1">9/9</text>
+    <text x="1" y="16.5" fill="#dce8e1">FRAME WORK       12ms</text>
+    <text x="1" y="25.5" fill="#dce8e1">GETS / WAIT     2/6ms</text>
+    <text x="1" y="34.5" fill="#dce8e1">POLL              6ms</text>
+    <text x="1" y="43.5" fill="#dce8e1">MODEL             3ms</text>
+    <text x="1" y="52.5" fill="#dce8e1">LED/MIDI          1ms</text>
+    <text x="1" y="61.5" fill="#dce8e1">DRAW              2ms</text>
+  </g>
+  <rect x="0.25" y="0.25" width="127.5" height="63.5" fill="none" stroke="#5b6661" stroke-width="0.5"/>
+</svg>

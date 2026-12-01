@@ -294,7 +294,7 @@
         voice.midiExternal=false;voice.midiGain=1;voice.midiTarget={};voice.midiValue={};
         voice.bankLast={};voice.note=60+slot;voice.sourcePad=pad;voice.velocity=velocity;
         voice.age=noteClock;voice.active=voice.held=true;voice.clipOwned=recorded;voice.clipNoteIndex=noteIndex;
-        voice.stealPending=voice.panicRelease=false;voice.engineSlot=voice.assignedAlgorithm=-1;
+        voice.material={};voice.stealPending=voice.panicRelease=false;voice.engineSlot=voice.assignedAlgorithm=-1;
         voice.entryVariation={};voice.pressureTarget=voice.pressureState=voice.panState=0;
         voice.pressureToneMix=0;voice.envelope=envelope;voice.gainState=gain;
         beginVoiceAttack(voice);

@@ -12,15 +12,48 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         'manifest.json', 'thru-state.json', 'thru-clips.bin', 'assets/a000000.wav'}
     manifest = json.loads(archive.read('manifest.json'))
     assert manifest == {'format': 's3g-thru-project', 'version': 1,
-                        'clip_format': 64, 'assets': 1}
+                        'clip_format': 65, 'assets': 1}
     state = json.loads(archive.read('thru-state.json'))
     clips = archive.read('thru-clips.bin')
     version, generation = struct.unpack_from('<IQ', clips, 8)
-    assert version == 64 and generation == state['generation']
+    assert version == 72 and generation == state['generation']
     checksum = 2166136261
     for value in clips[:-4]:
         checksum = ((checksum ^ value) * 16777619) & 0xffffffff
     assert checksum == struct.unpack('<I', clips[-4:])[0]
+    program_size=struct.unpack_from('<I',clips,len(clips)-8)[0]
+    program_at=len(clips)-8-program_size
+    assert clips[program_at:program_at+4]==b'MPR1'
+    at=program_at+4
+    for _ in range(64*4):
+        initialized=struct.unpack_from('<I',clips,at)[0];at+=4
+        assert initialized in (0,1)
+        if initialized:
+            spread,pan,count=struct.unpack_from('<IfI',clips,at);at+=12
+            assert 0<=spread<=100 and -1<=pan<=1 and count>0
+            indices=[]
+            for _ in range(count):
+                index,value=struct.unpack_from('<If',clips,at);at+=8
+                assert abs(value)<1e8
+                indices.append(index)
+            assert sorted(set(indices))==indices
+    assert at==len(clips)-8
+    clips=clips[:program_at]+clips[-4:]
+    flow_size=4+64*4*4
+    flow_at=len(clips)-4-flow_size
+    assert clips[flow_at:flow_at+4]==b'FLW1'
+    for play,rate,spread,join in struct.iter_unpack('<4I',clips[flow_at+4:-4]):
+        assert play in (0,1) and 0<=rate<=5 and 0<=spread<=100 and 2<=join<=64
+    clips=clips[:flow_at]+clips[-4:]
+    material_size=4+64*4
+    material_at=len(clips)-4-material_size
+    assert clips[material_at:material_at+4]==b'MAT1'
+    assert all(flag in (0,1) for flag in struct.unpack_from('<64I',clips,material_at+4))
+    clips=clips[:material_at]+clips[-4:]
+    warp_size=4+64*(8+4*8*4)
+    warp_at=len(clips)-4-warp_size
+    assert clips[warp_at:warp_at+4]==b'WRP1'
+    clips=clips[:warp_at]+clips[-4:]
     region_size=4+64*5*2*4
     region_at=len(clips)-4-region_size
     assert clips[region_at:region_at+4]==b'ERG1'

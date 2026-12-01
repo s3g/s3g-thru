@@ -40,7 +40,8 @@
           <tr><td>Split / Shared Dual</td><td>1 / 2</td><td>A / B; four voices each.</td></tr>
           <tr><td>Quad</td><td>1 / 2 / 3 / 4</td><td>A / B / C / D; two voices each.</td></tr>
           <tr><td>Bank</td><td>1 / 2</td><td>A plays pitched notes. B notes 60–75 trigger Bank slots 1–16, at each slot’s stored rate. Empty slots stay silent; MIDI does not start Bank recording.</td></tr>
-        </tbody></table></div>
+        </tbody></table>
+        <p><strong>Clock and transport:</strong> SYNC and RUN are on the shared <a href="performance.html#timing">Performance → Timing</a> page. MIDI Notes keeps note routing, bend, wheel and velocity controls.</p></div>
         <p>This table applies with ROUT set to Parts. With <strong>Focus</strong>, only CHAN is accepted and new notes play the part selected on Move. A released key or sustain pedal still releases its original part if you change focus while holding it. Other note channels are ignored. Physical pads and external keys share the existing voice budget.</p>
         <figure class="screen-figure"><div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/midi-notes.svg" aria-label="Open the MIDI Notes page figure"><img src="assets/screens/midi-notes.svg" alt="MIDI Notes page with routing, channel, bend, wheel, velocity and synchronization settings"></button></div><figcaption>MIDI Notes configures playing and synchronization separately from parameter controllers.</figcaption></figure>
         <table class="readout-table"><thead><tr><th>Knob</th><th>Display</th><th>Values</th><th>What it controls</th></tr></thead><tbody>
@@ -49,8 +50,6 @@
           <tr><td>3</td><td>BEND</td><td>0–24 st</td><td>Pitch-bend range in either direction. Default ±2 semitones. Center is unbent; movement is smoothed.</td></tr>
           <tr><td>4</td><td>WHEL</td><td>Off / Stack / Character</td><td>CC 1 destination. Stack adds lane-position offset; Character drives the engine’s Character behavior. Independent of Pressure mode. Default Off.</td></tr>
           <tr><td>5</td><td>VELO</td><td>0–100%</td><td>Velocity-to-volume depth for newly played external notes. 0% keeps full level; 100% follows note velocity. Move pad volume is unchanged. Default 0%.</td></tr>
-          <tr><td>6</td><td>SYNC</td><td>Internal / Move</td><td>Internal uses Thru’s BPM. Move follows incoming MIDI clock supplied by Move/Schwung. Default Internal.</td></tr>
-          <tr><td>7</td><td>RUN</td><td>Tempo Only / Follow Clips</td><td>Tempo Only leaves clip playback under local control. Follow Clips lets Start begin the current clip at zero, Stop pause it, and Continue resume. Default Tempo Only.</td></tr>
           <tr><td>8</td><td>□</td><td>Reserved</td><td>Available for a future control.</td></tr>
         </tbody></table>
         <h3 id="midi-slices">Playing slices from MIDI</h3>
@@ -69,7 +68,7 @@
           <li>As an extra check, set native Move’s MIDI In and MIDI Out to Off before entering takeover. Leave MIDI Sync separate if you plan to follow OXI clock.</li>
           <li>Set Thru ROUT to Parts. Use OXI sequencer channel 1 for A, 2 for B, and 3/4 for C/D in Quad. Load samples in the corresponding lanes first.</li>
           <li>Start with SYNC Internal to check notes. For Bank B, sequence MIDI note numbers 60–75; octave labels vary between devices.</li>
-          <li>To follow OXI tempo, enable its USB MIDI clock output. In Move’s native Setup, choose MIDI Sync In and Link Off. Then set Thru SYNC to Move.</li>
+          <li>To follow OXI tempo, enable its USB MIDI clock output. In Move’s native Setup, choose MIDI Sync In and Link Off. Then set Thru Performance → Timing → SYNC to Move.</li>
           <li>Leave RUN at Tempo Only for independent Thru clip control. Choose Follow Clips when OXI Start/Stop/Continue should control the current Thru clip. Start OXI’s transport.</li>
         </ol>
         <p>For a recorded clip to follow tempo changes, select Beat timing on its Performance Loop page. Free timing keeps its recorded duration.</p>

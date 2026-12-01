@@ -261,8 +261,10 @@ globalThis.fill_rect = (x, y, width, height, color) => {
 };
 
 globalThis.__thruMidi=await import('../src/midi-map.mjs');
+globalThis.__thruWarps=await import('../src/assets/composer/warps.mjs');
 let source = fs.readFileSync(path.join(repoRoot, 'src', 'ui.js'), 'utf8');
 source = source.replace(/import \* as thruMidi[^;]+;/,'const thruMidi=globalThis.__thruMidi;');
+source=source.replace(/import \{compileWarp,warpValues\}[^;]+;/,'const {compileWarp,warpValues}=globalThis.__thruWarps;');
 source = source.replace(
     /import \* as moveConstants[^;]+;/,
     'const moveConstants = globalThis.__moveConstants;');
@@ -275,7 +277,7 @@ source = source.replace(
 source += '\nglobalThis.__docSound={read:readSequenceSound,model:sequenceSoundUi};';
 source += '\nglobalThis.__docSequence={read:readSequence,model:sequenceUi};globalThis.__docGenerate={ui:sequenceGeneratorUi,read:readSequenceGenerator};';
 source += '\nglobalThis.__docLayers={read:readLayers,model:layersUi,openPicker:openLayersPicker,picker:layersPicker};';
-source += '\nglobalThis.__docSplit = {state, tag:clipModeTag, liveRead:readLiveMemory, liveCache:uiPolling.cache, openSplitFxMenu, openPathEditor, readMixerState, projectUi, readProject, openProjects, openBankRecovery, customMidiUi, readCustomMidi, openCustomMidiList, sliceUi, openSliceEditor, readSliceEditor, params:PARAMS, pages:parameterPages, redraw:()=>{clearDisplay();draw();}};';
+source += '\nglobalThis.__docSplit = {state, polling:uiPolling, work:uiWork, tag:clipModeTag, liveRead:readLiveMemory, liveCache:uiPolling.cache, openSplitFxMenu, openPathEditor, readMixerState, projectUi, readProject, openProjects, openBankRecovery, customMidiUi, readCustomMidi, openCustomMidiList, sliceUi, openSliceEditor, readSliceEditor, params:PARAMS, pages:parameterPages, redraw:()=>{clearDisplay();draw();}};';
 source += '\nglobalThis.__docLfo={read:readControlLfos,readLive:readControlLfoLive,draw:drawControlLfo,drawSettings,pages:LFO_PAGES,setup:LFO_SETUP_PAGE,trig:SEQUENCE_LFO_PAGE,model:lfoUi,openPicker:openLfoDestPicker,drawPicker:drawLfoDestPicker,groups:lfoDestGroups,catalog:LFO_DESTINATIONS};';
 source += '\nglobalThis.__docLfoScope={ui:lfoScopeUi,read:readLfoScope,draw:drawLfoScope,page:LFO_SCOPE_PAGE};';
 source += '\nglobalThis.__docSynth={ui:synthUi,read:readSynth,draw:drawSynth};';
@@ -290,6 +292,10 @@ source += '\nglobalThis.__docScanned={read:readScanned,model:scannedUi};';
 source += '\nglobalThis.__docTable={read:readTable,scopes:readTableScope,model:tableUi};';
 source += '\nglobalThis.__docReadout={read:readPlaybackReadout,model:playbackReadout};';
 await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+// Screenshot fixtures provide individual parameter values, not a DSP snapshot
+// server. Select that adapter explicitly instead of relying on failed probing.
+const docInit=globalThis.init;
+globalThis.init=function(){docInit();globalThis.__docSplit.polling.supported=false;};
 
 function escapeXml(value) {
     return String(value)
@@ -352,8 +358,10 @@ function cc(number, value = 127) {
     globalThis.onMidiMessageInternal([0xB0, number, value]);
 }
 
+let docFrameTime=Date.now();
+Date.now=()=>docFrameTime;
 function tick(count = 1) {
-    for (let index = 0; index < count; index++) globalThis.tick();
+    for (let index = 0; index < count; index++){docFrameTime+=20;globalThis.tick();}
 }
 
 function moveSettingsPage(delta) {
@@ -569,6 +577,13 @@ tick();
 capture('effects-order-move.svg', 'Moving Reverb before Delay', 'FX ORDER');
 cc(51);
 moveSettingsPage(2);
+capture('timing-page.svg','Shared Timing parameter page','TIMING');
+const warpDoc=globalThis.__docSplit;
+for(const[key,value]of Object.entries({warp_enabled:1,warp1_type:1,warp1_shape:1.71,warp1_mix:.8,warp2_type:2,warp2_from:.5,warp2_mix:.15})){warpDoc.params[key].value=value;params[key]=String(value);}
+moveSettingsPage(1);capture('warp-overview.svg','Combined Timing Warp curve and straight reference','WARPS');
+moveSettingsPage(1);capture('warp-pass.svg','Warp pass controls with unavailable cells','WARP 1');
+for(const key of Object.keys(warpDoc.params).filter(k=>k.startsWith('warp'))){warpDoc.params[key].value=key==='warp_cycle'?2:key.endsWith('_to')||key.endsWith('_mix')?1:key.endsWith('_div')?2:key.endsWith('_shape')?1.36:key.endsWith('_grid')?8:key.endsWith('_pulses')?5:0;params[key]=String(warpDoc.params[key].value);}
+moveSettingsPage(4);
 capture('performance-page.svg', 'Performance Loop parameter page', 'PERF LOOP');
 
 cc(51);
@@ -615,6 +630,9 @@ cc(63);tick(3);
 capture('help-e16.svg','On-device E16 connection and recovery report','E16 LINK');
 cc(63);cc(63);cc(63);tick(3);
 capture('help-fade.svg','Outgoing fade audio worker timing and buffer report','FADE AUDIO');
+Object.assign(globalThis.__docSplit.work,{total:12,wait:6,count:2,phases:[6,3,1,2],view:'settings'});
+cc(63);tick(3);
+capture('help-ui-work.svg','Whole UI frame timing example with combined query wait and phase times','UI WORK');
 
 // Split examples use the same live draw code and parameter pages as the device.
 Object.assign(params, {
@@ -827,11 +845,16 @@ customDocState.editing=1;params.midi_custom_state=JSON.stringify(customDocState)
 cmDoc.customMidiUi.tab=1;customDocState.learn=1;params.midi_custom_state=JSON.stringify(customDocState);cmDoc.readCustomMidi();cmDoc.redraw();capture('midi-map-source.svg','Custom mapping Source: Learn or manual channel and CC');
 cmDoc.customMidiUi.tab=2;customDocState.learn=0;params.midi_custom_state=JSON.stringify(customDocState);cmDoc.readCustomMidi();cmDoc.redraw();capture('midi-map-response.svg','Custom mapping Response: range, reverse and pickup');
 
-const projectExample={v:1,job:0,action:3,ok:1,reopen:0,page:0,count:2,bytes:0,total:0,message:'PROJECTS READY'};
+const projectExample={v:1,job:0,action:4,ok:1,reopen:0,page:0,count:2,bytes:0,total:0,message:'PROJECTS READY',name:'Evening Study',serial:0};
 params.project_state=JSON.stringify(projectExample);params.project_files=JSON.stringify(['Thru-20261106-183000.thru','BeforeImport-20261106.thru']);
-const projectDoc=globalThis.__docSplit;projectDoc.openProjects();projectDoc.readProject();projectDoc.redraw();capture('projects-menu.svg','Projects menu: complete project export and import','THRU PROJECTS');
-projectDoc.projectUi.mode='list';projectDoc.redraw();capture('projects-list.svg','Project import browser listing portable .thru files','THRU PROJECTS');
-projectDoc.projectUi.mode='confirm';projectDoc.projectUi.confirm=0;projectDoc.redraw();capture('projects-confirm.svg','Project import confirmation with Cancel selected','THRU PROJECTS');
+const projectDoc=globalThis.__docSplit;projectDoc.openProjects();projectDoc.readProject();projectDoc.redraw();capture('projects-menu.svg','Projects browser with the active project and Open, New, Save As and Rename','THRU PROJECTS');
+projectDoc.projectUi.mode='list';projectDoc.projectUi.listKind='projects';params.project_files=JSON.stringify(['Evening Study','Drum Sketches']);projectDoc.readProject();projectDoc.redraw();capture('projects-open.svg','Named project browser','THRU PROJECTS');
+projectDoc.projectUi.listKind='history';params.project_files=JSON.stringify(['2026-11-29 20:35:04','2026-11-29 20:30:01']);projectDoc.readProject();projectDoc.redraw();capture('projects-recover.svg','Automatic recovery checkpoints in UTC','THRU PROJECTS');
+projectDoc.projectUi.listKind='archives';params.project_files=JSON.stringify(['Thru-20261106-183000.thru','BeforeImport-20261106.thru']);projectDoc.readProject();projectDoc.redraw();capture('projects-list.svg','Project import browser listing portable .thru files','THRU PROJECTS');
+projectDoc.projectUi.mode='confirm';projectDoc.projectUi.operation='import';projectDoc.projectUi.confirm=0;projectDoc.redraw();capture('projects-confirm.svg','Project import confirmation with Cancel selected','THRU PROJECTS');
+projectDoc.projectUi.operation='delete';projectDoc.projectUi.confirmName='Trial';projectDoc.projectUi.confirm=0;projectDoc.redraw();capture('projects-delete.svg','Move project to Trash: Trial, Cancel selected and retained files','THRU PROJECTS');
+Object.assign(projectExample,{action:15,trashBytes:12582912});params.project_state=JSON.stringify(projectExample);projectDoc.readProject();projectDoc.projectUi.mode='trashActions';projectDoc.projectUi.selection=0;projectDoc.redraw();capture('projects-trash.svg','Trash: Restore, Recover Version, Delete Forever and estimated free storage','THRU PROJECTS');
+projectDoc.projectUi.mode='confirm';projectDoc.projectUi.operation='purge';projectDoc.projectUi.confirm=0;projectDoc.redraw();capture('projects-purge.svg','Permanent project deletion with Cancel selected and irreversible warning','THRU PROJECTS');
 Object.assign(projectExample,{job:3,action:1,bytes:6291456,total:12582912});params.project_state=JSON.stringify(projectExample);projectDoc.readProject();projectDoc.redraw();capture('projects-progress.svg','Project export progress in megabytes','THRU PROJECTS');
 params.bank_state=JSON.stringify({selected:0,slots:[3,...Array(15).fill(0)],take:7,pending:0,failed:1,discard_seq:0,discard_reason:0});
 Object.assign(projectDoc.state,{view:'main',bankMode:true,splitEnabled:true,sharedDual:true,splitFocus:1,saveStatus:4,performanceVisible:false});
@@ -1011,6 +1034,11 @@ params.synth_state=JSON.stringify(synthExample);synthDoc.read();synthDoc.ui.page
 synthDoc.ui.page=1;synthDoc.draw();capture('synth-hybrid.svg','Envelope colour and pitch trait transfer controls','HYBRID');
 synthDoc.ui.page=6;synthDoc.draw();capture('synth-hybrid-route.svg','Explicit donor routing smoothing and starting settings','HYBRID ROUTE');
 synthDoc.ui.overlay='nav';synthDoc.ui.selection=0;synthDoc.draw();capture('synth-groups.svg','Process Sound, Motion, Output and Actions navigation','PROCESS GROUPS');synthDoc.ui.overlay='';
+synthExample.type=15;synthExample.build=[16,30,500,.5,1,5,.8,.5,1,0,.1,.5,0,.5,0,3];synthExample.primary='Fragments';synthExample.impulse='rhythm.wav';synthExample.values[0]=12;synthExample.values[2]=1;synthExample.values[3]=0;synthExample.values[4]=0;synthExample.seconds=6.4;synthExample.slices=16;synthExample.slice=9;synthExample.slicePos=.5;
+params.synth_state=JSON.stringify(synthExample);synthDoc.read();synthDoc.ui.page=1;synthDoc.draw();capture('build-assemble.svg','Assemble fragment analysis and joining controls','ASSEMBLE');
+synthExample.type=19;synthExample.build[12]=3;params.synth_state=JSON.stringify(synthExample);synthDoc.read();synthDoc.ui.page=6;synthDoc.draw();capture('build-variation.svg','Sample builder rate level and treatment controls','BUILD VARIATION');
+synthDoc.ui.page=4;synthDoc.draw();capture('build-preview.svg','Marked bank waveform and selected slice audition','PREVIEW');
+synthExample.type=11;params.synth_state=JSON.stringify(synthExample);synthDoc.read();
 Object.assign(synthDoc.ui,{overlay:'name',name:'Glass Current',cursor:13});synthDoc.draw();capture('synth-name.svg','Name a generated Spline WAV with the pad keyboard','NAME WAV');
 
 // Render from the real UI, including the full-name picker and read-only target value.

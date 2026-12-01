@@ -1,5 +1,32 @@
 #pragma once
+inline void stripMaterialPrograms(std::vector<unsigned char>& bytes) {
+ if (bytes.size()<12 || (bytes[8]!=71 && bytes[8]!=72)) return;
+ const auto end=bytes.size()-4;
+ std::uint32_t size=0;
+ for (int i=0;i<4;++i) size|=std::uint32_t(bytes[end+i])<<(8*i);
+ assert(size>=4 && size<=end-12);
+ const auto at=end-size;
+ assert(bytes[at]=='M'&&bytes[at+1]=='P'&&bytes[at+2]=='R'&&bytes[at+3]=='1');
+ bytes.resize(at);bytes[8]=70;
+}
 inline void stripEventRegions(std::vector<unsigned char>& bytes){
+ stripMaterialPrograms(bytes);
+ if(bytes.size()>8&&bytes[8]>=69&&bytes[8]<=70){
+  constexpr std::size_t size=4+64*4*4;assert(bytes.size()>=size+12);
+  const auto at=bytes.size()-size;
+  assert(bytes[at]=='F'&&bytes[at+1]=='L'&&bytes[at+2]=='W'&&bytes[at+3]=='1');
+  bytes.resize(at);bytes[8]=68;
+ }
+ if(bytes.size()>8&&bytes[8]==68){
+  constexpr std::size_t size=4+64*4;assert(bytes.size()>=size+12);
+  const auto at=bytes.size()-size;
+  assert(bytes[at]=='M'&&bytes[at+1]=='A'&&bytes[at+2]=='T'&&bytes[at+3]=='1');
+  bytes.resize(at);bytes[8]=67;
+ }
+ if(bytes.size()>8&&bytes[8]==67){constexpr std::size_t size=4+64*(8+4*8*4);const auto at=bytes.size()-size;assert(bytes[at]=='W'&&bytes[at+1]=='R'&&bytes[at+2]=='P'&&bytes[at+3]=='1');bytes.resize(at);bytes[8]=66;}
+
+ if(bytes.size()>8&&bytes[8]==66)bytes[8]=65; // Legacy fixtures contain no shared tempo curves.
+ if(bytes.size()>8&&bytes[8]==65)bytes[8]=64; // SLC2 changes only the slice extension.
  if(bytes.size()<16||bytes[8]!=64)return;
  constexpr std::size_t size=4+64*5*2*4;const auto at=bytes.size()-size;
  assert(bytes[at]=='E'&&bytes[at+1]=='R'&&bytes[at+2]=='G'&&bytes[at+3]=='1');bytes.resize(at);bytes[8]=63;
@@ -177,9 +204,18 @@ inline void stripLayersExtension(std::vector<unsigned char>& bytes) {
 inline void stripSliceExtension(std::vector<unsigned char>& bytes) {
     stripLayersExtension(bytes);
     if(bytes.size()<12||bytes[8]!=36)return;
-    constexpr std::size_t extra=4+64*4*(4+2*(8+65*4+64*24));
-    assert(bytes.size()>extra);const auto at=bytes.size()-extra;
-    assert(bytes[at]==0x53&&bytes[at+1]==0x4c&&bytes[at+2]==0x43&&bytes[at+3]==0x31);
+    std::size_t at=0;
+    const std::array<unsigned char,4> tag{{0x53,0x4c,0x43,0x32}};
+    const auto found=std::find_end(bytes.begin(),bytes.end(),tag.begin(),tag.end());
+    if(found!=bytes.end()) {
+        at=std::size_t(found-bytes.begin());std::size_t cursor=at+4;
+        for(int lane=0;lane<64*4;++lane){cursor+=4;for(int m=0;m<2;++m){assert(cursor+8<=bytes.size());const auto n=std::uint32_t(bytes[cursor])|(std::uint32_t(bytes[cursor+1])<<8)|(std::uint32_t(bytes[cursor+2])<<16)|(std::uint32_t(bytes[cursor+3])<<24);assert(n<=128);cursor+=8+(n+1)*4+n*24;}}
+        assert(cursor==bytes.size());
+    } else {
+        constexpr std::size_t extra=4+64*4*(4+2*(8+65*4+64*24));
+        assert(bytes.size()>extra);at=bytes.size()-extra;
+        assert(bytes[at]==0x53&&bytes[at+1]==0x4c&&bytes[at+2]==0x43&&bytes[at+3]==0x31);
+    }
     bytes.resize(at);bytes[8]=35;
 }
 inline void stripBankPadExtension(std::vector<unsigned char>& bytes) {

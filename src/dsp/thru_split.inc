@@ -179,7 +179,7 @@
         if (notify) markPersistentStateDirty();
     }
 
-    int performanceMode() const {return sequenceMode()?6:layersLive.active?5:bankMode?4:splitEnabled?(quadMode?3:sharedDual?2:1):0;}
+    int performanceMode() const {return materialMode?s3g_thru_material::mode:sequenceMode()?6:layersLive.active?5:bankMode?4:splitEnabled?(quadMode?3:sharedDual?2:1):0;}
 
     int copyReturnMode() const {const int mode=performanceMode();return mode>0?mode:lastNonSingleMode;}
 
@@ -188,7 +188,7 @@
     void setPerformanceMode(int mode)
     {
         const bool enabled=(mode>=1&&mode<=4)||mode==6,shared=mode==2||mode==4,quad=mode==3||mode==6;
-        if(sequenceMode()==(mode==6)&&layersLive.active==(mode==5)&&enabled==splitEnabled&&bankMode==(mode==4)&&(!enabled||(shared==sharedDual&&quad==quadMode)))return;
+        if (mode == performanceMode()) return;
         if(audioRecording()||clipRecording){setError("Stop recording before changing mode");return;}
         if(partCapturePublishing){setError("Wait for capture publication");return;}
         if(liveCaptureJob.load(std::memory_order_acquire)){setError("Wait for Live Memory save");return;}
@@ -199,6 +199,8 @@
         if(mode>0)lastNonSingleMode=mode;
         else if(previousMode>0)lastNonSingleMode=previousMode;
         closeSliceEditor();
+        clearMaterialSelection();
+        if (materialMode) releaseMaterialVoices();
         const bool wasMulti=splitEnabled,wasQuad=quadMode;
         voiceEngineTraversal={};
         stochasticPartMeters={};
@@ -248,6 +250,8 @@
         sequenceLive.active=mode==6;syncOutputMixerMode(mode);sequenceEditStep=-1;sequencePads=0;sequenceUndoLane=sequenceUndoStep=-1;resetSequenceClock();
         if(sequenceMode())ensureSequenceClip();
         bankMode=mode==4;
+        materialMode = mode == s3g_thru_material::mode;
+        restoreMaterialProgram();
         layersLive.active=mode==5;
         if(layersLive.active){initializeLayers();padMode=PadMode::keys;}
         layersRecorded=layersLive;layersOverrides.reset();clearLayersTouches();if(layersLive.active)layersRack.prime(layersLive);
@@ -386,6 +390,10 @@
         clip.layers=layersLive;
         clip.sequence=sequenceLive;
         clip.bankMode=bankMode;clip.bankSlots=bankSlots;
+        clip.materialMode = materialMode;
+        clip.materialSettings = materialSettings;
+        if (materialMode) materialPrograms[selectedLane] = captureMaterialProgram();
+        clip.materialPrograms = materialPrograms;
         clip.bankMasterRate=bankMasterRate;clip.bankRecordSource=bankRecordSource;
         clip.splitEnabled = splitEnabled; clip.sharedDual=sharedDual;clip.quadMode=quadMode;clip.quadInitialized=quadInitialized; clip.splitInitialized = splitInitialized; clip.splitFocus = splitFocus;
         clip.singleSettings = splitEnabled ? splitSingleSettings : currentPartSettings();
@@ -411,6 +419,12 @@
         sequenceTypeSourceStamp.fill(0);sequenceTypeStatus={};
         publishSequenceRates();
         bankMode=clip.bankMode;bankSlots=clip.bankSlots;
+        if (materialMode) releaseMaterialVoices();
+        materialMode = clip.materialMode;
+        materialSettings = clip.materialSettings;
+        materialPrograms = clip.materialPrograms;
+        materialAutomatedParameters.reset();
+        clearMaterialSelection();
         bankMasterRate=clip.bankMasterRate;bankRecordSource=clip.bankRecordSource;
         stackPathLastEdit=-1;
         voiceEngineTraversal={};
@@ -432,6 +446,7 @@
                 applyLockedValue(controls,outputGain,p,clip.splitValues[0][p]);
             loadPartEditor(splitFocus);
         } else {controls.stackPath=clip.stackPaths[0];applyPartSettings(clip.singleSettings);}
+        restoreMaterialProgram();
         restoreTablePrograms(clip);
         resetSplitLaneReferences();
         for(int part=0;part<4;++part)splitClipControls[part]=liveControlsForPart(part);
@@ -848,7 +863,7 @@
             bankRecordSource=sourceVersion>=2?clampValue(static_cast<int>(source),0,3):(source>=.5f?0:2);
         }
         float returnMode=bankMode?4.f:quad>=.5f?3.f:shared>=.5f?2.f:1.f;
-        if(jsonNumber(json,"split_return_mode",returnMode)&&(!std::isfinite(returnMode)||returnMode<1||returnMode>6||std::floor(returnMode)!=returnMode))return false;
+        if(jsonNumber(json,"split_return_mode",returnMode)&&(!std::isfinite(returnMode)||returnMode<1||returnMode>s3g_thru_material::mode||std::floor(returnMode)!=returnMode))return false;
         lastNonSingleMode=static_cast<int>(returnMode);
         splitMixerOverrides.fill(false);voiceEngineTraversal={};
         splitLanePreferences=preferences;

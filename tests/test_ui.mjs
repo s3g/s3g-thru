@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {testUiBackground} from './test_ui_background.mjs';
 
 const uiPath = process.argv[2];
 assert(uiPath, 'ui.js path is required');
@@ -18,9 +19,10 @@ const drawWrites = [];
 const titleWrites=writes=>writes.filter(write=>write[0]==='print'&&write[2]===0&&!String(write[3]).startsWith('CLIPS '))
     .sort((a,b)=>a[1]-b[1]);
 const titleText=writes=>titleWrites(writes).map(write=>String(write[3])).join(' ');
-const hasRightFraction=(writes,fraction)=>titleWrites(writes).some(write=>
+const visibleScreenWrites=()=>[...screenText.values()].map(([x,y,text,color])=>['print',x,y,text,color]);
+const hasRightFraction=(writes,fraction)=>titleWrites(writes.length?writes:visibleScreenWrites()).some(write=>
     write[1]===128-String(fraction).length*6&&String(write[3])===String(fraction));
-const hasAnyRightFraction=writes=>titleWrites(writes).some(write=>
+const hasAnyRightFraction=writes=>titleWrites(writes.length?writes:visibleScreenWrites()).some(write=>
     /^\d+\/\d+$/.test(String(write[3]))
     &&write[1]===128-String(write[3]).length*6);
 const screenBits=new Uint8Array(128*64),screenText=new Map();
@@ -33,7 +35,10 @@ let invalidations = 0;
 let exitCount = 0;
 let waveformReads = 0;
 let emulateSnapshotTransport=false,spiNow=0,snapshotGroupKeys=null;
-const realDateNow=Date.now;
+const systemDateNow=Date.now;
+let defaultUiTime=systemDateNow();
+const realDateNow=()=>Math.max(defaultUiTime,systemDateNow());
+Date.now=realDateNow;
 
 
 globalThis.__moveConstants = {
@@ -220,8 +225,10 @@ function choosePageAction(label){
 }
 
 globalThis.__thruMidi=await import('../src/midi-map.mjs');
+globalThis.__thruWarps=await import('../src/assets/composer/warps.mjs');
 let source = fs.readFileSync(uiPath, 'utf8');
 source = source.replace(/import \* as thruMidi[^;]+;/,'const thruMidi=globalThis.__thruMidi;');
+source=source.replace(/import \{compileWarp,warpValues\}[^;]+;/,'const {compileWarp,warpValues}=globalThis.__thruWarps;');
 source = source.replace(
     /import \* as moveConstants[^;]+;/,
     'const moveConstants = globalThis.__moveConstants;');
@@ -255,11 +262,17 @@ globalThis.__testParseCutups = parseCutupsState;
 globalThis.__testParseUi = parseUiState;
 globalThis.__testParams = PARAMS;
 globalThis.__testUiPolling=uiPolling;
+globalThis.__testFrameWork={model:uiWork,models:uiModelCache,wrap:cachedUiModel,begin:beginUiWork,mark:markUiWork,finish:finishUiWork,get:getParam};
+globalThis.__testBackground={paint:panelPaint,lfoCache:lfoDestCache,customRows:customMidiPickerRows,customParams:customMidiParameters,readProject};
 let testPageBuilds=0;const originalTestPages=parameterPages;
 parameterPages=function(){testPageBuilds++;return originalTestPages();};
 globalThis.__testPageBuildCount=()=>testPageBuilds;
+globalThis.__testSoundIds=SEQUENCE_SOUND_IDS;
+globalThis.__testPageCache={model:parameterPageCache,build:buildParameterPages,init:initParameterPageCache,noise:noiseUi,partials:partialsUi};
 globalThis.__testRebuildLeds=rebuildLedQueue;
+globalThis.__testWarp={keys:WARP_KEYS,read:readWarpState,cache:warpDisplayCache};
 globalThis.__testPulsar={parse:parsePulsarState,footer:pulsarDurationFooter};
+globalThis.__testTiming={parse:parseClipState,display:lfoDisplayControl,control:controlForKey,inactive:inactiveControl,feedback:tempoEncoderFeedback};
 globalThis.__testSplit = {pages:parameterPages,parse:parseSplitState,keys:activeControlKeys};
 globalThis.__testIdentity={tag:clipModeTag,notice:clipModeNotice,show:showClipModeNotice,draw:draw,parse:parseClipBankState,remember:rememberClipModeSnapshot,bank:showClipBankNotice};
 globalThis.__testMode={queue:queueModeChange,service:serviceModeChange,current:currentPerformanceMode,decode:decodeSplitState};
@@ -289,8 +302,9 @@ globalThis.__testWavesetProcess = PARAMS.waveset_process;
 globalThis.__testMidi={model:midiSurface,poll:pollMidiControls,tick:tickMidiFeedback,reset:resetMidiSurface,createFeedback:createNrpnFeedback,remoteAllowed:()=>remoteModeAllowed};
 globalThis.__testProjects={model:projectUi,read:readProject,open:openProjects};
 globalThis.__testBankRecovery=bankRecovery;
+globalThis.__testMaterial={model:materialUi,map:materialMap,read:readMaterialState,readPads:readMaterialPads,keys:activeControlKeys};
 globalThis.__testCustomMidi={ui:customMidiUi,read:readCustomMidi,groups:customMidiGroups};
-globalThis.__testSliceUi={model:sliceUi,open:openSliceEditor,read:readSliceEditor,readSource:readSliceSource,control:controlForKey,poll:fetchUiPoll,cached:withUiPollCache};
+globalThis.__testSliceUi={model:sliceUi,source:sliceSourceUi,draw:drawSliceEditor,open:openSliceEditor,read:readSliceEditor,readSource:readSliceSource,control:controlForKey,poll:fetchUiPoll,cached:withUiPollCache};
 globalThis.__testTools={entries:pageEntries,categories:categoryPageEntries,
     params:PARAMS,pages:parameterPages,drawAll:draw,led:padColor,
     hub:pageHubEntries,picker:pagePickerEntries,categoryFor:pageCategoryForPage,
@@ -316,7 +330,15 @@ source += '\nglobalThis.__testLfoScope={ui:lfoScopeUi,page:LFO_SCOPE_PAGE,read:r
 await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 assert.equal(typeof globalThis.init, 'function');
+// Most historical UI fixtures provide scalar keys only. Select that legacy
+// adapter explicitly; transport tests opt into actual snapshot responses.
+const runtimeInit=globalThis.init;
+globalThis.init=function(){runtimeInit();if(!emulateSnapshotTransport)globalThis.__testUiPolling.supported=false;};
 assert.equal(typeof globalThis.tick, 'function');
+// Ordinary tests advance one display frame per tick. Timing/500-Hz tests
+// replace Date.now explicitly and therefore retain their own host cadence.
+const runtimeTick=globalThis.tick;
+globalThis.tick=function(){if(Date.now===realDateNow)defaultUiTime=realDateNow()+20;return runtimeTick();};
 assert.equal(typeof globalThis.onMidiMessageInternal, 'function');
 assert.equal(typeof globalThis.onUnload, 'function');
 for(const [algorithm,title] of [[9,'PRISM'],[10,'MORPH'],[11,'TEXTURE'],[12,'FORMANT'],[13,'STOCHASTIC'],[14,'PULSAR']])assert.deepEqual(globalThis.__testPlaybackPageTitles[algorithm],algorithm===14?['STACK PATH',title,'PULSAR MOD']:algorithm===11?['STACK PATH',title,'TEXTURE SOURCE']:['STACK PATH',title]);
@@ -684,7 +706,7 @@ const notePageDrawStart=drawWrites.length;globalThis.tick();
 const notePageWrites=drawWrites.slice(notePageDrawStart);
 assert(titleText(notePageWrites).includes('MIDI NOTES 2/3'));
 assert(hasRightFraction(notePageWrites,'2/3'));
-for(const label of ['ROUT','CHAN','BEND','WHEL','VELO','SYNC','RUN'])assert(notePageWrites.some(w=>w[0]==='print'&&w[3]===label));
+for(const label of ['ROUT','CHAN','BEND','WHEL','VELO'])assert(notePageWrites.some(w=>w[0]==='print'&&w[3]===label));
 globalThis.__testFx.state().settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='AMP ENVELOPE');
 const envelopePageDrawStart = drawWrites.length;
 globalThis.tick();
@@ -735,8 +757,7 @@ assert.equal(paramWrites.length, writesBeforeReservedTurn,
 globalThis.onMidiMessageInternal([0xB0,52,127]);
 globalThis.onMidiMessageInternal([0xB0,40,127]);
 globalThis.onMidiMessageInternal([0xB0,52,0]);
-globalThis.onMidiMessageInternal([0xB0,55,127]);
-globalThis.onMidiMessageInternal([0xB0,55,127]);
+for(let n=0;n<24&&globalThis.__testSplit.pages()[globalThis.__testFx.state().settingsPage].title!=='OVERDUB TAKES';++n)globalThis.onMidiMessageInternal([0xB0,55,127]);
 const takePageDrawStart = drawWrites.length;
 globalThis.tick();
 assert(drawWrites.slice(takePageDrawStart).some((write) => write[0] === 'print'
@@ -909,7 +930,7 @@ for (let tick = 0; tick < 60; tick++) globalThis.tick();
 const reportWrites = drawWrites.slice(helpDrawStart).filter((write) =>
     write[0] === 'print');
 assert(reportWrites.some((write) => String(write[3]).includes('SYSTEM REPORT')));
-assert(hasRightFraction(reportWrites,'1/8'));
+assert(hasRightFraction(reportWrites,'1/9'));
 assert(reportWrites.some((write) => String(write[3]).includes('12.3M us')));
 assert(reportWrites.some((write) => String(write[3]).includes('987.7M')));
 assert(reportWrites.some((write) => String(write[3]).includes('12.3 dB')));
@@ -920,8 +941,8 @@ globalThis.onMidiMessageInternal([0xB0, 63, 127]);
 const callbackDrawStart = drawWrites.length;
 globalThis.tick();
 const callbackRows = drawWrites.slice(callbackDrawStart).filter((write) => write[0] === 'print');
-assert(titleText(callbackRows).includes('CALLBACK WORK <> 2/8'));
-assert(hasRightFraction(callbackRows,'2/8'));
+assert(titleText(callbackRows).includes('CALLBACK WORK <> 2/9'));
+assert(hasRightFraction(callbackRows,'2/9'));
 assert(callbackRows.some((write) => String(write[3]).includes('12345 us')));
 assert(callbackRows.some((write) => String(write[3]).includes('1.2M')));
 assert(callbackRows.every((write) => String(write[3]).length <= 21));
@@ -930,8 +951,8 @@ globalThis.onMidiMessageInternal([0xB0, 63, 127]);
 const timingDrawStart=drawWrites.length;
 for(let n=0;n<65;++n)globalThis.tick();
 const timingRows=drawWrites.slice(timingDrawStart).filter(w=>w[0]==='print');
-assert(titleText(timingRows).includes('RENDER TIMING <> 3/8'));
-assert(hasRightFraction(timingRows,'3/8'));
+assert(titleText(timingRows).includes('RENDER TIMING <> 3/9'));
+assert(hasRightFraction(timingRows,'3/9'));
 assert(timingRows.some(w=>String(w[3]).includes('CPU PEAK')&&String(w[3]).includes('1800 us')));
 assert(timingRows.some(w=>String(w[3]).includes('WAIT PEAK')&&String(w[3]).includes('1504 us')));
 assert(timingRows.every(w=>String(w[3]).length<=21));
@@ -946,34 +967,34 @@ globalThis.onMidiMessageInternal([0xB0, 63, 127]);
 const shortcutDrawStart = drawWrites.length;
 globalThis.tick();
 const shortcutRows=drawWrites.slice(shortcutDrawStart).filter(write=>write[0]==='print');
-assert(titleText(shortcutRows).includes('SHORTCUTS <> 4/8'));
-assert(hasRightFraction(shortcutRows,'4/8'));
+assert(titleText(shortcutRows).includes('SHORTCUTS <> 4/9'));
+assert(hasRightFraction(shortcutRows,'4/9'));
 globalThis.onMidiMessageInternal([0xB0,63,127]);
 const linkDrawStart=drawWrites.length;globalThis.tick();
 const linkRows=drawWrites.slice(linkDrawStart).filter(w=>w[0]==='print');
-assert(titleText(linkRows).includes('E16 LINK <> 5/8'));
-assert(hasRightFraction(linkRows,'5/8'));
+assert(titleText(linkRows).includes('E16 LINK <> 5/9'));
+assert(hasRightFraction(linkRows,'5/9'));
 for(const field of ['STATE','LAST','ACK/NACK','RETRY/RECON','PENDING PX'])assert(linkRows.some(w=>String(w[3]).includes(field)));
 assert(linkRows.every(w=>String(w[3]).length<=21),'E16 diagnostics remain legible');
 assert(blockingWrites.some(([key,value])=>key==='render_profile_enable'&&value==='1'));
 globalThis.onMidiMessageInternal([0xb0,63,127]);
 const uiTimingStart=drawWrites.length;globalThis.tick();
 const uiTimingRows=drawWrites.slice(uiTimingStart).filter(w=>w[0]==='print');
-assert(titleText(uiTimingRows).includes('UI TIMING <> 6/8'));
+assert(titleText(uiTimingRows).includes('UI TIMING <> 6/9'));
 for(const field of ['FRAME GAP','QUERY WAIT','GAPS >50MS','STEP JUMPS'])assert(uiTimingRows.some(w=>String(w[3]).includes(field)));
 params.render_profile_state='1,3000,120,280,1600,400,300,300';
 globalThis.onMidiMessageInternal([0xb0,63,127]);
 const renderDetailStart=drawWrites.length;for(let i=0;i<65;++i)globalThis.tick();
 const detailRows=drawWrites.slice(renderDetailStart).filter(w=>w[0]==='print');
-assert(titleText(detailRows).includes('DSP CPU MISS <> 7/8'));
+assert(titleText(detailRows).includes('DSP CPU MISS <> 7/9'));
 for(const field of ['JOBS','PREP/SEQ','VOICES','PART MIX','FX','REC/OUT'])assert(detailRows.some(w=>String(w[3]).includes(field)));
 assert(detailRows.every(w=>String(w[3]).length<=21),'DSP phase rows remain readable');
 params.pattern_worker_state='1,1,3400,1100,18,2,25.125,20.4,-10,46.4,2100';
 globalThis.onMidiMessageInternal([0xb0,63,127]);
 const fadeReportStart=drawWrites.length;for(let i=0;i<65;++i)globalThis.tick();
 const fadeReportRows=drawWrites.slice(fadeReportStart).filter(w=>w[0]==='print');
-assert(titleText(fadeReportRows).includes('FADE AUDIO <> 8/8'));
-assert(hasRightFraction(fadeReportRows,'8/8'));
+assert(titleText(fadeReportRows).includes('FADE AUDIO <> 8/9'));
+assert(hasRightFraction(fadeReportRows,'8/9'));
 for(const field of ['WORKER CPU','WALL/WAKE','START/RUN','OUT MISSING','FLUSH/Q'])assert(fadeReportRows.some(w=>String(w[3]).includes(field)));
 assert(fadeReportRows.some(w=>String(w[3]).includes('1100 us')));
 assert(fadeReportRows.some(w=>String(w[3]).includes('3.4/2.1ms')));
@@ -982,7 +1003,9 @@ assert(fadeReportRows.some(w=>String(w[3]).includes('25.1 ms')));
 assert(fadeReportRows.some(w=>String(w[3]).includes('ON 20/46ms -10')));
 assert(fadeReportRows.every(w=>String(w[3]).length<=21));
 globalThis.onMidiMessageInternal([0xb0,63,127]);globalThis.tick();
-assert([...screenText.values()].some(w=>String(w[2]).includes('FADE AUDIO')),'Report navigation stops at the last report');
+assert([...screenText.values()].some(w=>String(w[2]).includes('UI WORK')),'The last report shows coherent whole-frame UI work');
+for(const field of ['FRAME WORK','GETS / WAIT','POLL','MODEL','LED/MIDI','DRAW'])assert([...screenText.values()].some(w=>String(w[2]).includes(field)));
+globalThis.onMidiMessageInternal([0xb0,63,127]);globalThis.tick();assert(hasRightFraction([], '9/9'),'Report navigation stops at the new last report');
 
 
 globalThis.onMidiMessageInternal([0xB0, 51, 127]);
@@ -1074,12 +1097,14 @@ params.clip_bank_state=((fx.state().activeClip + 1) % 64) + ',-1,1,0';fx.parseCl
 assert.equal(fx.state().fxRouteGrabbed, false);
 assert.equal(fx.state().fxRoutePending, false);
 assert.deepEqual(fx.state().fxOrder, [0,1,2,3,4,5]);
-// Leaving through Menu cancels and restores normal main-click recording.
+// Leaving through Menu cancels; main click opens Timing without recording.
 ccFx(3); ccFx(14, 1); ccFx(50);
 assert.equal(fx.state().fxRouteGrabbed, false);
 assert.equal(fx.state().fxRoutePending, false);
 ccFx(3);
-assert.equal(recordingCount(), beforeRecordWrites + 1);
+assert.equal(recordingCount(), beforeRecordWrites);
+assert.equal(globalThis.__testSplit.pages()[fx.state().settingsPage].title,'TIMING');
+ccFx(51);assert.equal(fx.state().view,'main');
 // Cutups uses the shared full-height lines/hollow markers for actual readers, including all eight voices
 // and outgoing/released readers. Missing/stale data cannot revive a scanner.
 const cutState = fx.state();
@@ -1598,17 +1623,17 @@ assert.equal(ui.lane,laneBeforeBank);
 cc(52);tapIcon(43);cc(52,0);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'PADS & SCALE');
 cc(52);tapIcon(42);cc(52,0);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'MIX / REC');
 cc(52);tapIcon(41);cc(52,0);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'MIXER');
-cc(52);tapIcon(40);cc(52,0);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'PERF LOOP');
-tapIcon(55);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'PATTERN FADE');
-tapIcon(54);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'PERF LOOP');
-assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].keys[6],'pattern_fade_lookahead');
+cc(52);tapIcon(40);cc(52,0);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'TIMING');
+tapIcon(55);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'WARP VIEW');
+tapIcon(54);assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].title,'TIMING');
+assert.equal(globalThis.__testSplit.pages()[ui.settingsPage].keys[5],'pattern_fade_lookahead');
 assert.deepEqual(globalThis.__testParams.pattern_fade_lookahead.labels,['OFF','12ms']);
 params.pattern_fade_lookahead='0';globalThis.__testParams.pattern_fade_lookahead.value=0;
-globalThis.__testResetEncoders();cc(77,2);
+globalThis.__testResetEncoders();cc(76,2);
 assert.deepEqual(blockingWrites.at(-1),['pattern_fade_lookahead','1']);
 assert.equal(globalThis.__testParams.pattern_fade_lookahead.value,1);
 params.pattern_fade_lookahead='0';globalThis.__testParams.pattern_fade_lookahead.value=0;rejectLookahead=true;
-globalThis.__testResetEncoders();cc(77,2);
+globalThis.__testResetEncoders();cc(76,2);
 assert.equal(globalThis.__testParams.pattern_fade_lookahead.value,0);
 assert.equal(ui.actionMessage,'FINISH FADE FIRST');rejectLookahead=false;
 ui.view='main';chooseMode(1);assert(ui.splitEnabled);ui.view='main';
@@ -2113,7 +2138,7 @@ assert(drawWrites.slice(storedDraw).some(w=>w[0]==='print'&&w[3]==='NOW'));
 const beforeStoredTime=blockingWrites.length;globalThis.__testResetEncoders();cc(71,2);assert.equal(blockingWrites.length,beforeStoredTime);
 
 const chainModeDraw=drawWrites.length;ui.ticks=2;globalThis.tick();
-assert(drawWrites.slice(chainModeDraw).some(w=>w[0]==='print'&&w[3]==='CHN'));
+assert([...screenText.values()].some(w=>w[2]==='CHN'),'Stored transition mode remains visible without a redundant repaint');
 const beforeStoredMode=blockingWrites.length;globalThis.__testResetEncoders();cc(77,2);
 assert.equal(blockingWrites.length,beforeStoredMode,'A stored transition keeps its mode in the chain editors');
 
@@ -2172,7 +2197,7 @@ assert.equal(ui.chainSlot,1);assert.equal(ui.chainPage,0);assert.equal(ui.settin
 assert.equal(ui.chainPosition,12);assert(ui.chainEnabled&&ui.clipPlaying);assert.equal(ui.activeClip,playingEntryPattern);
 assert.equal(ui.chainFades[5],3,'The new entry immediately supplies its own fade mode');
 const selectorText=drawWrites.slice(selectorDraw).filter(w=>w[0]==='print');
-assert(titleText(selectorText).includes('ENTRY FADE C01:02'));
+assert(titleText(selectorText).includes('ENTRY FADE 1:02'));
 assert(hasAnyRightFraction(selectorText));
 for(const word of ['SLOT','02','PATT','B05','RAND','1s','9s'])assert(selectorText.some(w=>w[3]===word));
 for(const w of selectorText)assert(w[1]+String(w[3]).length*6<=128&&w[2]+8<=64);
@@ -2429,7 +2454,7 @@ console.log('s3g Thru Formant controls: PASS');
         assert.equal(pages.some(p=>p.title==='STACK PATH'),mode!==3);
         for(const key of page.keys)assert(globalThis.__testLockableParams.includes(key));
         state.settingsPage=pages.indexOf(page);const before=drawWrites.length;globalThis.__testFx.draw();
-        for(const label of ['SIZE','AMUT','TMUT','EVOL','MEM','PULL','LAW','DRFT'])assert(drawWrites.slice(before).some(w=>w[0]==='print'&&w[3]===label));
+        for(const label of ['SIZE','AMUT','TMUT','EVOL','MEM','PULL','LAW','DRFT'])assert([...screenText.values()].some(w=>w[2]===label));
     }
 }
 console.log('s3g Thru Stochastic page, modes, controls and automation: PASS');
@@ -2469,7 +2494,7 @@ console.log('s3g Thru Stochastic conditional CAPT/PULL knob and independent valu
   for(const key of page.keys)assert(globalThis.__testLockableParams.includes(key));
   assert.equal(pages.some(p=>p.title==='STACK PATH'),mode!==3);
   state.settingsPage=pages.findIndex(p=>p.pulsar);const at=drawWrites.length;globalThis.__testFx.draw();
-  for(const label of ['RATE','FORM','SIZE','WIN','SKEW','OMIT','BRST','JITT'])assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]===label));
+  for(const label of ['RATE','FORM','SIZE','WIN','SKEW','OMIT','BRST','JITT'])assert([...screenText.values()].some(w=>w[2]===label));
  }
  Object.assign(state,{splitEnabled:false,quadMode:false,shiftHeld:false});state.settingsPage=ui.pages().findIndex(p=>p.pulsar);params.pulsar_source_hold='0';ps.pulsar_source_hold.value=0;
  const before=blockingWrites.length;cc(3);assert.deepEqual(blockingWrites[before],['pulsar_source_hold','1']);
@@ -2531,7 +2556,7 @@ console.log('s3g Thru Pulsar duration footer, part scopes, range, limit, rest es
   assert.deepEqual([...page.keys],['pulsar_emit_mod_rate','pulsar_emit_mod_depth','pulsar_form_mod_rate','pulsar_form_mod_depth','pulsar_spray','pulsar_form_variation','pulsar_reverse','pulsar_keytrack']);
   for(const key of page.keys)assert(globalThis.__testLockableParams.includes(key));
   state.settingsPage=pages.findIndex(p=>p.title==='PULSAR MOD');const at=drawWrites.length;globalThis.__testFx.draw();
-  for(const label of ['ERAT','EDEP','FRAT','FDEP','SPRY','FVAR','REV%','KEYT'])assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]===label));
+  for(const label of ['ERAT','EDEP','FRAT','FDEP','SPRY','FVAR','REV%','KEYT'])assert([...screenText.values()].some(w=>w[2]===label));
  }
  assert.equal(globalThis.__testCompactControlValue({...ps.pulsar_emit_mod_rate,value:.13}),'0.13');
  assert.equal(globalThis.__testCompactControlValue({...ps.pulsar_emit_mod_depth,value:2.5}),'2.50');
@@ -2586,7 +2611,7 @@ console.log('s3g Thru group-local, right-aligned parameter page positions: PASS'
  const colors=[4,5,6,7,12].map(pad=>tools.led(pad));assert.equal(new Set(colors).size,5,'Bank states need distinct pad colors');
  for(let index=0;index<pages.length;++index) {
   state.settingsPage=index;const start=drawWrites.length;tools.drawAll();
-  assert(hasAnyRightFraction(drawWrites.slice(start)),'Bank page needs a right-aligned group fraction');
+  assert(hasAnyRightFraction([...screenText.values()].map(([x,y,text,color])=>['print',x,y,text,color])),'Bank page needs a right-aligned group fraction');
  }
 }
 console.log('s3g Thru fixed save geometry and Bank pages/LED states: PASS');
@@ -2686,7 +2711,7 @@ console.log('s3g Thru direct-engine RATE: reserved parameter box, matching wavef
     const editor=globalThis.__testSliceUi,ui=globalThis.__testFx.state();
     const previousSet=globalThis.host_module_set_param_blocking,previousGet=globalThis.host_module_get_param;
     const sent=[];const snapshot={v:1,active:0,lane:1,part:0,selected:1,boundary:1,cursor:.25,count:4,preroll:3,duration:1000,source:1,mode:1,overflow:0,loop:0,playing:0,latched:0,pad:-1,page:0,label:'Snare',request:1,points:[0,.25,.5,.75,1]};
-    globalThis.host_module_get_param=key=>key==='slice_editor_state'?JSON.stringify(snapshot):key==='slice_editor_wave'?[1,1,0,1,...Array.from({length:112},(_,i)=>[-(i%7),i%7]).flat()].join(','):previousGet(key);
+    globalThis.host_module_get_param=key=>key==='slice_editor_state'?JSON.stringify(snapshot):key==='slice_source_state'?[snapshot.lane,snapshot.part,snapshot.source,snapshot.count].join(','):key==='slice_editor_wave'?[1,1,0,1,...Array.from({length:112},(_,i)=>[-(i%7),i%7]).flat()].join(','):previousGet(key);
     globalThis.host_module_set_param_blocking=(key,value)=>{
         sent.push([key,String(value)]);
         if(key==='slice_editor_open')snapshot.active=Number(value);
@@ -2718,6 +2743,8 @@ console.log('s3g Thru direct-engine RATE: reserved parameter box, matching wavef
     globalThis.onMidiMessageInternal([0x90,69,100]);globalThis.onMidiMessageInternal([0x80,69,0]);
     assert(!sent.slice(at).some(([key])=>key.startsWith('cue_')),'audition keys cannot store/trigger Cues');
     assert.equal(globalThis.__testTools.led(5),0,'pads beyond the slice count stay dark');
+    snapshot.count=128;snapshot.points=Array.from({length:129},(_,i)=>i/128);snapshot.selected=127;snapshot.boundary=128;snapshot.page=3;editor.read();assert.equal(editor.model.data.count,128);assert.equal(editor.model.data.selected,127);assert.equal(editor.model.data.page,3);at=drawWrites.length;globalThis.__testTools.drawAll();assert(!drawWrites.slice(at).some(w=>w[0]==='print'&&String(w[3]).includes('NaN')));
+    editor.source.count=0;editor.readSource();assert.equal(editor.source.count,128);ui.splitEnabled=true;ui.quadMode=true;snapshot.page=15;editor.read();assert.equal(editor.model.data.page,15);editor.model.notice='';at=drawWrites.length;editor.draw();const lastPage=drawWrites.slice(at).filter(w=>w[0]==='print');assert(lastPage.some(w=>w[2]===0&&w[3]==='16/16'&&w[1]===98));assert(lastPage.every(w=>w[1]>=0&&w[1]+String(w[3]).length*6<=128));ui.splitEnabled=false;ui.quadMode=false;
     snapshot.count=2;snapshot.points=[0,.5,1];snapshot.selected=63;snapshot.boundary=64;snapshot.page=3;
     editor.read();assert.equal(editor.model.data.selected,1);assert.equal(editor.model.data.boundary,2);assert.equal(editor.model.data.page,0);
     at=drawWrites.length;globalThis.__testTools.drawAll();assert(!drawWrites.slice(at).some(w=>w[0]==='print'&&String(w[3]).includes('NaN')),'a shrinking map keeps editor banks and boundary readouts valid');
@@ -2859,7 +2886,7 @@ console.log('s3g Thru Bank recovery UI: wait-before-exit, Retry/Discard menu, sa
  Object.assign(ui,{view:'main',shiftHeld:false,deleteHeld:false,performanceVisible:false,saveStatus:0,messageTicks:0,actionMessageTicks:0});
  assert(tools.hub().some(entry=>entry.title==='PROJECTS'));
  test.open();assert.equal(ui.view,'projects');test.read();
- cc(14,1);test.read();assert.equal(test.model.selection,1,'polling preserves Import selection');tapIcon(3);test.read();assert.equal(test.model.mode,'list');
+ cc(14,6);test.read();assert.equal(test.model.selection,6,'polling preserves Import selection');tapIcon(3);test.read();assert.equal(test.model.mode,'list');
  let at=blockingWrites.length;tapIcon(3);assert.equal(test.model.mode,'confirm');assert.equal(test.model.confirm,0);
  assert(!blockingWrites.slice(at).some(([key])=>key==='project_import'));tapIcon(51);assert.equal(test.model.mode,'list');
  tapIcon(3);cc(14,1);tapIcon(3);assert(blockingWrites.slice(at).some(([key])=>key==='project_import'));
@@ -2890,7 +2917,7 @@ console.log('s3g Thru Projects UI: hub, full project export/import, confirmation
   state.pageSelection=0;
   const entries=tools.hub();
   const checkSelected=()=>{
-   const start=drawWrites.length;tools.drawAll();const writes=drawWrites.slice(start);
+   tools.drawAll();const writes=[...screenText.values()].map(([x,y,text,color])=>['print',x,y,text,color]);
    const title=entries[state.pageSelection].title;
    const row=writes.find(w=>w[0]==='print'&&w[2]>=10&&w[2]<=46&&String(w[3]).includes(title)&&w[4]===0);
    assert(row,'Selected hub entry must be visible: '+title);
@@ -3752,7 +3779,8 @@ console.log('s3g Thru Layers UI: real split-keyboard pitch, normal engine pages,
    // Stop must also retry clears after the accepted write was dropped.
    ordinal=steps;
    for(let elapsed=0;elapsed<750;elapsed+=2){now=origin+stepMs*steps+elapsed;if(elapsed%16===0)frame(false);flush();}
-   const stuck=[...hardware.values()].filter(color=>color===11).length;
+   // Clip launchers can remain green independently; this checks the 32 main pads.
+   const stuck=[...hardware.entries()].filter(([note,color])=>note>=68&&note<100&&color===11).length;
    Date.now=realDateNow;emulateLedTransport=null;emulateForceSuppression=false;
    assert(maxCursorPackets<=3,'cursor reconciliation stays within its packet budget');
    assert(drops>=steps,'test actually refuses accepted green LED packets');
@@ -4048,9 +4076,9 @@ console.log('s3g Thru Layers UI: real split-keyboard pitch, normal engine pages,
    assert.deepEqual(seq.model.data.steps,grid);assert.equal(state.clipDuration,1000);assert.equal(state.clipPointCount,0);assert.equal(state.clipNoteCount,0);assert.equal(state.clipPlaying,true);
    assert.equal(state.focusButtonHeld,false);assert.equal(state.actionMessage,'RECORDING CLEARED');
    state.view='settings';state.settingsPage=tools.pages().findIndex(page=>page.title==='PERF LOOP');
-   assert.equal(tools.pages()[state.settingsPage].keys[7],'clip_clear_recording');
-   let at=blockingWrites.length;seq.adjust(7,-12);assert(!blockingWrites.slice(at).some(([key])=>key==='clip_clear_recording'));
-   seq.adjust(7,12);assert(blockingWrites.slice(at).some(([key])=>key==='clip_clear_recording'));
+   assert.equal(tools.pages()[state.settingsPage].keys[3],'clip_clear_recording');
+   let at=blockingWrites.length;seq.adjust(3,-12);assert(!blockingWrites.slice(at).some(([key])=>key==='clip_clear_recording'));
+   seq.adjust(3,12);assert(blockingWrites.slice(at).some(([key])=>key==='clip_clear_recording'));
    state.clipRecording=true;at=blockingWrites.length;cc(119);cc(52);cc(52,0);cc(119,0);
    assert(!blockingWrites.slice(at).some(([key])=>key==='clip_clear_recording'));assert.equal(state.actionMessage,'STOP RECORDING FIRST');state.clipRecording=false;
    refusal=true;cc(119);cc(52);cc(52,0);cc(119,0);assert.equal(state.actionMessage,'CLEAR REC NOT READY');assert.deepEqual(seq.model.data.steps,grid);
@@ -4233,13 +4261,13 @@ if(process.env.S3G_THRU_UNIT_FIXTURE){
    fixture.type??=0;fixture.osc??=[0,.5,0,0,20000,0,0];fixture.packets??=[0,0,8,150,.2,10,20,120,.2,.2,.2,0,.1,0,0,1];fixture.mod??=[0,.5,0,1,0,0,0];fixture.spectral??=[0,0,0,1,0,0,24,-96];fixture.protected??='0'.repeat(62);
    fixture.additive??=[16,0,1,0,0,0,.5,0];fixture.noise??=[8,3,0,1,0,0,.5,0];fixture.fmOsc??=[0,1,1,2,0,0,0,1];
    fixture.plucked??=[110,1200,.35,.65,.08,.35,.1,8];fixture.sub??=[8,4,.25,-6,0,0,.25,0];fixture.hybridParams??=[0,2,0,.8,.65,.35,140,.1];fixture.trace??=[0,1,120,0,0,144,.5,0];fixture.events??=[0,8,1,0,0,500,0,.35];fixture.timing??=[1,120,5,.7,0,0,0,0];fixture.drumExtra??=[.94,4,80,.12,0,0,.35,.15];fixture.drumColor??=[24,48000,20000,1,0,0,0,0];fixture.dustParams??=[0,20,1.2,.2,10000,0,16,.75,0,0,1,.25];fixture.dustProtected??='100000000000';fixture.inputs??=[];
-   fixture.hybridStyle??=0;fixture.hybridLocks??=0x5f98;fixture.transfer??=[.8,0,0,0,0,.75,1,0,2,1,1,1,20,0,1];
+   fixture.build??=[16,30,500,.5,1,5,.8,.5,1,0,.1,.5,0,.5,0,3];fixture.slices??=128;fixture.slice??=1;fixture.slicePos??=0;fixture.hybridStyle??=0;fixture.hybridLocks??=0x5f98;fixture.transfer??=[.8,0,0,0,0,.75,1,0,2,1,1,1,20,0,1];
    fixture.wt??=[0,48,600,1,2,.18,.55,.8,.1,.35,2,.18,0,.35,.025,.85,32,22,38,18,2,.3,.45,.15];fixture.wtProtected??='11'+'0'.repeat(22);
    fixture.workProtected??=Array.from({length:64},(_,i)=>[0,8,9,16,17,24,32,33,40,41,42,43,44,54,55,56,57,58,59].includes(i)?'1':'0').join('');
    fixture.conv??=[0,12000,0,1000,0,0,1,1];fixture.drums??=[0,48,600,.7,.25,.2,.5,0,12,40,.3,.4,0,.6,.4,.7];fixture.extendedLocks??=0x10f;
    fixture.partials??=Array.from({length:8},(_,i)=>[i+1,i?0:1]);fixture.partial_masks??=[1,1,1,1];fixture.spectrum??=0;fixture.component??=0;
    if(key==='synth_type'){fixture.type=Number(value);fixture.row=fixture.point=0;}
-   for(const [command,name] of [['synth_transfer','transfer'],['synth_wave','osc'],['synth_bloom','packets'],['synth_mod','mod'],['synth_resynth','spectral'],['synth_additive','additive'],['synth_noise','noise'],['synth_fm','fmOsc'],['synth_conv','conv'],['synth_drum','drums'],['synth_pluck','plucked'],['synth_sub','sub'],['synth_hybrid','hybridParams'],['synth_trace','trace'],['synth_events','events'],['synth_timing','timing'],['synth_attack','drumExtra'],['synth_color','drumColor'],['synth_dust','dustParams'],['synth_wt','wt']])if(key===command){const [field,v]=String(value).split(',').map(Number);fixture[name][field]=v;}
+   for(const [command,name] of [['synth_build','build'],['synth_transfer','transfer'],['synth_wave','osc'],['synth_bloom','packets'],['synth_mod','mod'],['synth_resynth','spectral'],['synth_additive','additive'],['synth_noise','noise'],['synth_fm','fmOsc'],['synth_conv','conv'],['synth_drum','drums'],['synth_pluck','plucked'],['synth_sub','sub'],['synth_hybrid','hybridParams'],['synth_trace','trace'],['synth_events','events'],['synth_timing','timing'],['synth_attack','drumExtra'],['synth_color','drumColor'],['synth_dust','dustParams'],['synth_wt','wt']])if(key===command){const [field,v]=String(value).split(',').map(Number);fixture[name][field]=v;}
    if(key==='synth_spec_select'){const [row,point]=String(value).split(',').map(Number);fixture.spectrum=row;fixture.component=point;}
    if(key==='synth_spec_edit'){const [row,point,field,v]=String(value).split(',').map(Number);fixture.spectrum=row;fixture.partials[point][field]=v;}
    if(key==='synth_detail_lock'){const field=Number(value),bits=fixture.protected.split('');bits[field]=bits[field]==='1'?'0':'1';fixture.protected=bits.join('');}
@@ -4350,22 +4378,34 @@ if(process.env.S3G_THRU_UNIT_FIXTURE){
        fixture.spectrum=1;fixture.component=0;params.synth_state=JSON.stringify(fixture);ui.read();globalThis.__testResetEncoders();cc(78,124);assert.equal(fixture.spectrum,0);assert.equal(fixture.component,7);
      } else {
        fixture.fmOsc[0]=1;
-       for(const [dest,label]of [[2,'IDX1'],[3,'IDX2']]){fixture.mod[3]=dest;params.synth_state=JSON.stringify(fixture);ui.read();ui.model.page=5;const at=drawWrites.length;ui.draw();assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]===label));}
+       for(const [dest,label]of [[2,'IDX1'],[3,'IDX2']]){fixture.mod[3]=dest;params.synth_state=JSON.stringify(fixture);ui.read();ui.model.page=5;const at=drawWrites.length;ui.draw();assert([...screenText.values()].some(w=>w[2]===label));}
        fixture.fmOsc[0]=0;params.synth_state=JSON.stringify(fixture);ui.read();ui.model.page=1;
        before=blockingWrites.length;globalThis.__testResetEncoders();cc(74,8);cc(75,8);assert.equal(blockingWrites.length,before);
        ui.model.overlay='locks';ui.model.selection=ui.locks().findIndex(e=>e.field===61);assert(ui.model.selection>=0);const bit=fixture.protected[61];cc(3);assert.notEqual(fixture.protected[61],bit);ui.model.overlay='';
      }
    }
    // TYPE walks the musical presentation order while sending stable recipe IDs.
-   const typeOrder=[[3,'RSYN'],[11,'HYBR'],[7,'CONV']];
+   const typeOrder=[[3,'RSYN'],[11,'HYBR'],[7,'CONV'],[15,'ASMB'],[16,'MOSC'],[17,'HARV'],[18,'REWK'],[19,'VARS']];
    const selectType=id=>{fixture.type=id;params.synth_state=JSON.stringify(fixture);ui.read();ui.model.page=0;ui.model.overlay='';};
    const assertType=(id,label)=>{assert.equal(fixture.type,id);const at=drawWrites.length;ui.draw();assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]===label),'stable recipe ID displays '+label);};
    selectType(typeOrder[0][0]);
    for(const [i,[id,label]] of typeOrder.entries()){if(i){globalThis.__testResetEncoders();cc(71,4);}assertType(id,label);}
-   globalThis.__testResetEncoders();cc(71,4);assertType(7,'CONV');
+   globalThis.__testResetEncoders();cc(71,4);assertType(19,'VARS');
    for(const [id,label] of [...typeOrder].reverse().slice(1)){globalThis.__testResetEncoders();cc(71,124);assertType(id,label);}
    globalThis.__testResetEncoders();cc(71,124);assertType(3,'RSYN');
    for(const [id,label] of typeOrder){selectType(id);assertType(id,label);}
+   // New builders use the actual eight-control pages; pad presses audition
+   // the rendered bank rather than editing legacy curve rows.
+   // A prior Spline render has no slice bank. Supply the completed builder
+   // output explicitly before testing its audition controls.
+   fixture.slices=128;fixture.slice=1;
+   selectType(16);assert.deepEqual(ui.pages(),[0,8,1,6]);
+   for(const page of [1,6]){ui.model.page=page;const at=drawWrites.length;ui.draw();assert(hasRightFraction(drawWrites.slice(at),(page===1?'3/4':'4/4')));}
+   ui.model.page=1;let edits=blockingWrites.length;globalThis.__testResetEncoders();cc(71,4);assert(blockingWrites.slice(edits).some(([k])=>k==='synth_build'));
+   edits=blockingWrites.length;pad(24);assert(blockingWrites.slice(edits).some(([k,v])=>k==='synth_slice'&&v==='1'));assert(!blockingWrites.slice(edits).some(([k])=>k==='synth_point'));
+   assert(ui.actions().some(a=>a.id===40)&&ui.actions().some(a=>a.id===41));
+   ui.model.page=4;const output=drawWrites.length;ui.draw();assert(drawWrites.slice(output).some(w=>w[0]==='print'&&w[3]==='1/128'));
+   edits=blockingWrites.length;globalThis.__testResetEncoders();cc(71,4);assert(blockingWrites.slice(edits).some(([k])=>k==='synth_slice_select'));
    selectType(13);assert.deepEqual(ui.pages(),[0,1,6,13]);
    for(const [page,title,labels] of [[1,'WT DRUM',['MODL','TUNE','DEC','WT A','WT B','MIX','SCAN','HIT']],[6,'WT OSC',['POSA','POSB','RATI','PM','SUB','NOIS','TONE']],[13,'WT SHAPE',['BEND','PDEC','SDEC','NDEC','COLR','DRIV','COMP','EDGE']]]){
      ui.model.page=page;let at=drawWrites.length;ui.draw();const frame=drawWrites.slice(at);assert(frame.some(w=>w[0]==='print'&&w[3]===title));for(const label of labels)assert(frame.some(w=>w[0]==='print'&&w[3]===label),label);
@@ -4476,7 +4516,7 @@ if(process.env.S3G_THRU_UNIT_FIXTURE){
      assert(frame.some(w=>w[0]==='print'&&w[3]===title));for(const label of labels)assert(frame.some(w=>w[0]==='print'&&w[3]===label),label);
      for(let knob=0;knob<(page===1?8:7);++knob){const at=blockingWrites.length;globalThis.__testResetEncoders();cc(71+knob,4);assert(blockingWrites.slice(at).some(([k,v])=>k==='synth_transfer'&&v.startsWith(((page===1?0:8)+knob)+',')));}
    }
-   ui.model.page=1;for(const [offset,label] of [[-10000,'-10s'],[-995,'-.99s'],[995,'+.99s'],[10000,'+10s']]){fixture.transfer[4]=offset;params.synth_state=JSON.stringify(fixture);ui.read();const at=drawWrites.length;ui.draw();assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]===label));}ui.model.page=6;
+   ui.model.page=1;for(const [offset,label] of [[-10000,'-10s'],[-995,'-.99s'],[995,'+.99s'],[10000,'+10s']]){fixture.transfer[4]=offset;params.synth_state=JSON.stringify(fixture);ui.read();const at=drawWrites.length;ui.draw();assert([...screenText.values()].some(w=>w[2]===label));}ui.model.page=6;
    const reserved=blockingWrites.length;globalThis.__testResetEncoders();cc(78,8);assert.equal(blockingWrites.length,reserved);
    ui.model.overlay='locks';ui.model.selection=ui.locks().findIndex(e=>e.family==='transfer_lock'&&e.field===8);assert(ui.model.selection>=0);const hybridBit=fixture.hybridLocks;cc(3);assert.equal(fixture.hybridLocks,hybridBit^(1<<8));
    fixture.hybridStyle=0;params.synth_state=JSON.stringify(fixture);ui.read();ui.model.overlay='';
@@ -4496,11 +4536,15 @@ if(process.env.S3G_THRU_UNIT_FIXTURE){
        if(label==='resynth-empty')assert.equal(ui.model.data.source,'');if(label==='resynth-ready')assert(ui.model.data.source.length>0);
      }
    }
+   if(process.env.S3G_THRU_BUILD_RECIPE_FIXTURE){
+     const recipes=JSON.parse(fs.readFileSync(process.env.S3G_THRU_BUILD_RECIPE_FIXTURE,'utf8'));assert.equal(recipes.length,5);
+     for(const row of recipes){const frame={...fixture,recipe:row.recipe,primary:'Fragments',impulse:'Target',slices:8,slice:1,slicePos:0};params.synth_state=JSON.stringify(frame);ui.read();assert.equal(ui.model.data.type,row.type);assert.equal(ui.model.data.build[0],8);for(const page of ui.allPages()){ui.model.page=page;const start=drawWrites.length;ui.draw();assert(hasRightFraction(drawWrites.slice(start),(ui.pages().indexOf(page)+1)+'/'+ui.pages().length));}}
+   }
    ui.model.overlay='';cc(51);assert.equal(ui.model.overlay,'nav');cc(51);assert.equal(state.view,'pages');
    browseFrames();assert.equal(fixture.open,0,'leaving Process still closes the native tool');
    fixture.type=7;params.synth_state=JSON.stringify(fixture);ui.open();ui.model.overlay='actions';ui.model.selection=0;cc(3);browseFrames();assert.equal(fixture.open,1);
    state.view='main';browseFrames();assert.equal(fixture.open,0);assert.equal(ui.model.browserTarget,'','leaving the picker clears its source target');
-   console.log('s3g Thru Process UI: three public processing types and twelve legacy recipe decoders with stable recipe IDs, grouped navigation, safe dual file picks across display refreshes, cancellation and cleanup, commit shortcuts, 32-component banks, contextual controls, native recipe codec, generator-aware page fractions, PT encoder/pad selection, unchanged recipe on navigation, inactive endpoint controls, hollow marker, curve editing, copy/paste/delete, destination, preview, pad naming and Back: PASS');
+   console.log('s3g Thru Process UI: eight public processing types and twelve legacy recipe decoders with stable recipe IDs, grouped navigation, safe dual file picks across display refreshes, cancellation and cleanup, commit shortcuts, 32-component banks, contextual controls, native recipe codec, generator-aware page fractions, PT encoder/pad selection, unchanged recipe on navigation, inactive endpoint controls, hollow marker, curve editing, copy/paste/delete, destination, preview, pad naming and Back: PASS');
  }finally{globalThis.host_module_set_param_blocking=originalSet;}
 }
 
@@ -5129,7 +5173,7 @@ if(process.env.S3G_THRU_SEQ_SLICES_FIXTURE){
  api.read();assert(api.ui.packet);let at=drawWrites.length;api.draw();let painted=drawWrites.slice(at);assert(titleText(painted).includes('LFO SCOPE'));assert(hasAnyRightFraction(painted));assert(painted.some(w=>w[0]==='print'&&String(w[3]).includes('1-4')));assert(painted.filter(w=>w[0]==='print').every(w=>w[1]>=0&&w[1]+String(w[3]).length*6<=128&&w[2]>=0&&w[2]+7<=64));
  at=drawWrites.length;api.draw();assert.equal(drawWrites.length,at,'Unchanged history never repaints the screen');
  const oldTick=api.ui.packet.tick;api.ui.packet.tick++;api.ui.packet.rows[7].phase=.8;at=drawWrites.length;api.draw();assert.equal(drawWrites.length,at,'Hidden phase/clock updates never repaint unchanged traces');api.ui.packet.tick=oldTick;
- const trace=api.ui.packet.rows[0],oldHistory=trace.history;trace.history='c040'+trace.history.slice(4);at=drawWrites.length;api.draw();const delta=drawWrites.slice(at);assert(!delta.some(w=>w[0]==='clear'),'Moving traces preserve static labels');assert(delta.some(w=>w[0]==='rect'),'Changed graph pixels are flushed');trace.history=oldHistory;
+ const trace=api.ui.packet.rows[0],oldHistory=trace.history;trace.history='c040c040'+trace.history.slice(8);at=drawWrites.length;api.draw();const delta=drawWrites.slice(at);assert(!delta.some(w=>w[0]==='clear'),'Moving traces preserve static labels');assert(delta.some(w=>w[0]==='rect'),'Changed graph pixels are flushed');trace.history=oldHistory;
  at=drawWrites.length;assert(api.handle(0xb0,3,127));assert(api.ui.detail);api.draw();painted=drawWrites.slice(at);assert(painted.some(w=>w[0]==='print'&&String(w[3]).includes('LAST HIT ')));
  api.handle(0xb0,3,127);assert(api.ui.detail,'Duplicate button-down cannot toggle twice');api.handle(0xb0,3,0);api.handle(0xb0,51,127);assert(!api.ui.detail);
  const bankAt=drawWrites.length;for(let i=0;i<7;++i)api.handle(0xb0,14,1);assert.equal(lfo.model.data.selected,7);assert(writes.some(([k,v])=>k==='lfo_scope_select'&&v==='8'));assert(!writes.some(([k])=>/^lfo[1-8]_/.test(k)),'Scope never writes an LFO recipe');
@@ -5155,4 +5199,394 @@ if(process.env.S3G_THRU_LFO_SCOPE_FIXTURE){
   Date.now=oldNow;globalThis.host_module_get_param=previousGet;globalThis.host_module_set_param_blocking=previousSet;
   console.log('Native Scope timing: actual DSP chunks/polls, '+scopePolls+' scope snapshots/75 ticks, max '+maxReads+' synchronous queries per steady frame: PASS');
  }
+}
+
+// One shared page, with explicit effective readout and no per-trig BPM lock.
+{
+ const tool=globalThis.__testTiming,state=globalThis.__testFx.state(),p=globalThis.__testParams;
+ const old={...state};Object.assign(state,{view:'main',splitEnabled:false,quadMode:false,sharedDual:false,bankMode:false,splitFocus:0});
+ const seq=globalThis.__testSequence||null;
+ const baseBpm=p.tempo_bpm.value;p.midi_sync_source.value=1;
+ const page=globalThis.__testSplit.pages().find(p=>p.title==='TIMING');assert(page&&page.global);
+ assert.deepEqual(page.keys,['tempo_bpm','tempo_swing','midi_sync_source','midi_sync_transport','launch_quantize','pattern_fade_lookahead','warp_enabled','warp_cycle']);
+ const keys=globalThis.__testSplit.pages().flatMap(p=>p.keys);for(const k of ['tempo_bpm','tempo_swing','midi_sync_source','midi_sync_transport','launch_quantize','pattern_fade_lookahead'])assert.equal(keys.filter(x=>x===k).length,1,k);
+ tool.parse('0,1,0,250,2000,0,3,1000,0,1,12000,4000,142.5,3');
+ assert.equal(tool.display(p.tempo_bpm).value,142.5);assert(tool.display(p.tempo_bpm).automated&&tool.display(p.tempo_bpm).modulated);assert.equal(p.tempo_bpm.value,baseBpm);
+ tool.parse('0,0,0,0,2000,0,3,1000,0,1,12000,4000,105,4');assert.equal(tool.display(tool.control('tempo_bpm')).value,105);assert(tool.control('tempo_bpm').readOnly);
+ p.midi_sync_source.value=0;assert(tool.inactive('midi_sync_transport'));p.midi_sync_source.value=1;assert(!tool.inactive('midi_sync_transport'));p.midi_sync_source.value=0;
+ Object.assign(state,old);console.log('Shared Timing UI: unique page/control placement, applied BPM markers, externally owned readout and conditional RUN: PASS');
+}
+
+// Tempo alone bypasses the general encoder slowdown; telemetry cannot rewind
+// a fresh edit, while modulation/external ownership remain authoritative.
+{
+ const state=globalThis.__testFx.state(),paramsUi=globalThis.__testParams,timing=globalThis.__testTiming,seq=globalThis.__testSequence.model,layers=globalThis.__testLayers.model;
+ const saved={...state},savedSeq={...seq},savedLayer={...layers},savedBpm=paramsUi.tempo_bpm.value,savedMode=paramsUi.split_mode.value,oldNow=Date.now;
+ let now=10000;Date.now=()=>now;
+ const cc=(n,v=127)=>globalThis.onMidiMessageInternal([0xb0,n,v]);
+ const poll=(bpm,flags=0)=>timing.parse('0,0,0,0,2000,0,3,1000,0,1,12000,4000,'+bpm+','+flags);
+ try{
+  Object.assign(state,{view:'settings',activeClip:0,splitEnabled:false,quadMode:false,sharedDual:false,bankMode:false,splitFocus:0,shiftHeld:false,focusButtonHeld:false,focusButtonUsed:false,deleteHeld:false,clipRecording:false,recording:false,editorReady:true,timingBpm:120,timingFlags:0});
+  Object.assign(seq,{active:false,held:false,pad:-1});layers.active=false;paramsUi.split_mode.value=0;paramsUi.tempo_bpm.value=120;timing.feedback.until=0;
+  state.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='TIMING');assert(state.settingsPage>=0);globalThis.__testResetEncoders();
+  let at=paramWrites.length,reads=paramReads.length;cc(71,1);assert.deepEqual(paramWrites.slice(at),[['tempo_bpm','121']]);assert.equal(paramReads.length,reads);assert.equal(timing.display(timing.control('tempo_bpm')).value,121);
+  cc(71,127);assert.equal(paramsUi.tempo_bpm.value,120);cc(71,4);assert.equal(paramsUi.tempo_bpm.value,124);cc(71,124);assert.equal(paramsUi.tempo_bpm.value,120);
+  cc(49);cc(71,1);assert.equal(paramsUi.tempo_bpm.value,130);cc(71,127);assert.equal(paramsUi.tempo_bpm.value,120);cc(49,0);
+  cc(71,1);now+=40;poll(120);assert.equal(timing.display(timing.control('tempo_bpm')).value,121);paramsUi.tempo_bpm.value=119;cc(71,1);assert.equal(paramsUi.tempo_bpm.value,122);
+  poll(122);assert.equal(timing.feedback.until,0);assert.equal(paramsUi.tempo_bpm.value,122);
+  cc(71,1);now+=181;poll(122);assert.equal(timing.display(timing.control('tempo_bpm')).value,122);assert.equal(timing.feedback.until,0);
+  paramsUi.tempo_bpm.value=998;cc(71,4);assert.equal(paramsUi.tempo_bpm.value,999);cc(71,127);assert.equal(paramsUi.tempo_bpm.value,998);
+  paramsUi.tempo_bpm.value=1;timing.feedback.until=0;cc(71,124);assert.equal(paramsUi.tempo_bpm.value,1);cc(71,1);assert.equal(paramsUi.tempo_bpm.value,2);
+  poll(2);cc(71,1);state.activeClip=1;poll(100);assert.equal(timing.display(timing.control('tempo_bpm')).value,100);assert.equal(timing.feedback.until,0);
+  state.activeClip=0;paramsUi.tempo_bpm.value=120;state.timingBpm=145.5;state.timingFlags=2;cc(71,1);assert.equal(paramsUi.tempo_bpm.value,121);assert.equal(timing.display(timing.control('tempo_bpm')).value,145.5);assert.equal(timing.feedback.until,0);
+  state.timingFlags=4;at=paramWrites.length;cc(71,1);assert.equal(paramWrites.length,at);
+  state.timingFlags=0;state.clipRecording=true;at=paramWrites.length;cc(71,1);assert.deepEqual(paramWrites.slice(at),[['tempo_bpm','122']]);
+  globalThis.__testResetEncoders();at=paramWrites.length;cc(72,1);assert.equal(paramWrites.length,at,'Other Timing dials retain their existing sensitivity');
+  console.log('BPM encoder: first-pulse one-BPM steps, instant reversal, accelerated packets, Shift ten-BPM steps, no extra DSP queries, immediate/stale/timeout feedback, bounds, clip isolation, LFO/clock ownership and recording dispatch: PASS');
+ }finally{Object.assign(state,saved);Object.assign(seq,savedSeq);Object.assign(layers,savedLayer);paramsUi.tempo_bpm.value=savedBpm;paramsUi.split_mode.value=savedMode;timing.feedback.until=0;Date.now=oldNow;globalThis.__testResetEncoders();}
+}
+
+// Physical main clicks are navigation across all main instrument displays;
+// transport, active takes, part focus and the dedicated Record controls survive.
+{
+ const state=globalThis.__testFx.state(),P=globalThis.__testParams,seq=globalThis.__testSequence.model,layers=globalThis.__testLayers.model,sound=globalThis.__testSequenceSound.model;
+ const saved={...state,splitPages:[...state.splitPages]},savedSeq={...seq},savedLayers={...layers},savedSound={...sound},savedMode=P.split_mode.value;
+ const cc=(n,v=127)=>globalThis.onMidiMessageInternal([0xb0,n,v]);
+ const setup=(mode,playing=false,clipRec=false,audioRec=false)=>{
+  Object.assign(state,{view:'main',splitEnabled:[1,2,3,4,6].includes(mode),sharedDual:mode===2,quadMode:mode===3||mode===6,bankMode:mode===4,splitFocus:mode===0?0:1,lane:2,activeClip:3,clipPlaying:playing,clipRecording:clipRec,recording:audioRec,clipLaunchPending:false,editorReady:true,shiftHeld:false,deleteHeld:false,focusButtonHeld:false,performanceVisible:false,performanceArmed:false,engineListReturn:true,chainEditorReturn:true,fxMenuReturn:true,pageReturn:{view:'pages'},pageDestinationReturn:{tier:'category',category:2,selection:0},bank:{failed:false}});
+  P.split_mode.value=mode;Object.assign(seq,{active:mode===6,held:false,pad:-1});Object.assign(layers,{active:mode===5,focus:1,returnView:null});sound.data=null;
+ };
+ try{
+  for(let mode=0;mode<7;++mode)for(const [playing,clipRec,audioRec] of [[false,false,false],[true,false,false],[true,true,false],[false,false,true]]){
+   setup(mode,playing,clipRec,audioRec);const at=paramWrites.length,blocking=blockingWrites.length,reads=paramReads.length;cc(3);cc(3,0);assert.equal(paramReads.length,reads,'Timing entry uses cached state');
+   assert.equal(state.view,'settings');assert.equal(globalThis.__testSplit.pages()[state.settingsPage].title,'TIMING','Main click in mode '+mode);
+   assert.equal(state.clipPlaying,playing);assert.equal(state.clipRecording,clipRec);assert.equal(state.recording,audioRec);assert.equal(state.splitFocus,mode===0?0:1);assert.equal(state.lane,2);assert.equal(state.activeClip,3);assert.equal(P.split_mode.value,mode);
+   assert.equal(layers.focus,1,'Shared Timing cannot change Layers side');assert.equal(paramWrites.length,at,'Shortcut must not write to DSP');assert.equal(blockingWrites.length,blocking,'Shortcut must not send a blocking setter');
+   cc(51);assert.equal(state.view,'main','Back returns directly, without a stale picker/FX/engine-list destination');assert.equal(paramWrites.length,at);assert.equal(blockingWrites.length,blocking);
+  }
+  setup(0);cc(49);let at=paramWrites.length;cc(3);cc(3,0);assert.equal(globalThis.__testSplit.pages()[state.settingsPage].title,'TIMING');assert.equal(paramWrites.length,at,'Shift + main cannot begin audio capture');cc(49,0);cc(51);
+  // Leaving a Capture performance gesture cannot accidentally flip A/B on release.
+  setup(1);state.focusButtonHeld=state.performanceArmed=state.performanceVisible=true;state.focusButtonUsed=false;at=paramWrites.length;cc(3);cc(3,0);assert.equal(state.view,'settings');assert(!state.performanceVisible&&state.focusButtonUsed);cc(52,0);assert.equal(state.splitFocus,1);assert(!paramWrites.slice(at).some(([key])=>['record_gate','clip_record','split_focus'].includes(key)));
+  // Dedicated recording still reaches its existing native setters.
+  setup(0);at=blockingWrites.length;cc(86);cc(86,0);assert(blockingWrites.slice(at).some(([key])=>key==='clip_record'));assert(!blockingWrites.slice(at).some(([key])=>key==='record_gate'));
+  setup(0);cc(49);at=blockingWrites.length;cc(86);cc(86,0);assert(blockingWrites.slice(at).some(([key])=>key==='record_gate'));assert(!blockingWrites.slice(at).some(([key])=>key==='clip_record'));cc(49,0);
+  console.log('Main encoder Timing shortcut: all seven modes, idle/play/takes/audio capture, Shift, direct Back, stable part/lane/clip ownership, query-free entry, no recording writes and dedicated Record dispatch: PASS');
+ }finally{Object.assign(state,saved);Object.assign(seq,savedSeq);Object.assign(layers,savedLayers);Object.assign(sound,savedSound);P.split_mode.value=savedMode;globalThis.__testResetEncoders();}
+}
+
+// Project deletion requires a named, current-list confirmation and retains recovery access.
+{
+ const model=globalThis.__testProjects.model,state=globalThis.__testFx.state(),saved={...state},savedModel={...model};
+ const oldSet=globalThis.host_module_set_param_blocking,oldState=params.project_state,oldFiles=params.project_files;
+ const name=('Trial abcdefghijklmnopqrstuvwxyz 12345678').slice(0,40);
+ let deleted=false,revision=40,currentKind='projects';
+ const reply=(ok=1,message='PROJECTS READY',action=4)=>{params.project_state=JSON.stringify({v:1,job:0,action,ok,reopen:0,page:0,count:2,bytes:0,total:0,message,name:'Working',blocked:0,serial:0,listRevision:revision});params.project_files=JSON.stringify(currentKind==='history'?['2026-11-30 12:00:00']:currentKind==='recover'&&deleted?['[TRASH] '+name,'Working']:deleted?['Working']:[name,'Working']);};
+ globalThis.host_module_set_param_blocking=(key,value)=>{oldSet(key,value);
+  if(key==='project_list'){currentKind='projects';revision++;reply();}
+  if(key==='project_recover_list'){currentKind='recover';revision++;reply(1,'RECOVER PROJECTS',11);}
+  if(key==='project_history'){currentKind='history';revision++;reply(1,'RECOVERY VERSIONS',5);}
+  if(key==='project_delete'){const [index,token]=String(value).split(',').map(Number);if(token!==revision)reply(0,'PROJECT LIST CHANGED',4);else if(index===1)reply(0,'OPEN ANOTHER PROJECT',4);else{deleted=true;reply(1,'MOVED TO TRASH',10);}}
+ };
+ const cc=(key,value=127)=>{globalThis.onMidiMessageInternal([0xb0,key,value]);if(key===3&&value>0)globalThis.onMidiMessageInternal([0xb0,key,0]);};
+ try{
+  Object.assign(state,{view:'projects',clipPlaying:true,clipRecording:false,recording:false,shiftHeld:false,focusButtonHeld:false,activeClip:3});Object.assign(model,{mode:'menu',selection:7,serial:0,pending:null});reply();globalThis.__testProjects.read();
+  let at=blockingWrites.length;cc(3);assert.equal(model.listKind,'deleteProjects');assert.equal(model.mode,'list');assert(blockingWrites.slice(at).some(([key])=>key==='project_list'));
+  at=blockingWrites.length;cc(3);assert.equal(model.mode,'confirm');assert.equal(model.confirm,0);assert.equal(model.confirmName,name);assert(!blockingWrites.slice(at).some(([key])=>key==='project_delete'));
+  const drawAt=drawWrites.length;globalThis.__testTools.drawAll();const text=drawWrites.slice(drawAt).filter(w=>w[0]==='print');assert.equal(text.find(w=>w[2]===20)[3]+text.find(w=>w[2]===28)[3],name);assert(text.some(w=>w[3]==='FILES STAY IN TRASH'));
+  cc(3);assert.equal(model.mode,'list');assert(!deleted);cc(3);cc(51);assert.equal(model.mode,'list');assert(!deleted);
+  cc(3);const confirmed=model.confirmRevision;cc(54);assert.equal(model.confirm,1);cc(3);assert(deleted);assert(blockingWrites.some(([key,value])=>key==='project_delete'&&value==='0,'+confirmed));assert.equal(state.activeClip,3);assert(state.clipPlaying);
+  cc(51);model.selection=4;cc(3);assert.equal(model.listKind,'recoverProjects');assert(model.files[0].startsWith('[TRASH] '));cc(3);assert.equal(model.listKind,'history');cc(51);assert.equal(model.listKind,'recoverProjects');assert.equal(model.data.action,11);
+  // A changed list cannot cause an old confirmation to delete another project.
+  deleted=false;model.mode='menu';model.selection=7;cc(3);cc(3);revision++;reply();globalThis.__testProjects.read();cc(54);cc(3);assert(!deleted);assert.equal(model.data.message,'PROJECT LIST CHANGED');assert.equal(model.mode,'complete');
+  assert(!blockingWrites.slice(at).some(([key])=>['clip_record','record_gate','clip_playing','split_focus'].includes(key)));
+  console.log('Projects Delete UI: reachable menu, full 40-character name, default Cancel/Back, revision-bound confirmation, unchanged playback/clip, deleted Recover list and pagination ownership: PASS');
+ }finally{globalThis.host_module_set_param_blocking=oldSet;params.project_state=oldState;params.project_files=oldFiles;Object.assign(state,saved);Object.assign(model,savedModel);}
+}
+
+// Trash uses the real Move dispatcher, with separate Restore and irreversible confirmation.
+{
+ const model=globalThis.__testProjects.model,state=globalThis.__testFx.state(),saved={...state},savedModel={...model};
+ const oldSet=globalThis.host_module_set_param_blocking,oldState=params.project_state,oldFiles=params.project_files;
+ const name='Trial abcdefghijklmnopqrstuvwxyz 12345678'.slice(0,40);
+ let revision=500,trashed=true,deleted=false;
+ const reply=(action=12,ok=1,message='TRASH READY',page=0)=>{params.project_state=JSON.stringify({v:1,job:0,action,ok,reopen:0,page,count:trashed?1:0,bytes:0,total:0,message,name:'Working',blocked:0,serial:0,listRevision:revision,trashBytes:10485760});params.project_files=JSON.stringify(action===5?['2026-11-30 12:00:00']:trashed?[name]:[]);};
+ globalThis.host_module_set_param_blocking=(key,value)=>{oldSet(key,value);
+  if(key==='project_trash_list'){revision++;reply(12,1,'TRASH READY',Number(value));}
+  if(key==='project_trash_info')reply(15);
+  if(key==='project_history'){revision++;reply(5);}
+  if(key==='project_restore'||key==='project_purge'){const [index,token]=String(value).split(',').map(Number);if(token!==revision||index!==0)reply(12,0,'PROJECT LIST CHANGED');else {trashed=false;deleted=key==='project_purge';reply(deleted?14:13,1,deleted?'PERMANENTLY DELETED':'RESTORED TO OPEN');}}
+ };
+ const cc=(key,value=127)=>{globalThis.onMidiMessageInternal([0xb0,key,value]);if(key===3&&value>0)globalThis.onMidiMessageInternal([0xb0,key,0]);};
+ const open=()=>{Object.assign(model,{mode:'menu',selection:8,pending:null,serial:0});reply();globalThis.__testProjects.read();cc(3);assert.equal(model.listKind,'trash');assert.equal(model.mode,'list');cc(3);assert.equal(model.mode,'trashActions');assert.equal(model.confirmName,name);};
+ try{
+  Object.assign(state,{view:'projects',clipPlaying:true,clipRecording:false,recording:false,shiftHeld:false,focusButtonHeld:false,activeClip:3});open();
+  let at=drawWrites.length;globalThis.__testTools.drawAll();assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]==='EST. 10.0 MB FREE'));
+  cc(3);assert.equal(model.operation,'restore');assert.equal(model.confirm,0);cc(3);assert.equal(model.mode,'trashActions');assert(trashed);
+  cc(3);cc(54);cc(3);assert(!trashed&&!deleted);assert.equal(model.data.message,'RESTORED TO OPEN');assert(state.clipPlaying);
+  trashed=true;open();cc(54);cc(3);assert.equal(model.listKind,'history');cc(51);assert.equal(model.listKind,'trash');assert.equal(model.data.action,12,'Recovery Back returns to Trash');
+  // Opening the same trash item again refreshes its revision after the history scan.
+  cc(3);cc(54);cc(54);cc(3);assert.equal(model.operation,'purge');assert.equal(model.confirm,0);
+  at=drawWrites.length;globalThis.__testTools.drawAll();const printed=drawWrites.slice(at).filter(w=>w[0]==='print');assert(printed.some(w=>w[3]==='CANNOT UNDO DELETION'));assert.equal(printed.find(w=>w[2]===20)[3]+printed.find(w=>w[2]===28)[3],name);
+  cc(51);assert.equal(model.mode,'trashActions');assert(trashed&&!deleted);cc(3);cc(54);cc(3);assert(deleted&&!trashed);assert.equal(model.data.message,'PERMANENTLY DELETED');
+  trashed=true;deleted=false;open();cc(54);cc(54);cc(3);revision++;reply();globalThis.__testProjects.read();cc(54);cc(3);assert(!deleted&&trashed);assert.equal(model.data.message,'PROJECT LIST CHANGED');
+  // Cancellation cannot interrupt the destructive phase once removal has begun.
+  params.project_state=JSON.stringify({v:1,job:3,action:14,purging:1});globalThis.__testProjects.read();at=blockingWrites.length;cc(51);assert(!blockingWrites.slice(at).some(([key])=>key==='project_cancel'));
+  assert.equal(state.activeClip,3);console.log('Projects Trash UI: Restore, Recover return, full-name permanent confirmation, Cancel/Back, storage estimate, stale token and committed deletion guard: PASS');
+ }finally{globalThis.host_module_set_param_blocking=oldSet;params.project_state=oldState;params.project_files=oldFiles;Object.assign(state,saved);Object.assign(model,savedModel);}
+}
+
+// Warp pages use ordinary dispatch and draw the actual bounded ramp.
+{
+ const s=globalThis.__testFx.state(),p=globalThis.__testParams;
+ s.view='settings';s.editorReady=true;p.warp_enabled.value=1;p.warp1_type.value=1;p.warp1_shape.value=1.71;
+ let pages=globalThis.__testSplit.pages();s.settingsPage=pages.findIndex(page=>page.title==='WARP 1');assert(s.settingsPage>=0);
+ assert.equal(pages[s.settingsPage].keys[5],null);const start=drawWrites.length;globalThis.__testFx.draw();assert(titleText(drawWrites.slice(start)).includes('WARP 1'));assert(hasAnyRightFraction(drawWrites.slice(start)));
+ const before=paramWrites.length;globalThis.onMidiMessageInternal([0xB0,76,8]);assert.equal(paramWrites.length,before,'Curve GRID stays reserved');
+ s.settingsPage=pages.findIndex(page=>page.title==='WARP VIEW');const graph=drawWrites.length;globalThis.__testFx.draw();assert(titleText(drawWrites.slice(graph)).includes('WARPS ON'));assert(drawWrites.slice(graph).filter(w=>w[0]==='rect').length>100);
+ console.log('s3g Thru Warp device pages: global scope, contextual reserved cells, right-aligned fractions, encoder dispatch and pixel ramp overview PASS');
+}
+
+// Browser/MIDI Warp edits refresh a full-height aggregate OLED curve atomically.
+{
+ const s=globalThis.__testFx.state(),P=globalThis.__testParams,w=globalThis.__testWarp;
+ const saved={...s},savedSwing=P.tempo_swing.value,values=w.keys.map(k=>P[k].value),savedSeq={...globalThis.__testSequence.model},savedLayers={...globalThis.__testLayers.model};
+ const polling=globalThis.__testUiPolling,savedPolling={...polling,cache:new Map(polling.cache)},get=globalThis.host_module_get_param;
+ let snapshot=process.env.S3G_THRU_WARP_STATE_FIXTURE?JSON.parse(fs.readFileSync(process.env.S3G_THRU_WARP_STATE_FIXTURE,'utf8')):{v:1,clip:0,values:globalThis.__thruWarps.warpValues({warp_enabled:1,warp1_type:1,warp1_shape:1.71})};
+ const realNow=Date.now;let now=10000;
+ try{
+  Object.assign(s,{view:'settings',algorithm:4,splitEnabled:false,quadMode:false,sharedDual:false,bankMode:false,splitFocus:0,activeClip:snapshot.clip,editorReady:true,clipPlaying:false,clipRecording:false,recording:false,focusButtonHeld:false,performanceVisible:false,shiftHeld:false,modeRequest:null,ticks:0,browserPreview:false});
+  Object.assign(globalThis.__testSequence.model,{active:false,held:false,pad:-1});globalThis.__testLayers.model.active=false;P.split_mode.value=0;P.algorithm.value=4;
+  polling.cache.clear();Object.assign(polling,{supported:true,editorPending:false,lastFrame:-Infinity});
+  globalThis.host_module_get_param=key=>{paramReads.push(key);if(key.startsWith('ui_poll_'))return JSON.stringify({v:1,values:key==='ui_poll_warps'?{warp_state:JSON.stringify(snapshot)}:key==='ui_poll_fast'?{clip_bank_state:s.activeClip+',-1,1,0'}:{}});if(key==='warp_state')return JSON.stringify(snapshot);return '';};
+  const apply=()=>assert(globalThis.__testSliceUi.poll('warps'));
+  apply();assert.deepEqual(w.keys.map(k=>P[k].value),snapshot.values,'Apply the complete actual native Warp state');
+  snapshot={...snapshot,swing:62.5};apply();assert.equal(P.tempo_swing.value,62.5,'Timing shows native Swing independently of Warp');
+  s.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.warpOverview);
+  const frame=()=>{const at=drawWrites.length;globalThis.__testFx.draw();const out=drawWrites.slice(at);assert(!out.some(row=>row[0]==='print'&&/^[ABCD]$/.test(row[3])),'No lane grids');return [...screenBits];};
+  const curved=frame();assert(drawWrites.some(row=>row[0]==='print'&&String(row[3]).endsWith('BEATS TOTAL')));
+  const map=globalThis.__thruWarps.compileWarp(snapshot.values);for(let x=1;x<=117;x++)assert.equal(screenPixel(5+x,Math.round(49-map.phase(x/117)*37)),1,'Native aggregate curve at '+x);
+  snapshot={...snapshot,values:[...snapshot.values]};snapshot.values[6]=2.6;apply();const changed=frame();assert.notDeepEqual(changed,curved,'Browser SHAP changes visible pixels');
+  const before=w.keys.map(k=>P[k].value);for(const invalid of [{...snapshot,clip:s.activeClip+1},{...snapshot,values:[1]},{...snapshot,values:snapshot.values.map((v,i)=>i===6?NaN:v)},{...snapshot,values:snapshot.values.map((v,i)=>i===3?.99:i===4?.01:v)}]){params.warp_state=JSON.stringify(invalid);polling.cache.set('warp_state',JSON.stringify(invalid));assert.equal(w.read(true),false);assert.deepEqual(w.keys.map(k=>P[k].value),before,'Reject stale or partial Warp state atomically');}
+  const boundary={...snapshot,values:[...snapshot.values]};boundary.values[3]=.99000001;boundary.values[4]=1;polling.cache.set('warp_state',JSON.stringify(boundary));assert(w.read(true),'Accept native float endpoint precision');assert.equal(P.warp1_from.value,.99);
+  apply();s.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='WARP 1');const shape=P.warp1_shape.value;globalThis.__testResetEncoders();globalThis.onMidiMessageInternal([0xb0,75,8]);assert(P.warp1_shape.value>shape,'Local SHAP encoder updates the plotted value');
+  snapshot.values[6]=P.warp1_shape.value;s.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.warpOverview);frame();
+  Date.now=()=>now;
+  let requests=0;for(let i=0;i<12;i++){now+=17;const at=paramReads.length;globalThis.tick();const reads=paramReads.slice(at);assert(reads.filter(k=>k.startsWith('ui_poll_')).length<=2,'Two snapshot transactions per display frame');assert(!reads.some(k=>/^warp[1-4]_/.test(k)),'No scalar Warp query sweep');requests+=reads.filter(k=>k==='ui_poll_warps').length;}
+  assert(requests>=3,'Open Warp view refreshes even when Single mode is stopped');
+  snapshot.values[0]=0;apply();frame();for(let x=1;x<=117;x++)assert.equal(screenPixel(5+x,Math.round(49-x/117*37)),1,'Off uses straight timing');
+  // The normal internal-clock Timing page contains a reserved RUN cell and
+  // is therefore a masked page copy. Its marker/cache must survive that copy.
+  P.midi_sync_source.value=0;s.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='TIMING');globalThis.__testClearDisplay();
+  globalThis.__testFx.draw();assert(w.cache.visible,'Masked Timing page retains its polling marker');
+  const idle=drawWrites.length;for(let i=0;i<30;i++)globalThis.__testFx.draw();assert.equal(drawWrites.length,idle,'Unchanged Timing page must not redraw');
+  s.timingBpm+=1;globalThis.__testFx.draw();assert(drawWrites.length>idle,'Applied BPM redraws without encoder input');
+  const frozen=drawWrites.length;globalThis.__testFx.draw();assert.equal(drawWrites.length,frozen);P.warp_enabled.value=1;globalThis.__testFx.draw();assert(drawWrites.length>frozen,'Warp label redraws live');
+  const writes=paramWrites.length,blocks=blockingWrites.length;globalThis.__testMidi.model.query='';globalThis.__testSliceUi.cached(globalThis.__testMidi.poll);
+  assert(paramWrites.slice(writes).some(([key])=>key==='midi_view'),'Read-only subscription is queued');assert(!blockingWrites.slice(blocks).some(([key])=>key==='midi_view'),'Page binding must not block the cursor');
+  assert(!paramWrites.slice(writes).some(([key])=>['tempo_bpm','tempo_swing','warp_enabled','seq_rate','clip_playing'].includes(key)),'Inspecting Timing cannot write clock parameters');
+
+  console.log('OLED Warps: native/remote/local settings, full-height aggregate pixels, malformed/stale clip rejection, disabled straight reference and bounded stopped-mode polling PASS');
+ }finally{Date.now=realNow;globalThis.host_module_get_param=get;Object.assign(s,saved);Object.assign(globalThis.__testSequence.model,savedSeq);Object.assign(globalThis.__testLayers.model,savedLayers);Object.assign(polling,savedPolling);P.tempo_swing.value=savedSwing;w.keys.forEach((key,i)=>P[key].value=values[i]);}
+}
+
+// Simply opening TIMING must leave native step cursors and clock controls alone.
+{
+ const s=globalThis.__testFx.state(),seq=globalThis.__testSequence.model,layers=globalThis.__testLayers.model,P=globalThis.__testParams,poll=globalThis.__testUiPolling;
+ const saved={...s},savedSeq={...seq},savedLayers={...layers},savedPoll={...poll,cache:new Map(poll.cache)},savedValues=Object.fromEntries(Object.entries(P).map(([k,p])=>[k,p.value])),oldGet=globalThis.host_module_get_param,oldNow=Date.now;
+ let frame=0,now=500000;
+ const lanes=()=>Array.from({length:4},(_,p)=>[p===0?Math.floor(frame/4)%16:-1,16,4,p===0?1:0,0]);
+ const data=()=>({active:1,clip:0,edit:0,playing:1,held:-1,step:0,child:0,length:16,lanes:lanes(),steps:Array.from({length:16},()=>[1,.5]),values:[]});
+ try{
+  Object.assign(s,{view:'main',splitEnabled:true,quadMode:true,sharedDual:false,bankMode:false,splitFocus:0,algorithm:4,activeClip:0,editorReady:true,clipPlaying:true,clipRecording:false,recording:false,modeRequest:null,focusButtonHeld:false,performanceVisible:false,performanceArmed:false,shiftHeld:false,deleteHeld:false,pageReturn:null,pageDestinationReturn:null,actionMessageTicks:0,messageTicks:0,savedTicks:0,saveStatus:0,ticks:0});
+  Object.assign(seq,{active:true,held:false,pad:-1,data:data(),ownerClip:-1,ownerPart:-1,cursorLedPad:-1});layers.active=false;P.split_mode.value=6;P.algorithm.value=4;P.seq_type.value=0;P.midi_sync_source.value=0;P.warp_enabled.value=0;
+  poll.cache.clear();Object.assign(poll,{supported:true,lastFrame:-Infinity,editorPending:false});Date.now=()=>now;
+  globalThis.host_module_get_param=key=>{paramReads.push(key);if(!key.startsWith('ui_poll_'))return '';const group=key.slice(8),values=group==='fast'?{clip_bank_state:'0,-1,1,0',seq_cursor_state:[1,0,1,...lanes().flat()].join(','),clip_state:'0,1,0,0,2000,0,0,1000,0,1,12000,4000,120,0'}:group==='sequence'?{seq_state:JSON.stringify(data())}:group==='warps'?{warp_state:JSON.stringify({v:1,clip:0,swing:50,values:globalThis.__thruWarps.warpValues()})}:{};return JSON.stringify({v:1,values});};
+  const writes=paramWrites.length,blocking=blockingWrites.length;
+  for(frame=0;frame<60;frame++){
+   now+=20;
+   if(frame===12){globalThis.onMidiMessageInternal([0xb0,3,127]);globalThis.onMidiMessageInternal([0xb0,3,0]);assert.equal(globalThis.__testSplit.pages()[s.settingsPage].title,'TIMING');}
+   if(frame===44)globalThis.onMidiMessageInternal([0xb0,51,127]);
+   const reads=paramReads.length;globalThis.tick();const step=Math.floor(frame/4)%16,pad=(3-Math.floor(step/8))*8+step%8;
+   assert.equal(seq.cursorLedPad,pad,'Cursor retains native progression across TIMING entry/exit, frame '+frame);
+   assert(paramReads.length-reads<=2,'Menu keeps the bounded query budget');
+  }
+  assert.equal(s.view,'main');assert(P.warp_enabled.value===0);
+  const forbidden=new Set(['tempo_bpm','tempo_swing','warp_enabled','warp_cycle','seq_rate','clip_playing']);assert(![...paramWrites.slice(writes),...blockingWrites.slice(blocking)].some(([key])=>forbidden.has(key)),'Read-only Timing navigation cannot write clock settings');
+  console.log('Timing page navigation: 60 native-cursor frames through Main/Timing/Main, masked RUN cell, no clock writes and two-query limit PASS');
+ }finally{Date.now=oldNow;globalThis.host_module_get_param=oldGet;Object.assign(s,saved);Object.assign(seq,savedSeq);Object.assign(layers,savedLayers);Object.assign(poll,savedPoll);for(const [k,v]of Object.entries(savedValues))P[k].value=v;}
+}
+
+
+// A fixed menu must not reconstruct hundreds of unrelated controls each frame.
+// Compare the cached result with the actual builder after every relevant edit;
+// checks cover unavailable cells, mode/part switches and held-trig overrides.
+{
+ const s=globalThis.__testFx.state(),P=globalThis.__testParams,seq=globalThis.__testSequence.model,
+       sound=globalThis.__testSequenceSound.model,layers=globalThis.__testLayers.model,lfo=globalThis.__testLfo.model,
+       test=globalThis.__testPageCache,cache=test.model;
+ const saved={...s},savedSeq={...seq},savedSound={...sound},savedLayers={...layers},savedLfo={...lfo},
+       values=Object.fromEntries(Object.entries(P).map(([k,p])=>[k,p.value])),groups=[test.noise.group,test.partials.group];
+ let checks=0;
+ const check=()=>{const cached=globalThis.__testSplit.pages();assert.deepEqual(cached,test.build(),'Cached menu must equal current mode/conditional controls');assert.strictEqual(globalThis.__testSplit.pages(),cached,'Unchanged dependencies reuse menu');++checks;return cached;};
+ try{
+  Object.assign(s,{view:'settings',algorithm:4,splitEnabled:true,quadMode:true,sharedDual:false,bankMode:false,splitFocus:0,activeClip:0,clipPlaying:true,editorReady:true});
+  Object.assign(seq,{active:true,held:false,pad:-1,ownerClip:-1,ownerPart:-1,data:null});layers.active=false;lfo.data=null;sound.data=null;test.init();
+  P.split_mode.value=6;P.seq_type.value=0;P.warp_enabled.value=0;P.midi_sync_source.value=0;
+  s.settingsPage=check().findIndex(p=>p.timing);globalThis.__testFx.draw();const builds=cache.builds,writes=drawWrites.length;
+  for(let i=0;i<500;i++){globalThis.__testFx.draw();globalThis.__testSplit.pages();}
+  assert.equal(cache.builds,builds,'Idle TIMING must never rebuild the full menu');assert.equal(drawWrites.length,writes,'Idle TIMING does not repaint');
+  const topology=globalThis.__testSplit.pages();P.tempo_bpm.value+=1;P.warp_enabled.value=1;assert.strictEqual(globalThis.__testSplit.pages(),topology,'BPM/master Warp do not alter menu shape');
+  P.warp_enabled.value=0;assert.strictEqual(globalThis.__testSplit.pages(),topology,'Warp Off keeps cached menu without stale timing edits');
+  const prefixes=['motion_','grain_','waveset_','cut_','sample_','slice_','deck_','weave_','prism_','morph_','texture_','formant_','stochastic_','pulsar_','table_','scanned_','fm_','noise_','reson_','partials_','lowform_'];
+  for(let mode=0;mode<7;mode++)for(let algorithm=0;algorithm<22;algorithm++){
+   Object.assign(s,{algorithm,splitEnabled:[1,2,3,4,6].includes(mode),quadMode:mode===3||mode===6,sharedDual:mode===2,bankMode:mode===4,splitFocus:mode===4?1:0});
+   seq.active=mode===6;layers.active=mode===5;check();
+   if(mode===6)for(const key of Object.keys(P).filter(k=>k.startsWith(prefixes[algorithm]||'unused_'))){
+    const old=P[key].value;for(const value of [P[key].min,P[key].max]){if(!Number.isFinite(value))continue;P[key].value=value;check();}P[key].value=old;check();
+   }
+  }
+  Object.assign(s,{algorithm:15,splitEnabled:true,quadMode:true,bankMode:false,splitFocus:0});layers.active=false;
+  Object.assign(seq,{active:true,held:true,pad:24,ownerClip:0,ownerPart:0,data:{held:0,child:0}});
+  sound.data={clip:0,active:1,part:0,step:0,event:0,values:[]};check();
+  // In-place sound edits are separate from lane defaults and affect page shape.
+  sound.data.values.push([globalThis.__testSoundIds.table_type,1,1]);check();sound.data.values[0][1]=2;check();
+  seq.data.child=1;check();seq.ownerClip=1;check();seq.held=false;check();
+  s.algorithm=20;for(let group=0;group<8;group++){test.partials.group=group;check();}
+  s.algorithm=18;for(let group=0;group<4;group++){test.noise.group=group;check();}
+  for(const key of ['midi_sync_source','warp1_type','voice_engine_mode','lane_path','live_source','seq_type','layers_fx0'])if(P[key]){
+   const old=P[key].value;P[key].value=P[key].max;check();P[key].value=old;check();
+  }
+  lfo.data={selected:3,values:[[1]]};check();s.splitFocus=2;check();s.activeClip=1;check();
+  console.log('Menu workload: 500 unchanged Timing frames without builds/repaints; '+checks+' cached/uncached parity checks across 7 modes, 22 engines, conditional controls, held locks, bands and LFO availability PASS');
+ }finally{Object.assign(s,saved);Object.assign(seq,savedSeq);Object.assign(sound,savedSound);Object.assign(layers,savedLayers);Object.assign(lfo,savedLfo);test.noise.group=groups[0];test.partials.group=groups[1];for(const[k,v]of Object.entries(values))P[k].value=v;test.init();}
+}
+
+// Shared background work and drawing use the same paths as the physical UI.
+{
+ const m=globalThis.__testMaterial,t=globalThis.__testTools,state=globalThis.__testFx.state();
+ const previous={...state},old={...m.model},mode=t.params.split_mode.value;
+ const seq=globalThis.__testSequence.model,layers=globalThis.__testLayers.model;
+ const seqActive=seq.active,layersActive=layers.active,raw=params.material_state,padsRaw=params.material_pad_state;
+ const savedParams=Object.fromEntries(['algorithm','locus','field','sample_mode','join'].map(key=>[key,t.params[key].value]));
+ try{
+  Object.assign(state,{view:'main',lane:1,activeClip:12,activePads:new Set(),recording:false,
+   clipRecording:false,splitEnabled:false,bankMode:false,focusButtonHeld:false,performanceVisible:false,
+   actionMessageTicks:0,saveStatus:0,exitConfirmation:null});
+  seq.active=false;layers.active=false;t.params.split_mode.value=7;
+  state.algorithm=4;t.params.algorithm.value=4;t.params.sample_mode.value=0;
+  const cells=Array(32).fill(null);
+  cells[0]=[.1,.3];cells[8]=[.4,.5];cells[16]=[.55,.7];cells[31]=[.8,.94];
+  const packet={v:1,clip:12,lane:1,state:2,selected:31,count:4,cells};
+  params.material_state=JSON.stringify(packet);m.read();t.drawAll();
+  assert(visibleScreenWrites().some(w=>w[3]==='MATERIAL L1'));
+  assert(visibleScreenWrites().some(w=>/^POS /.test(w[3])));
+  const common=['locus','field','speed','material_spread',null];
+  assert.deepEqual(m.keys(),[...common,null,'sample_mode','lane_1_gain']);
+  t.params.sample_mode.value=2;
+  assert.deepEqual(m.keys(),[...common,'join','sample_mode','lane_1_gain']);
+  for(const [algorithm,join,nativeControl] of [[2,'join','grain_mode'],[7,'join','long_grain_mode'],[14,null,'pulsar_form'],
+      [11,'join','texture_mode'],[3,'join','cutups_mode'],[6,'join','glitch_mode'],[8,'join','waveset_direction']]){
+      state.algorithm=algorithm;
+      assert.deepEqual(m.keys(),[...common,join,nativeControl,'lane_1_gain']);
+  }
+  state.algorithm=4;t.params.sample_mode.value=0;
+  assert.notEqual(t.led(24),0,'First map cell belongs to the upper-left physical pad');
+  assert.notEqual(t.led(7),0,'Last map cell belongs to the lower-right physical pad');
+  assert.equal(t.led(0),0,'An empty cell stays dark');
+  const idle=drawWrites.length;t.drawAll();assert.equal(drawWrites.length,idle,'An unchanged map does not redraw');
+  globalThis.onMidiMessageInternal([0x90,92,100]);assert(state.activePads.has(92));
+  globalThis.onMidiMessageInternal([0x80,92,0]);assert(!state.activePads.has(92));
+  assert.deepEqual([24,16,8,7].map(pad=>t.led(pad)),[26,23,18,97],
+    'Material rows run from bright magenta through violet to deep blue');
+  const base=t.led(24),other=t.led(7);
+  params.material_pad_state='12,1,'+(1<<24)+','+(1<<7);m.readPads();
+  const latched=t.led(24),playing=t.led(7);
+  assert.notEqual(base,latched);assert.notEqual(other,playing);assert.notEqual(latched,playing);
+  params.material_pad_state='12,1,0,'+((1<<24)|(1<<7));m.readPads();
+  assert.equal(t.led(24),playing);assert.equal(t.led(7),playing);
+  params.material_pad_state='13,1,0,0';m.readPads();assert.equal(t.led(24),playing);
+  params.material_pad_state='12,1,0,0';m.readPads();assert.equal(t.led(24),base);assert.equal(t.led(7),other);
+
+  params.material_state=JSON.stringify({...packet,lane:2});m.read();assert.equal(m.map().lane,1);
+  state.lane=2;assert.equal(t.led(24),0,'Changing lanes blanks the old LED map before the new map arrives');
+  m.read();assert.equal(m.map().lane,2);
+  assert.equal(m.keys()[7],'lane_2_gain');
+  assert.deepEqual(t.pages().find(page=>page.title==='MIXER').keys,
+      ['lane_1_gain','lane_2_gain','lane_3_gain','lane_4_gain','seq_pan_1','seq_pan_2','seq_pan_3','seq_pan_4']);
+  params.material_state=JSON.stringify({...packet,lane:2,selected:12});m.read();assert.equal(m.map().selected,31);
+  state.editorReady=true;state.algorithm=4;t.params.algorithm.value=4;
+  t.params.locus.value=.5;t.params.field.value=.5;t.params.join.value=.5;
+  const knob=(i,v)=>globalThis.onMidiMessageInternal([0xb0,71+i,v]);
+  let at=paramWrites.length,blockingAt=blockingWrites.length;
+  knob(0,8);knob(1,8);
+  assert(paramWrites.slice(at).some(([k])=>k==='locus'));
+  assert(paramWrites.slice(at).some(([k])=>k==='field'));
+  assert(![...blockingWrites.slice(blockingAt),...paramWrites.slice(at)].some(([k])=>k==='algorithm'));
+  assert.equal(state.algorithm,4);
+  at=paramWrites.length;blockingAt=blockingWrites.length;
+  knob(4,8);knob(5,8);
+  assert.equal(paramWrites.length,at,'Reserved controls do not change parameters');
+  assert.equal(blockingWrites.length,blockingAt);
+  knob(3,8);
+  const spread=Number(blockingWrites.slice(blockingAt).find(([k])=>k==='material_spread')?.[1]);
+  assert(Number.isFinite(spread)&&spread>20);
+  t.params.sample_mode.value=2;
+  knob(5,8);knob(6,124);knob(7,8);
+  assert(paramWrites.slice(at).some(([k])=>k==='lane_2_gain'));
+  assert(!paramWrites.slice(at).some(([k])=>k==='output_gain'));
+  assert(paramWrites.slice(at).some(([k])=>k==='join'));
+  assert(paramWrites.slice(at).some(([k])=>k==='sample_mode'));
+  assert(visibleScreenWrites().some(w=>w[3]==='SAMPLE'));
+  params.material_state=JSON.stringify({...packet,lane:2,algorithm:4,spread,corpus:128,focus:0,slice:[.4,.5]});
+  m.read();t.drawAll();
+  assert(visibleScreenWrites().some(w=>w[3]==='SPRD '+spread+'%'));
+  assert.deepEqual(m.map().slice,[.4,.5]);
+  state.view='settings';state.shiftHeld=false;state.settingsPage=t.pages().findIndex(p=>p.title==='ENGINE');
+  assert(state.settingsPage>=0);
+  const enginePicker=globalThis.__testEnginePicker;
+  assert(enginePicker.handle(0xb0,3,127));
+  assert(enginePicker.ui.open);assert.deepEqual(enginePicker.ui.options,[4,2,7,14,11,3,6,8]);
+  enginePicker.handle(0xb0,3,0);
+  enginePicker.ui.open=false;
+  blockingAt=blockingWrites.length;
+  knob(0,1);
+  assert(blockingWrites.slice(blockingAt).some(([k,v])=>k==='algorithm'&&Number(v)===2));
+
+  console.log('Material UI: top-to-bottom layout, illuminated/empty/held pads, waveform encoder positions for all eight engines, menu ALG, idle cache and stale lane guard PASS');
+ }finally{Object.assign(state,previous);Object.assign(m.model,old);t.params.split_mode.value=mode;for(const [key,value] of Object.entries(savedParams))t.params[key].value=value;seq.active=seqActive;layers.active=layersActive;
+  if(raw===undefined)delete params.material_state;else params.material_state=raw;
+  if(padsRaw===undefined)delete params.material_pad_state;else params.material_pad_state=padsRaw;}
+}
+
+testUiBackground({drawWrites,screenText,screenBits,paramReads,paramWrites,blockingWrites,params});
+
+
+// Attribute the complete frame, not merely its longest individual query.
+{
+ const f=globalThis.__testFrameWork,poll=globalThis.__testUiPolling,s=globalThis.__testFx.state(),seq=globalThis.__testSequence.model;
+ const oldNow=Date.now,oldGet=globalThis.host_module_get_param,saved={...s},savedPoll={...poll,cache:new Map(poll.cache)},savedSeq={...seq};
+ let now=1000000,applies=0;
+ try{
+  Date.now=()=>now;Object.assign(s,{activeClip:0,algorithm:4,splitEnabled:true,splitFocus:0,lane:1,sharedDual:false,quadMode:true,bankMode:false,view:'settings'});
+  poll.cache.clear();poll.cached=true;f.models.clear();poll.cache.set('test-model','first');
+  const reader=f.wrap('test-model',()=>++applies);
+  for(let i=0;i<100;i++)assert.equal(reader(),1);assert.equal(applies,1,'A cached model is applied once');
+  poll.cache.set('test-model','second');assert.equal(reader(),2);s.splitFocus=1;assert.equal(reader(),3);
+  poll.cached=false;assert.equal(reader(),4,'Explicit reads do not reuse a background application');poll.cached=true;assert.equal(reader(),5);
+  globalThis.__testParams.effect_drive.value=.3;globalThis.onMidiMessageInternal([0xb0,49,0]);f.models.clear();assert.equal(reader(),6);
+  poll.cached=false;globalThis.host_module_get_param=()=>{now+=7;return 'ok';};
+  Object.assign(f.model,{total:0});f.begin();f.get('a','');f.get('b','');f.mark(1);now+=180;f.mark(2);now+=2;f.mark(3);now+=1;f.finish();
+  assert.equal(f.model.total,197);assert.equal(f.model.wait,14);assert.equal(f.model.count,2);assert.deepEqual(f.model.phases,[14,180,2,1]);
+  const peak={total:f.model.total,wait:f.model.wait,count:f.model.count,phases:[...f.model.phases]};
+  f.begin();now+=1;f.finish();assert.equal(f.model.total,peak.total);assert.equal(f.model.wait,peak.wait);assert.deepEqual(f.model.phases,peak.phases,'All rows describe the same worst frame');
+  s.helpPage=8;s.view='help';const start=drawWrites.length;globalThis.__testTools.drawAll();const rows=drawWrites.slice(start).filter(w=>w[0]==='print');
+  assert(hasRightFraction(rows,'9/9'));assert(rows.every(w=>w[1]+String(w[3]).length*6<=128&&w[2]+8<=64),'All UI Work numbers fit');
+  // A fresh coarse snapshot updates sequence edits without rewinding its live cursor.
+  Object.assign(s,{view:'settings',splitFocus:0});globalThis.__testParams.split_mode.value=6;Object.assign(seq,{active:true,held:false,pad:-1,ownerClip:-1,ownerPart:-1,data:null});
+  const data={active:1,clip:0,edit:0,held:-1,step:0,child:0,mask:0,playing:1,length:16,lanes:Array.from({length:4},()=>[0,16,4,1,0]),steps:Array.from({length:16},()=>[1,.5]),values:[]};
+  poll.cached=true;poll.cache.set('seq_state',JSON.stringify(data));globalThis.__testSequence.read(true);
+  seq.data.lanes[0][0]=5;const revision=seq.cursorRevision;data.mask=2;poll.cache.set('seq_state',JSON.stringify(data));globalThis.__testSequence.read(true);
+  assert.equal(seq.data.mask,2);assert.equal(seq.data.lanes[0][0],5,'Coarse model cannot rewind the live cursor');assert.equal(seq.cursorRevision,revision);
+  console.log('UI frame stalls: cached models apply once, context/direct-read invalidation, 197ms frame distinguished from 7ms individual reads, coherent peak attribution/text fit and authoritative fast cursor PASS');
+ }finally{Date.now=oldNow;globalThis.host_module_get_param=oldGet;Object.assign(s,saved);Object.assign(seq,savedSeq);Object.assign(poll,savedPoll);f.models.clear();}
 }

@@ -29,7 +29,7 @@ struct Config {
     }
 };
 struct Context {
-    std::array<float,64> points{};
+    std::array<float,128> points{};
     int count=0,root=60;
     std::uint16_t scale=0xfff;
     float preRollNormalized=0,stepMs=125;
@@ -62,7 +62,7 @@ inline bool sameLane(const Lane& a,const Lane& b) {
 struct Traversal {
     int mode=0,count=1,repeats=1,walk=0,cycle=-1,visits=1;
     std::uint32_t random=1;
-    std::array<int,97> shuffled{};
+    std::array<int,129> shuffled{};
     std::uint32_t next(){random=hash(random+0x9e3779b9u);return random;}
     int at(int ordinal) {
         const int n=ordinal/repeats;
@@ -124,6 +124,7 @@ inline bool usesLiveGap(const Lane& lane,int row,int child,const Step* sounding=
 }
 inline Result build(const Lane& base,const Config& config,const Context& source) {
     Result out;out.lane=base;
+    if(source.count<0||source.count>int(source.points.size()))return out;
     const auto& v=config.v;const int length=base.length;
     const auto stream=std::uint32_t(v[seed])+1979u;
     const auto allowed=[&](int field,int step,int child=0){return unit(stream,field,step,child)<v[amount];};
@@ -142,7 +143,7 @@ inline Result build(const Lane& base,const Config& config,const Context& source)
     // Raw onset times establish rhythm. Pre-roll changes the source start only.
     std::array<std::array<int,8>,32> audioPoints{};
     std::array<int,32> audioCounts{};
-    std::array<int,64> sourceOrder{};int usableSources=0;
+    std::array<int,128> sourceOrder{};int usableSources=0;
     for(int i=0;i<source.count;++i)sourceOrder[i]=i;
     if(v[rhythm]==2)for(int i=0;i<source.count;++i){
         const float t=std::clamp((source.points[i]-v[low])/std::max(.00001f,v[high]-v[low])*length,0.f,float(length)-.00001f);

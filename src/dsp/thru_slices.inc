@@ -40,12 +40,13 @@
                 if(s3g_thru::validSliceMap(map)){kind=1;return map;}
             }
         }
-        map={};map.count=static_cast<std::uint32_t>(clampValue(static_cast<int>(std::lround(c.sampleRegionCount)),1,64));
+        map={};map.count=static_cast<std::uint32_t>(clampValue(static_cast<int>(std::lround(c.sampleRegionCount)),1,128));
         for(std::size_t i=0;i<=map.count;++i)map.points[i]=static_cast<float>(i)/map.count;
         return map;
     }
     void prepareEventRegionViews(Engine::Controls& c) const {
         c.eventRegions = {};
+        if (c.materialSource) return;
         const auto mode = c.algorithm == Engine::PlaybackAlgorithm::cutups ? c.cutRegionMode
             : c.algorithm == Engine::PlaybackAlgorithm::texture ? c.textureRegionMode : Engine::RegionMode::equal;
         if(mode==Engine::RegionMode::equal||mode==Engine::RegionMode::transients)return;
@@ -100,7 +101,15 @@
             int kind=0;const auto map=voice.sliceAudition?sliceEditorMap(&kind):sliceMapForLane(lane,c,kind);
             if(!map.count)return;
             if(voice.sequence.active&&voice.sequence.sliceIndex>=int(map.count)){beginVoiceRelease(voice);return;}
-            const auto index=static_cast<std::size_t>(voice.sliceAudition?sliceEditor.selected:std::max(0,static_cast<int>(c.sampleSlice)))%map.count;
+            int requested=voice.sliceAudition?sliceEditor.selected:std::max(0,static_cast<int>(c.sampleSlice));
+            // A 128-slice bank can use every MIDI key without moving ROOT
+            // outside its established range. Retain legacy lower-key behaviour
+            // for maps of 64 slices or fewer.
+            if(!voice.sliceAudition&&!voice.sequence.active&&voice.sourcePad<0&&map.count>64) {
+                const int relative=voice.note-settingsForPart(voice.part).root;
+                requested=(relative%int(map.count)+int(map.count))%int(map.count);
+            }
+            const auto index=static_cast<std::size_t>(requested)%map.count;
             voice.sliceLow=map.points[index];voice.sliceHigh=map.points[index+1];
             voice.sliceAbsolute=voice.sliceAudition||kind!=0||c.sampleRegionMode!=Engine::RegionMode::equal;
             voice.sliceLead=slicePreRoll(lane,kind)*.001f*engine.laneSampleRate(lane)/engine.laneFrames(lane);
@@ -148,7 +157,7 @@
         releaseBankVoice(v);v.bankAsset=v.bankSlot=-1;
         v.note=settingsForPart(sliceEditor.part).root;v.sourcePad=-1;v.velocity=127;v.part=sliceEditor.part;
         v.active=v.held=true;v.clipOwned=false;v.clipNoteIndex=-1;v.age=++noteClock;
-        v.engineSlot=-1;v.assignedAlgorithm=static_cast<int>(Engine::PlaybackAlgorithm::slices);v.entryVariation={};
+        v.material={};v.engineSlot=-1;v.assignedAlgorithm=static_cast<int>(Engine::PlaybackAlgorithm::slices);v.entryVariation={};
         v.variantLane=selectedLane;v.sliceAudition=true;v.sliceCached=false;v.midiExternal=false;
         v.midiInput=v.midiChannel=-1;v.midiGain=1;v.midiTarget={};v.midiValue={};
         v.pressureTarget=v.pressureState=0;v.pressureBrakeHeld=false;v.laneOffset=0;v.cutLanePressure=0;
@@ -272,7 +281,7 @@
             if(s3g_thru::addSlicePoint(map,position,gap)) {
                 pushSliceUndo(-3,true);storeSliceMap(map);
                 for(std::size_t i=1;i<map.count;++i)if(map.points[i]==position){sliceEditor.selected=static_cast<int>(i);sliceEditor.boundary=static_cast<int>(i);break;}
-            } else setError(map.count==64?"Maximum 64 slices":"Cut too close to a boundary");
+            } else setError(map.count==128?"Maximum 128 slices":"Cut too close to a boundary");
             return true;
         }
         if(!std::strcmp(key,"slice_editor_delete")) {
@@ -320,18 +329,23 @@
         }
         return at;
     }
+    // SLC2 stores only authored points/labels. SLC1 always has 65/64 records,
+    // regardless of this build's capacity; older projects remain readable.
     bool writeSliceMap(std::FILE* file,const s3g_thru::SliceMap& map) const {
+        if(!s3g_thru::validSliceMap(map))return false;
         bool ok=writeU32(file,map.count)&&writeU32(file,map.overflow?1u:0u);
-        for(float point:map.points)ok=ok&&writeF32(file,point);
-        for(const auto& label:map.labels)ok=ok&&writeBytes(file,label.data(),label.size());
+        for(std::size_t i=0;i<=map.count;++i)ok=ok&&writeF32(file,map.points[i]);
+        for(std::size_t i=0;i<map.count;++i)ok=ok&&writeBytes(file,map.labels[i].data(),map.labels[i].size());
         return ok;
     }
-    bool readSliceMap(std::FILE* file,s3g_thru::SliceMap& map) {
-        std::uint32_t overflow=0;
-        if(!readU32(file,map.count)||map.count>64||!readU32(file,overflow)||overflow>1)return false;
+    bool readSliceMap(std::FILE* file,s3g_thru::SliceMap& map,bool legacy=false) {
+        map={};std::uint32_t overflow=0;
+        if(!readU32(file,map.count)||map.count>(legacy?64:s3g_thru::sliceCapacity)||!readU32(file,overflow)||overflow>1)return false;
         map.overflow=overflow!=0;
-        for(auto& point:map.points)if(!readF32(file,point)||!std::isfinite(point))return false;
-        for(auto& label:map.labels) {
+        const std::size_t points=legacy?65:map.count+1,labels=legacy?64:map.count;
+        for(std::size_t i=0;i<points;++i)if(!readF32(file,map.points[i])||!std::isfinite(map.points[i]))return false;
+        for(std::size_t i=0;i<labels;++i) {
+            auto& label=map.labels[i];
             if(std::fread(label.data(),1,label.size(),file)!=label.size())return false;
             for(auto& ch:label)if(ch&&(static_cast<unsigned char>(ch)<32||static_cast<unsigned char>(ch)>126))ch='?';
             label.back()=0;
@@ -339,16 +353,16 @@
         return s3g_thru::validSliceMap(map);
     }
     bool writeSliceExtension(std::FILE* file,const std::array<ClipSlot,kClipSlotCount>& clips) const {
-        bool ok=writeU32(file,0x31434c53u);
+        bool ok=writeU32(file,0x32434c53u);
         for(const auto& clip:clips)for(const auto& lane:clip.sliceLanes)
             ok=ok&&writeF32(file,lane.preRollMs)&&writeSliceMap(file,lane.edited)&&writeSliceMap(file,lane.file);
         return ok;
     }
     bool readSliceExtension(std::FILE* file,std::array<ClipSlot,kClipSlotCount>& clips) {
-        std::uint32_t tag=0;if(!readU32(file,tag)||tag!=0x31434c53u)return false;
+        std::uint32_t tag=0;if(!readU32(file,tag)||(tag!=0x31434c53u&&tag!=0x32434c53u))return false;
         for(auto& clip:clips)for(auto& lane:clip.sliceLanes) {
             if(!readF32(file,lane.preRollMs)||!std::isfinite(lane.preRollMs)||(lane.preRollMs<0&&lane.preRollMs!= -1&&lane.preRollMs!= -2)||lane.preRollMs>30
-                ||!readSliceMap(file,lane.edited)||!readSliceMap(file,lane.file))return false;
+                ||!readSliceMap(file,lane.edited,tag==0x31434c53u)||!readSliceMap(file,lane.file,tag==0x31434c53u))return false;
         }
         return true;
     }

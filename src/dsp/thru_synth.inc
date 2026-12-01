@@ -99,6 +99,7 @@ void saveSynthSession() {
     sources[i + 3].label = synthHybridLabels[i];
     sources[i + 3].embedded = synthHybridEmbedded[i];
   }
+  for(int i=0;i<2;++i){sources[7+i].path=synthBuildPaths[i];sources[7+i].label=synthBuildLabels[i];sources[7+i].embedded=false;}
   if (synthSessionStore->post(*synthSession))
     synthSessionDirty = false;
 }
@@ -146,7 +147,7 @@ bool requestSynthRender() {
     setError("Wait for synthesis job");
     return false;
   }
-  if (synthHybridMissing() ||
+  if ((isSampleBuilder(synthRecipe.type)&&(!synthBuildPaths[0][0]||(synthRecipe.type==mosaic&&!synthBuildPaths[1][0]))) || synthHybridMissing() ||
       (synthRecipe.type == resynth && !synthSourcePath[0]) ||
       (synthRecipe.type == convolution &&
        (!synthConvPaths[0][0] || !synthConvPaths[1][0]))) {
@@ -159,10 +160,12 @@ bool requestSynthRender() {
   job.op = W::generate;
   job.recipe = synthRecipe;
   job.revision = synthRevision;
+  job.project=projectSerial;job.mode=performanceMode();
   job.rate = sampleRate;
   job.source = synthSourcePath;
   job.embeddedSource = synthSourceEmbedded;
   job.sourceEpoch = synthSourceEpoch;
+  if(isSampleBuilder(synthRecipe.type)){job.source=synthBuildPaths[0];job.impulse=synthBuildPaths[1];job.embeddedSource=false;}
   if (synthRecipe.type == convolution) {
     job.source = synthConvPaths[0];
     job.impulse = synthConvPaths[1];
@@ -200,7 +203,9 @@ std::array<bool, 2> synthConvEmbedded{};
 bool synthWorkerReady = false, synthSavedLoading = false;
 bool synthOpened = false, synthInitialized = false, synthWantsRender = false,
      synthPreviewWanted = false;
-std::uint64_t synthRevision = 1;
+std::uint64_t synthRevision = 1, synthLoadProject = 0;
+int synthLoadMode=0;
+bool synthBrowserAccess=false;
 int synthActive = -1, synthFade = -1, synthRow = 0, synthPoint = 0;
 std::size_t synthPosition = 0, synthOldPosition = 0, synthFadeRemaining = 0;
 float synthPreviewGain = 0;
@@ -211,6 +216,16 @@ std::array<std::array<char, 768>, 4> synthHybridPaths{};
 std::array<std::array<char, 65>, 4> synthHybridLabels{};
 std::array<std::uint64_t, 4> synthHybridEpochs{};
 std::array<bool, 4> synthHybridEmbedded{};
+std::array<std::array<char,768>,2> synthBuildPaths{};
+std::array<std::array<char,65>,2> synthBuildLabels{};
+int synthBuildSlice=0;
+bool synthSliceAudition=false,synthOldSliceAudition=false;
+std::size_t synthSliceStart=0,synthSliceEnd=0,synthOldSliceStart=0,synthOldSliceEnd=0;
+void synthBuildLabel(int which) {
+  const char* name=std::strrchr(synthBuildPaths[which].data(),'/');name=name?name+1:synthBuildPaths[which].data();
+  auto& label=synthBuildLabels[which];label={};std::size_t n=0;
+  for(const auto* c=reinterpret_cast<const unsigned char*>(name);*c&&n+1<label.size();++c)if(*c>=32&&*c<127&&*c!='"'&&*c!='\\')label[n++]=char(*c);
+}
 int synthHybridMissing() const {
   if (synthRecipe.type != s3g_thru_synth::hybrid)
     return 0;
@@ -244,6 +259,7 @@ void selectSynthType(int wanted) {
     next.v[loop] = synthRecipe.v[loop];
     next.seed = synthRecipe.seed;
     next.scale = synthRecipe.scale;
+    if(isSampleBuilder(wanted)){next.v[length]=12;next.v[width]=1;next.v[attack]=0;next.v[release]=0;next.v[loop]=0;}
     if (wanted == resynth || wanted == hybrid)
       next.v[width] = 1;
     if (wanted == convolution) {
@@ -302,6 +318,7 @@ bool prepareSynth() {
       synthInitialized = true;
       restoreSynthEditor(synthSession->type);
       const auto &sources = synthSession->sources;
+      for(int i=0;i<2;++i){synthBuildPaths[i]=sources[7+i].path;synthBuildLabels[i]=sources[7+i].label;}
       synthSourcePath = sources[0].path;
       synthSourceLabel = sources[0].label;
       synthSourceEmbedded = sources[0].embedded;
@@ -363,18 +380,20 @@ void serviceSynth() {
   }
   if (worker.state.load(std::memory_order_acquire) == W::complete) {
     const auto &job = worker.request;
-    if (job.op == W::generate && worker.success && !worker.cancel.load() &&
+    if (job.op == W::generate && worker.success && !worker.cancel.load() && job.project==projectSerial &&
         job.recipe.type == synthRecipe.type) {
       if (synthFadeRemaining)
         return; // Adopt on a later block, never retire a reader still fading.
       synthFade = synthPreviewGain > .0001f ? synthActive : -1;
       synthOldPosition = synthPosition;
+      synthOldSliceAudition=synthSliceAudition;synthOldSliceStart=synthSliceStart;synthOldSliceEnd=synthSliceEnd;
       synthFadeRemaining =
           synthFade >= 0
               ? std::max<std::size_t>(1, std::size_t(sampleRate * .012f))
               : 0;
       synthActive = job.slot;
       synthPosition = 0;
+      synthSliceAudition=false;
       std::snprintf(synthMessage.data(), synthMessage.size(),
                     synthReady() ? "READY" : "CAPTURE: RENDER");
     } else if (job.op == W::save) {
@@ -385,6 +404,7 @@ void serviceSynth() {
         if (job.load) {
           synthLoadLane = job.lane;
           synthLoadClip = job.clip;
+          synthLoadProject=job.project;synthLoadMode=job.mode;
           std::snprintf(synthLoadPath.data(), synthLoadPath.size(), "%s",
                         worker.savedPath.data());
           synthPreviewWanted = false;
@@ -393,7 +413,7 @@ void serviceSynth() {
         std::snprintf(synthMessage.data(), synthMessage.size(), "%s",
                       worker.error.data());
     } else if (job.op == W::restore && worker.success &&
-               job.revision == synthRevision) {
+               job.revision == synthRevision && job.project==projectSerial) {
       captureSynthDraft();
       synthWorkspaces[synthRecipe.type] = synthRecipe;
       synthWorkspaceValid[synthRecipe.type] = true;
@@ -402,6 +422,10 @@ void serviceSynth() {
       synthWorkspaceValid[synthRecipe.type] = true;
       synthInitialized = true;
       synthNameAutomatic = false;
+      if(s3g_thru_synth::isSampleBuilder(synthRecipe.type)) {
+        synthBuildPaths[0]=worker.restoredBuildInput;synthBuildPaths[1]=worker.restoredBuildTarget;
+        for(int i=0;i<2;++i)synthBuildLabel(i);
+      }
       if (synthRecipe.type == s3g_thru_synth::resynth) {
         synthSourcePath = job.source;
         synthSourceEmbedded = true;
@@ -453,7 +477,7 @@ void serviceSynth() {
       saveSynthSession();
   }
   if (synthLoadPath[0]) {
-    if (activeClip != synthLoadClip) {
+    if (activeClip != synthLoadClip || projectSerial!=synthLoadProject || performanceMode()!=synthLoadMode) {
       synthLoadPath[0] = 0;
       std::snprintf(synthMessage.data(), synthMessage.size(),
                     "SAVED - CLIP CHANGED");
@@ -462,6 +486,7 @@ void serviceSynth() {
       requestLibrarySample(synthLoadLane, synthLoadPath.data());
       synthLoadPath[0] = 0;
       synthSavedLoading = sampleLoadState.load() != int(SampleLoadState::error);
+      if(synthSavedLoading&&(!splitEnabled||sharedDual||partOwnsLane(splitFocus,synthLoadLane)))selectedLane=std::size_t(synthLoadLane);
       std::snprintf(synthMessage.data(), synthMessage.size(),
                     synthSavedLoading ? "SAVED AND LOADING"
                                       : "SAVED - LOAD ERROR");
@@ -482,7 +507,7 @@ void serviceSynth() {
                     "SAVED AND LOADED");
     }
   }
-  if (!synthOpened || !synthWantsRender ||
+  if (!synthWantsRender ||
       worker.state.load(std::memory_order_acquire) != W::idle)
     return;
   int slot = 0;
@@ -498,20 +523,24 @@ void serviceSynth() {
 void mixSynth(std::size_t count) {
   if (!synthWorker || synthActive < 0)
     return;
-  const auto read = [&](int slot, std::size_t &position, float &l, float &rr) {
+  const auto read = [&](int slot, std::size_t &position, float &l, float &rr,bool old=false) {
     if (slot < 0)
       return;
     const auto &a = synthWorker->audio[slot];
     if (a.left.empty())
       return;
-    if (position >= a.left.size()) {
-      if (a.recipe.v[s3g_thru_synth::loop] > .5f)
+    const bool slice=old?synthOldSliceAudition:synthSliceAudition;
+    const auto start=old?synthOldSliceStart:synthSliceStart;
+    const auto end=slice?std::min(old?synthOldSliceEnd:synthSliceEnd,a.left.size()):a.left.size();
+    if (position >= end) {
+      if (!slice&&a.recipe.v[s3g_thru_synth::loop] > .5f)
         position = 0;
       else
         return;
     }
     l = a.left[position];
     rr = a.right[position];
+    if(slice){const auto edge=std::max<std::size_t>(1,std::min<std::size_t>((end-std::min(start,end))/4,std::size_t(sampleRate*.002f)));const float x=std::clamp(float(std::min(position>=start?position-start:0,end-1-position))/edge,0.f,1.f),gain=x*x*(3-2*x);l*=gain;rr*=gain;}
     ++position;
   };
   const float step = 1.f / std::max(1.f, sampleRate * .008f);
@@ -524,15 +553,17 @@ void mixSynth(std::size_t count) {
     synthPreviewGain += std::clamp(target - synthPreviewGain, -step, step);
     float l = 0, rr = 0;
     // Settle the audition route and retire its old tail before starting a
-    // one-shot drum. Reading during the 8 ms ramp consumes the transient and
+    // one-shot drum or marked-bank audition. Reading during the 8 ms ramp consumes the transient and
     // can attenuate its peak by several dB. The file already has clean edges.
-    const bool waitForAttack = drumOneShot && synthPosition == 0 &&
+    const bool transientStart=drumOneShot||s3g_thru_synth::isSampleBuilder(a.recipe.type);
+    const auto onset=synthSliceAudition?synthSliceStart:0;
+    const bool waitForAttack = transientStart && synthPosition == onset &&
                                (synthPreviewGain < 1 || synthFadeRemaining);
     if (!waitForAttack && (synthPreviewGain > 0 || synthPreviewWanted))
       read(synthActive, synthPosition, l, rr);
     if (synthFadeRemaining) {
       float oldL = 0, oldR = 0;
-      read(synthFade, synthOldPosition, oldL, oldR);
+      read(synthFade, synthOldPosition, oldL, oldR,true);
       float t =
           1 - float(synthFadeRemaining) / std::max(1.f, sampleRate * .012f);
       t = t * t * (3 - 2 * t);
@@ -544,8 +575,8 @@ void mixSynth(std::size_t count) {
     previewLevelState += (previewLevel - previewLevelState) * gainControlSlew;
     directPreview[0][i] += l * previewLevelState * synthPreviewGain;
     directPreview[1][i] += rr * previewLevelState * synthPreviewGain;
-    if (synthPosition >= a.left.size() &&
-        a.recipe.v[s3g_thru_synth::loop] < .5f)
+    if ((synthSliceAudition&&synthPosition>=synthSliceEnd)||(synthPosition >= a.left.size() &&
+        a.recipe.v[s3g_thru_synth::loop] < .5f))
       synthPreviewWanted = false;
   }
 }
@@ -600,7 +631,7 @@ bool setSynthParam(const char *key, const char *text) {
     clearError();
     return true;
   }
-  if (!synthOpened)
+  if (!synthOpened && !synthBrowserAccess)
     return true;
   if (std::strcmp(key, "synth_preview") && std::strcmp(key, "synth_render") &&
       std::strcmp(key, "synth_cancel"))
@@ -641,10 +672,12 @@ bool setSynthParam(const char *key, const char *text) {
       if (synthActive >= 0 && synthPreviewGain > .0001f) {
         synthFade = synthActive;
         synthOldPosition = synthPosition;
+      synthOldSliceAudition=synthSliceAudition;synthOldSliceStart=synthSliceStart;synthOldSliceEnd=synthSliceEnd;
         synthFadeRemaining =
             std::max<std::size_t>(1, std::size_t(sampleRate * .012f));
       }
       synthPosition = 0;
+      synthSliceAudition=false;
     }
     return true;
   }
@@ -663,7 +696,7 @@ bool setSynthParam(const char *key, const char *text) {
     requestSynthRender();
     return true;
   }
-  if (!std::strcmp(key, "synth_save") || !std::strcmp(key, "synth_restore")) {
+  if (!std::strcmp(key, "synth_save") || !std::strcmp(key, "synth_restore") || !std::strcmp(key,"synth_restore_file")) {
     if (synthWorker->state.load(std::memory_order_acquire) != W::idle) {
       setError("Wait for synthesis job");
       return true;
@@ -673,6 +706,7 @@ bool setSynthParam(const char *key, const char *text) {
     job.rate = sampleRate;
     job.lane = int(selectedLane);
     job.clip = activeClip;
+    job.project=projectSerial;job.mode=performanceMode();
     job.sourceEpoch = ++synthSourceEpoch;
     if (!std::strcmp(key, "synth_save")) {
       if (!synthReady()) {
@@ -690,7 +724,7 @@ bool setSynthParam(const char *key, const char *text) {
     } else {
       job.op = W::restore;
       std::snprintf(job.source.data(), job.source.size(), "%s",
-                    currentLaneSourcePaths[selectedLane].data());
+                    !std::strcmp(key,"synth_restore_file")?text:currentLaneSourcePaths[selectedLane].data());
     }
     clearError();
     synthWorker->post(job);
@@ -698,6 +732,28 @@ bool setSynthParam(const char *key, const char *text) {
   }
   if (!std::strcmp(key, "synth_type")) {
     selectSynthType(parseInteger(text, synthRecipe.type));
+    return true;
+  }
+  if(!std::strcmp(key,"synth_build_input_file")||!std::strcmp(key,"synth_build_target_file")) {
+    const int which=std::strcmp(key,"synth_build_input_file")?1:0;
+    if(!isSampleBuilder(synthRecipe.type)||text[0]!='/'||std::strlen(text)>=synthBuildPaths[which].size()){setError("Choose an absolute source path");return true;}
+    std::snprintf(synthBuildPaths[which].data(),synthBuildPaths[which].size(),"%s",text);
+    synthBuildLabel(which);clearError();synthEdited();return true;
+  }
+  if(!std::strcmp(key,"synth_build")) {
+    int field=-1;float value=0;char extra=0;
+    if(isSampleBuilder(synthRecipe.type)&&std::sscanf(text,"%d,%f %c",&field,&value,&extra)==2&&setBuild(synthRecipe,field,value)){synthEdited();clearError();}else setError("Invalid sample builder control");
+    return true;
+  }
+  if(!std::strcmp(key,"synth_slice")||!std::strcmp(key,"synth_slice_select")) {
+    if(synthActive<0||!isSampleBuilder(synthRecipe.type))return true;
+    const auto& audio=synthWorker->audio[synthActive];if(audio.recipe.type!=synthRecipe.type||audio.markers.empty())return true;
+    const auto index=std::size_t(clampValue(parseInteger(text,1)-1,0,int(audio.markers.size())-1));synthBuildSlice=int(index);
+    if(!std::strcmp(key,"synth_slice")){
+      if(synthPreviewGain>.0001f){synthFade=synthActive;synthOldPosition=synthPosition;synthOldSliceAudition=synthSliceAudition;synthOldSliceStart=synthSliceStart;synthOldSliceEnd=synthSliceEnd;synthFadeRemaining=std::max<std::size_t>(1,std::size_t(sampleRate*.012f));}
+      synthSliceAudition=true;synthPosition=std::size_t(std::llround(audio.markers[index].position*audio.left.size()));synthSliceEnd=index+1<audio.markers.size()?std::size_t(std::llround(audio.markers[index+1].position*audio.left.size())):audio.left.size();
+      synthSliceStart=synthPosition;stopPreviewWithFade();synthPreviewWanted=true;
+    }
     return true;
   }
   if (!std::strcmp(key, "synth_primary_file") ||
@@ -1076,6 +1132,8 @@ int formatSynth(char *out, int capacity) const {
     model[at++] = hex[b >> 4];
     model[at++] = hex[b & 15];
   });
+  const auto* built=synthWorker&&synthActive>=0&&synthWorker->audio[synthActive].recipe.type==synthRecipe.type?&synthWorker->audio[synthActive]:nullptr;
+  const int selected=built&&!built->markers.empty()?clampValue(synthBuildSlice,0,int(built->markers.size())-1):0;
   const int count = std::snprintf(
       out, capacity,
       "{\"open\":%d,\"job\":%d,\"op\":%d,\"progress\":%u,\"ready\":%d,"
@@ -1085,7 +1143,7 @@ int formatSynth(char *out, int capacity) const {
       "\"%s\",\"source\":\"%s\",\"primary\":\"%s\",\"impulse\":\"%s\","
       "\"inputs\":[\"%s\",\"%s\",\"%s\",\"%s\"],\"eventfit\":%d,\"seconds\":%."
       "5f,\"recipe\":\"%"
-      "s\",\"wave\":\"%s\"}",
+      "s\",\"wave\":\"%s\",\"slices\":%d,\"slice\":%d,\"slicePos\":%.7g}",
       synthOpened ? 1 : 0,
       synthWorker ? synthWorker->state.load(std::memory_order_acquire) : -1,
       synthWorker ? int(synthWorker->request.op) : 0,
@@ -1094,8 +1152,8 @@ int formatSynth(char *out, int capacity) const {
       static_cast<unsigned long long>(synthRevision), synthRow, synthPoint,
       synthSpectrum, synthComponent, synthName.data(), synthMessage.data(),
       synthRecipe.type == s3g_thru_synth::resynth ? synthSourceLabel.data() : "",
-      synthRecipe.type == s3g_thru_synth::convolution ? synthConvLabels[0].data() : "",
-      synthRecipe.type == s3g_thru_synth::convolution ? synthConvLabels[1].data() : "",
+      s3g_thru_synth::isSampleBuilder(synthRecipe.type) ? synthBuildLabels[0].data() : synthRecipe.type == s3g_thru_synth::convolution ? synthConvLabels[0].data() : "",
+      s3g_thru_synth::isSampleBuilder(synthRecipe.type) ? synthBuildLabels[1].data() : synthRecipe.type == s3g_thru_synth::convolution ? synthConvLabels[1].data() : "",
       synthRecipe.type == s3g_thru_synth::hybrid ? synthHybridLabels[0].data() : "",
       synthRecipe.type == s3g_thru_synth::hybrid ? synthHybridLabels[1].data() : "",
       synthRecipe.type == s3g_thru_synth::hybrid ? synthHybridLabels[2].data() : "",
@@ -1109,6 +1167,6 @@ int formatSynth(char *out, int capacity) const {
       synthActive >= 0 &&
               synthWorker->audio[synthActive].recipe.type == synthRecipe.type
           ? synthWorker->audio[synthActive].waveText.data()
-          : "");
+          : "",built?int(built->markers.size()):0,selected+1,built&&!built->markers.empty()?built->markers[selected].position:0.0);
   return count >= capacity ? -1 : count;
 }

@@ -25,6 +25,7 @@
 #include "thru_table_scope.h"
 #include "thru_control_lfo_mapping.h"
 #include "thru_sequence.h"
+#include "thru_sample_analysis.h"
 #include "thru_sequence_generate.h"
 #include "thru_synth_worker.h"
 #include "thru_synth_session.h"
@@ -237,7 +238,7 @@ enum class ClipPointType : std::uint8_t {
     stackPath,
     notePressure,
     midiExpression,
-    layersParameter, layersBaseline, sequenceLane, sequenceRecipe, controlLfo, pooledLfo, tableParameter, scannedParameter, fmParameter, noiseParameter, resonParameter, partialsParameter, lowformParameter, resonDensity, sourceParameter,
+    layersParameter, layersBaseline, sequenceLane, sequenceRecipe, controlLfo, pooledLfo, tableParameter, scannedParameter, fmParameter, noiseParameter, resonParameter, partialsParameter, lowformParameter, resonDensity, sourceParameter, timing,
 };
 
 struct VoiceEntryVariation {
@@ -259,6 +260,8 @@ struct ClipNote {
     VoiceEntryVariation engineVariation {};
     float initialPressure=0;
     std::uint8_t part = 0u; // 0: legacy/single, 1: A, 2: B
+    std::uint8_t materialLane = 255;
+    bool materialLegato = false;
     std::uint32_t editorId=0; // Runtime only; explicit disk encoding is unchanged.
 };
 
@@ -532,7 +535,8 @@ constexpr std::size_t kClipPartialsOffset=kClipResonOffset+16*s3g_thru_reson::fi
 constexpr std::size_t kClipLowformOffset=kClipPartialsOffset+16*s3g_thru_partials::fields;
 constexpr std::size_t kClipResonDensityOffset=kClipLowformOffset+16*s3g_thru_lowform::fields;
 constexpr std::size_t kClipSourceOffset=kClipResonDensityOffset+4;
-constexpr std::size_t kClipCurveLaneCount=kClipSourceOffset+4*s3g_thru_source::fields;
+constexpr std::size_t kClipTimingOffset=kClipSourceOffset+4*s3g_thru_source::fields;
+constexpr std::size_t kClipCurveLaneCount=kClipTimingOffset+1;
 static_assert(kClipSequenceOffset+s3g_thru_sequence::laneCurveOffset(0,11)==kClipSequencePathOffset,"PATH must follow existing curve identities");
 constexpr std::size_t sequenceRecipeCurve(int part,int field){
     return part>=0&&part<4&&field>=1&&field<=21
@@ -576,7 +580,16 @@ struct ClipTouchSpan {
     std::uint32_t startMs=0,durationMs=1;
 };
 
+struct MaterialLaneProgram {
+    std::array<float, kLockParameterCount> values{};
+    int spread = 20;
+    float pan = 0.0f;
+    bool initialized = false;
+};
+
 struct ClipSlot {
+    s3g_thru_warp::Config warps{};
+    s3g_thru_warp::Map warpMap{}; // Derived, excluded from the persistent layout.
     std::array<s3g_thru_source::Config,5> sourcePrograms{};
     std::array<ClipTouchSpan,128> touchSpans{};
     std::uint16_t touchCount=0;
@@ -594,6 +607,9 @@ struct ClipSlot {
     std::array<s3g_thru::SliceLaneSettings,kLaneCount> sliceLanes {};
     std::array<BankSlot,16> bankSlots {};
     bool bankMode=false;
+    bool materialMode=false;
+    s3g_thru_material::Settings materialSettings{};
+    std::array<MaterialLaneProgram, kLaneCount> materialPrograms{};
     float bankMasterRate=1;
     int bankRecordSource=2; // Input / Main Mix / Part A / Part B
     std::array<s3g_daisy::ThruStackPath,5u> stackPaths {};
@@ -1345,7 +1361,7 @@ constexpr const char kChainParams[] = R"json([
 {"key":"cut_region_mode","name":"Cut Region Source","short_name":"REGION SRC","type":"enum","options":["Equal","Transients","File","Edited","Auto"],"default":0},
 {"key":"sample_mode","name":"Sample Playback","short_name":"PLAY MODE","type":"enum","options":["Forward","Reverse","Loop","Ping Pong"],"default":0},
 {"key":"slice_region_mode","name":"Slice Region Source","short_name":"SLICE SRC","type":"enum","options":["Equal","Transients","File","Edited","Auto"],"default":1},
-{"key":"slice_regions","name":"Equal Slice Count","short_name":"SLICES","type":"int","min":1,"max":64,"default":16},
+{"key":"slice_regions","name":"Equal Slice Count","short_name":"SLICES","type":"int","min":1,"max":128,"default":16},
 {"key":"glitch_mode","name":"Glitch Mode","short_name":"MODE","type":"enum","options":["Repeat","Stutter","Scatter","Divide","Override"],"default":4},
 {"key":"glitch_clock","name":"Glitch Clock","short_name":"CLOCK","type":"enum","options":["Free","Tempo"],"default":1},
 {"key":"glitch_division","name":"Glitch Division","short_name":"DIV","type":"enum","options":["1/4","1/8","1/8T","1/16","1/16T","1/32"],"default":3},
@@ -1600,7 +1616,7 @@ constexpr const char kChainParams[] = R"json([
 {"key":"roll_notes","name":"Active Roll Notes","type":"string","access":"read","live":true},
 {"key":"roll_state","name":"Grouped Roll State","type":"string","access":"read","live":true},
 {"key":"waveforms","name":"Waveforms","type":"string","access":"read"},
-{"key":"split_mode","name":"Performance Mode","type":"enum","options":["Single","Split","Shared Dual","Quad","Bank","Layers","Sequence"],"default":0},
+{"key":"split_mode","name":"Performance Mode","type":"enum","options":["Single","Split","Shared Dual","Quad","Bank","Layers","Sequence","Material"],"default":0},
 {"key":"seq_length","name":"Sequence Length","short_name":"LEN","type":"int","min":1,"max":32,"default":16},
 {"key":"seq_rate","name":"Sequence Rate","short_name":"RATE","type":"enum","min":0,"max":8,"default":4,"options":["1/1","1/2","1/4","1/8","1/16","1/16T","1/32","1/32T","1/64"]},
 {"key":"seq_rotation","name":"Sequence Rotation","short_name":"ROT","type":"int","min":0,"max":31,"default":0},
@@ -1611,7 +1627,7 @@ constexpr const char kChainParams[] = R"json([
 {"key":"seq_scale","name":"Sequence Scale","short_name":"ENTRY","type":"enum","min":0,"max":1,"default":0,"options":["Chromatic","Scale"]},
 {"key":"seq_step","name":"Sequence Step","short_name":"STEP","type":"int","min":1,"max":32,"default":1},
 {"key":"seq_child","name":"Sequence Child","short_name":"EVENT","type":"int","min":0,"max":8,"default":0},
-{"key":"seq_slice","name":"Sequence Slice","short_name":"SLIC","type":"int","min":1,"max":64,"default":1},
+{"key":"seq_slice","name":"Sequence Slice","short_name":"SLIC","type":"int","min":1,"max":128,"default":1},
 {"key":"seq_pos","name":"Sequence Pos","short_name":"POS","type":"float","min":0,"max":1,"default":0},
 {"key":"seq_note","name":"Sequence Note","short_name":"NOTE","type":"int","min":-48,"max":48,"default":0},
 {"key":"seq_vel","name":"Sequence Vel","short_name":"VEL","type":"int","min":1,"max":127,"default":100},
@@ -2017,7 +2033,7 @@ void applyLockedValue(Engine::Controls& controls, float& outputGain,
         case LockParameter::cutRegionMode: controls.cutRegionMode = static_cast<Engine::RegionMode>(clampValue(static_cast<int>(std::lround(value)), 0, 4)); break;
         case LockParameter::sampleMode: controls.sampleMode = static_cast<Engine::SampleMode>(clampValue(static_cast<int>(std::lround(value)), 0, 3)); break;
         case LockParameter::sampleRegionMode: controls.sampleRegionMode = static_cast<Engine::RegionMode>(clampValue(static_cast<int>(std::lround(value)), 0, 4)); break;
-        case LockParameter::sampleRegionCount: controls.sampleRegionCount = clampValue(value, 1.0f, 64.0f); break;
+        case LockParameter::sampleRegionCount: controls.sampleRegionCount = clampValue(value, 1.0f, 128.0f); break;
         case LockParameter::motionRateBasis: controls.motionRateBasis = static_cast<Engine::MotionRateBasis>(clampValue(static_cast<int>(std::lround(value)), 0, 1)); break;
         case LockParameter::motionPathRate: controls.motionPathRate = clampValue(value, 0.01f, 80.0f); break;
         case LockParameter::motionStep: controls.motionStep = clampValue(value, 0.0f, 1.0f); break;
@@ -2763,6 +2779,7 @@ struct PlaybackVoice {
     int sourcePad = -1;
     int part = 0;
     int velocity = 100;
+    s3g_thru_material::VoiceSource material{}, materialTail{};
     bool midiExternal=false;
     bool sliceCached=false,sliceAudition=false,sliceAbsolute=false;
     int sliceCachedLane=-1;
@@ -2999,7 +3016,8 @@ struct ThruInstance : PlaybackEffectsState {
     int sequenceStep=0,sequenceChild=0,sequenceEditStep=-1;
     double sequenceBeat=0;
     bool sequenceClockPrimed=false;
-    std::array<double,4> sequenceBeatOffsets{};
+    // Base lane phase belongs to RATE/Swing. Warp continuity is disposable.
+    std::array<double,4> sequenceBeatOffsets{},sequenceWarpOffsets{};
     std::array<int,4> sequenceCursor{-1,-1,-1,-1};
     std::array<std::atomic<int>,4> sequencePublishedCursor{};
     std::array<std::uint64_t,4> sequenceEventCount{};
@@ -3207,6 +3225,7 @@ struct ThruInstance : PlaybackEffectsState {
     std::atomic<int> clipPrepareRequest { -1 };
     std::atomic<int> preparedClip { -1 };
     std::array<std::size_t, kLaneCount> preparedLaneFrames {};
+    std::array<s3g_thru_material::Arrangement,kLaneCount> preparedMaterial{};
     std::array<float, kLaneCount> preparedLaneRates {};
     std::array<LaneSourceKind, kLaneCount> preparedLaneKinds {
         LaneSourceKind::empty, LaneSourceKind::empty,
@@ -3298,11 +3317,14 @@ struct ThruInstance : PlaybackEffectsState {
 #include "thru_midi_notes.inc"
 #include "thru_midi_mailbox.inc"
 #include "thru_midi_custom.inc"
+    bool materialMode = false;
+#include "thru_material.inc"
 #include "thru_background.inc"
 #include "thru_slices.inc"
 #include "thru_projects.inc"
 #include "thru_naming.inc"
 #include "thru_composer.inc"
+#include "thru_timing.inc"
 #include "thru_split.inc"
 #include "thru_voice_engines.inc"
 #include "thru_gestures.inc"
@@ -4757,8 +4779,32 @@ struct ThruInstance : PlaybackEffectsState {
             }
         }
         const auto& target=clipSlots[static_cast<std::size_t>(clipIndex)];
+        if (target.materialMode) {
+            try {
+                for (std::size_t lane=0;lane<kLaneCount;++lane) {
+                    preparedMaterial[lane] = {};
+                    const auto count=preparedLaneFrames[lane];
+                    if (!count) continue;
+                    const auto* left=preparedClipStorage.get()+planeCapacityFrames*lane;
+                    const auto* right=left+laneCapacityFrames;
+                    s3g_thru_synth::SourceAudio source;
+                    source.rate=preparedLaneRates[lane];
+                    source.slices=preparedFileSlices[lane];
+                    source.left.assign(left,left+count);
+                    source.right.assign(right,right+count);
+                    preparedMaterial[lane]=s3g_thru_build::arrangeMaterial(source,[&]{
+                        return requested && !sampleWorkerRunning.load(std::memory_order_relaxed);
+                    });
+                }
+            } catch (...) { setSampleLoadError("Unable to prepare Material slices"); return false; }
+        }
         const auto algorithm=static_cast<std::size_t>(LockParameter::algorithm);
         bool needsWavesets=clipUsesVoiceEngine(target,8)||clipUsesVoiceEngine(target,13)||clipUsesVoiceEngine(target,14)||(!target.splitEnabled && (target.baseValues[algorithm]==8||target.baseValues[algorithm]==13||target.baseValues[algorithm]==14));
+        if (target.materialMode) for (const auto& program : target.materialPrograms) {
+            if (!program.initialized) continue;
+            const auto engine = static_cast<Engine::PlaybackAlgorithm>(int(program.values[algorithm]));
+            needsWavesets |= engine == Engine::PlaybackAlgorithm::wavesets || engine == Engine::PlaybackAlgorithm::pulsar;
+        }
         if(target.splitEnabled)for(int part=0;part<(target.quadMode?4:2);++part)needsWavesets|=target.splitValues[part][algorithm]==8||target.splitValues[part][algorithm]==13||target.splitValues[part][algorithm]==14;
         bool needsSpectral=!target.splitEnabled&&(target.baseValues[algorithm]==9||target.baseValues[algorithm]==10||target.baseValues[algorithm]==12);
         if(target.splitEnabled)for(int part=0;part<(target.quadMode?4:2);++part)needsSpectral|=target.splitValues[part][algorithm]==9||target.splitValues[part][algorithm]==10||target.splitValues[part][algorithm]==12;
@@ -5199,6 +5245,8 @@ struct ThruInstance : PlaybackEffectsState {
         // position; restarting either would raise the outgoing signal again.
         if (voice.stealPending) return;
         voice.stealControls = effectiveControls(voice);
+        voice.materialTail = voice.material;
+        if (voice.held && !voice.clipOwned && voice.material.legato) clearMaterialTouches();
         voice.stealPan=voice.panState;voice.stealTone=voiceToneAmount(voice);
         voice.stealOutputGain = controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain;
         voice.stealFadeRemaining = voiceStealFadeFrames;
@@ -5231,7 +5279,7 @@ struct ThruInstance : PlaybackEffectsState {
         }
 
         voice.gainState = controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain;
-        voice.panState=voice.entryVariation.pan;voice.pressureToneState={};voice.pressureToneMix=0;voice.pressureToneCoefficient=1;
+        voice.panState=voicePanTarget(voice);voice.pressureToneState={};voice.pressureToneMix=0;voice.pressureToneCoefficient=1;
         voice.envelopeSustain = clampValue(
             (voice.clipOwned ? clipControls : controls).ampSustain,
             0.0f, 1.0f);
@@ -5398,6 +5446,8 @@ struct ThruInstance : PlaybackEffectsState {
 
     void allNotesOff()
     {
+        materialTouches = {};
+        materialClipPads = {};
         clearMidiKeyState();
         clearLayersTouches();
         heldKeys={};
@@ -5578,8 +5628,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     double clipCaptureAbsoluteMs() const
     {
-        return !clipReplacing
-            ? clipAbsolutePositionMs : captureElapsedMs();
+        return clipAbsolutePositionMs;
     }
 
     std::uint32_t clipCaptureTimeMs() const
@@ -5605,6 +5654,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     static std::size_t clipPointLane(const ClipPoint& point)
     {
+        if(point.type==ClipPointType::timing)return point.sourcePad==0&&(point.parameter&255u)==0?kClipTimingOffset:kClipCurveLaneCount;
         if(point.type==ClipPointType::sourceParameter)return point.sourcePad<4&&(point.parameter&255u)<s3g_thru_source::fields?kClipSourceOffset+point.sourcePad*s3g_thru_source::fields+(point.parameter&255u):kClipCurveLaneCount;
         if(point.type==ClipPointType::resonDensity)return point.sourcePad<4u&&(point.parameter&255u)==0u?kClipResonDensityOffset+point.sourcePad:kClipCurveLaneCount;
         if(point.type==ClipPointType::scannedParameter)return point.sourcePad<16&&(point.parameter&255u)<s3g_thru_scanned::fields?kClipScannedOffset+point.sourcePad*s3g_thru_scanned::fields+(point.parameter&255u):kClipCurveLaneCount;
@@ -5781,7 +5831,8 @@ struct ThruInstance : PlaybackEffectsState {
 #include "thru_lowform.inc"
 #include "thru_control_lfo.inc"
 
-    void captureClipNoteOn(int note, int velocity, int sourcePad, int owner = -1)
+    void captureClipNoteOn(int note, int velocity, int sourcePad, int owner = -1,
+                           int materialLane = -1, bool materialLegato = false, float materialPressure = 0)
     {
         ClipSlot* clip = activeClipSlot();
         if (!clipRecording || !clip || (composerRecordConfigured && !(composerRecordMask&1))) return;
@@ -5804,10 +5855,16 @@ struct ThruInstance : PlaybackEffectsState {
             ? static_cast<std::uint8_t>(sourcePad) : 255u;
         captured.take = clipRecordingTake;
         captured.part = splitEnabled ? static_cast<std::uint8_t>(owner+1) : 0u;
+        captured.materialLane = materialLane >= 0 ? std::uint8_t(materialLane) : 255;
+        captured.materialLegato = materialLegato;
         bool pressureFound=false;float recordPressure=0;
         captured.engineSlot=captured.engineAlgorithm=255;captured.engineVariation={};captured.initialPressure=0;
         const bool monoKeys=monoKeyInput(owner,sourcePad);
-        for(const auto& v:voices)if(v.active&&v.held&&!v.sliceAudition&&(!splitEnabled||v.part==owner)
+        if (materialLane >= 0) {
+            captured.engineAlgorithm = std::uint8_t(controls.algorithm);
+            captured.initialPressure = recordPressure = materialPressure;
+            pressureFound = true;
+        } else for(const auto& v:voices)if(v.active&&v.held&&!v.sliceAudition&&(!splitEnabled||v.part==owner)
             &&((v.note==note&&v.sourcePad==sourcePad)||(monoKeys&&monoKeyInput(owner,v.sourcePad)))&&!v.clipOwned) {
             captured.engineVariation=v.entryVariation;captured.initialPressure=v.pressureTarget;
             const int mode=settingsForPart(v.part).pressure;pressureFound=mode!=0;recordPressure=mode==1||mode==4?v.laneOffset:v.pressureTarget;
@@ -5849,6 +5906,7 @@ struct ThruInstance : PlaybackEffectsState {
         if (!clipRecording || !clip) return;
         const std::uint32_t time = timeOverride==0xffffffffu ? clipCaptureTimeMs() : timeOverride;
         std::size_t curveLane = kClipCurveLaneCount;
+        if(type==ClipPointType::timing)curveLane=sourcePad==0&&parameter==0?kClipTimingOffset:kClipCurveLaneCount;
         if(type==ClipPointType::sourceParameter){curveLane=sourcePad>=0&&sourcePad<4&&parameter<s3g_thru_source::fields?kClipSourceOffset+sourcePad*s3g_thru_source::fields+parameter:kClipCurveLaneCount;}
         if(type==ClipPointType::resonDensity){curveLane=sourcePad>=0&&sourcePad<4&&parameter==0?kClipResonDensityOffset+sourcePad:kClipCurveLaneCount;}
         if(type==ClipPointType::scannedParameter){curveLane=sourcePad>=0&&sourcePad<16&&parameter<s3g_thru_scanned::fields?kClipScannedOffset+sourcePad*s3g_thru_scanned::fields+parameter:kClipCurveLaneCount;}
@@ -5930,7 +5988,7 @@ struct ThruInstance : PlaybackEffectsState {
             if((type==ClipPointType::sourceParameter||type==ClipPointType::layersParameter||type==ClipPointType::tableParameter||type==ClipPointType::scannedParameter||type==ClipPointType::fmParameter||type==ClipPointType::noiseParameter||type==ClipPointType::resonParameter||type==ClipPointType::resonDensity||type==ClipPointType::lowformParameter||type==ClipPointType::partialsParameter)&&time==previous.timeMs){previous.value=value;return;}
             if(formantEdge && !forceEdge && time>=previous.timeMs && value==previous.value)return;
             if(formantEdge && time==previous.timeMs){previous.value=value;return;}
-            if (!formantEdge && time >= previous.timeMs
+            if (!formantEdge && !(forceEdge&&type==ClipPointType::timing) && time >= previous.timeMs
                 && time - previous.timeMs < minimumInterval
                 && std::fabs(value - previous.value) < minimumChange) {
                 // Keep a fixed sampling window for Layers: moving its origin
@@ -6147,8 +6205,10 @@ struct ThruInstance : PlaybackEffectsState {
         }
     }
 
-    void noteOn(int note, int velocity, int sourcePad = -1)
+    void noteOn(int note, int velocity, int sourcePad = -1,
+                int materialCell = -1)
     {
+        const bool material = materialCell >= 0;
         note = clampValue(note, 0, 127);
         velocity = clampValue(velocity, 1, 127);
         if(bankMode && partForInput(sourcePad)==1) {
@@ -6162,8 +6222,8 @@ struct ThruInstance : PlaybackEffectsState {
         const int key=sourcePad>=0?128+sourcePad:sourcePad==-2?160+note:note;
         heldKeys[owner][key]={note,velocity,sourcePad,noteClock};
         PlaybackVoice* mono=nullptr;
-        if(monoKeyInput(owner,sourcePad))for(auto& v:voices)
-            if(v.active && !v.sliceAudition && !v.clipOwned && v.part==owner && monoKeyInput(owner,v.sourcePad)
+        if(!material && monoKeyInput(owner,sourcePad))for(auto& v:voices)
+            if(v.material.lane < 0 && v.active && !v.sliceAudition && !v.clipOwned && v.part==owner && monoKeyInput(owner,v.sourcePad)
                 && (!mono || v.age>mono->age))mono=&v;
         if(mode==2 && mono && mono->held) {
             mono->note=note;mono->sourcePad=sourcePad;mono->velocity=velocity;mono->age=noteClock;
@@ -6176,11 +6236,24 @@ struct ThruInstance : PlaybackEffectsState {
         if (reusingActiveVoice) beginVoiceStealTransition(voice);
         voice.midiExternal=false;voice.midiGain=1;voice.midiTarget={};voice.midiValue={};
         voice.sequence={};voice.sliceCached=false;voice.sliceAudition=false;
-        if (!mode && voice.active && !voice.clipOwned
+        if ((!mode || material) && voice.active && !voice.clipOwned
             && (voice.note != note || voice.sourcePad != sourcePad)) {
             clearPadMappingForVoice(voice);
         }
-        assignVoiceEngine(voice,note);
+        voice.material = {};
+        if (material) {
+            auto& source = voice.material;
+            source.lane = int(selectedLane);
+            source.clip = activeClip;
+            source.project = projectSerial;
+            source.revision = wavesetSourceRevisions[selectedLane];
+            source.legato = materialLegatoEnabled();
+            source.cursor.focus = materialCell;
+            source.cursor.random = 0x4b12a61du + std::uint32_t(materialCell);
+            voice.engineSlot = -1;
+            voice.assignedAlgorithm = int(controls.algorithm);
+            voice.entryVariation = {};
+        } else assignVoiceEngine(voice,note);
         voice.note = note;
         voice.sourcePad = sourcePad;
         voice.velocity = velocity;
@@ -6198,7 +6271,7 @@ struct ThruInstance : PlaybackEffectsState {
             voice.stochasticListenLevel = 0;
             voice.stealPending = false;
             voice.stealFadeRemaining = 0u;
-            voice.panState=voice.entryVariation.pan;voice.pressureToneState={};voice.pressureToneMix=0;voice.pressureToneCoefficient=1;
+            voice.panState=voicePanTarget(voice);voice.pressureToneState={};voice.pressureToneMix=0;voice.pressureToneCoefficient=1;
             voice.gainState = outputGain;
             voice.envelopeSustain = clampValue(
                 ownerControls.ampSustain, 0.0f, 1.0f);
@@ -6213,9 +6286,11 @@ struct ThruInstance : PlaybackEffectsState {
             voice.engine.retrigger(false);
         }
         triggerControlLfos(voice.part);
-        if (settingsForPart(voice.part).stackHold) restoreLiveStackPosition(voice);
-        captureClipNoteOn(note, velocity, sourcePad);
-        if (settingsForPart(voice.part).stackHold) captureClipStackPosition(voice);
+        if (!material) {
+            if (settingsForPart(voice.part).stackHold) restoreLiveStackPosition(voice);
+            captureClipNoteOn(note, velocity, sourcePad);
+            if (settingsForPart(voice.part).stackHold) captureClipStackPosition(voice);
+        }
         updateActiveNote();
     }
 
@@ -6231,7 +6306,7 @@ struct ThruInstance : PlaybackEffectsState {
                 && voice.sourcePad == sourcePad
                 && (!splitEnabled || sourcePad >= 0 || voice.part == midiPart)) {
                 const HeldKey* prior=nullptr;
-                if(monoKeyInput(owner,sourcePad))
+                if(voice.material.lane < 0 && monoKeyInput(owner,sourcePad))
                     for(const auto& held:heldKeys[owner])if(held.note>=0 && monoKeyInput(owner,held.pad)
                         && (!prior || held.age>prior->age))prior=&held;
                 if(prior) {
@@ -6334,8 +6409,9 @@ struct ThruInstance : PlaybackEffectsState {
         if (note < 0) return;
         latchedPadNotes[pad] = -1;
         latchedPadDeadlines[pad] = 0u;
-        padMappedNotes[pad] = -1;
         if (ignorePhysicalRelease) ignorePadRelease[pad] = true;
+        if (releaseMaterialPadGate(static_cast<int>(pad))) return;
+        padMappedNotes[pad] = -1;
         if (!releaseAudioRoll(note, static_cast<int>(pad))) {
             noteOff(note, static_cast<int>(pad));
         }
@@ -6439,7 +6515,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     std::size_t rollDivisionFrames(int padIndex) const
     {
-        const float seconds = 60.0f / std::max(1.0f, tempoBpm)
+        const float seconds = 60.0f / std::max(1.0f, playbackTempoBpm())
             * rollDivisionBeats(padIndex);
         return clampValue<std::size_t>(static_cast<std::size_t>(std::llround(
             seconds * sampleRate)), 1u, rollCapacityFrames);
@@ -6648,6 +6724,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(bankPadOn(hardwareNote-kFirstPadNote,velocity))return;
         if(performancePadOn(hardwareNote-kFirstPadNote)) return;
         if(sliceEditorPadOn(hardwareNote-kFirstPadNote,velocity))return;
+        if(materialPadOn(hardwareNote-kFirstPadNote,velocity))return;
         const int index = hardwareNote - kFirstPadNote;
         if (index < 0 || index >= static_cast<int>(padMappedNotes.size())) return;
         const std::size_t pad = static_cast<std::size_t>(index);
@@ -6702,6 +6779,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(bankPadOff(hardwareNote-kFirstPadNote))return;
         if(performancePadOff(hardwareNote-kFirstPadNote)) return;
         sliceEditorPadOff(hardwareNote-kFirstPadNote);
+        if(materialPadOff(hardwareNote-kFirstPadNote))return;
         const int index = hardwareNote - kFirstPadNote;
         if (index < 0 || index >= static_cast<int>(padMappedNotes.size())) return;
         const std::size_t pad = static_cast<std::size_t>(index);
@@ -6891,6 +6969,11 @@ struct ThruInstance : PlaybackEffectsState {
         const Engine::Controls& recordedControls) const
     {
         Engine::Controls effective = voice.clipOwned ? recordedControls : liveControls;
+        if (voice.material.lane >= 0 && std::size_t(voice.material.lane) != selectedLane) {
+            const auto& program = materialPrograms[voice.material.lane];
+            if (program.initialized)
+                applyMaterialProgram(effective, program, voice.clipOwned ? &materialAutomatedParameters : nullptr);
+        }
         const auto owner = settingsForPart(voice.part);
         if(voice.assignedAlgorithm>=0&&!sequenceMode())effective.algorithm=static_cast<Engine::PlaybackAlgorithm>(voice.assignedAlgorithm);
         effective.tableEditor=tableEditLane(voice.part);
@@ -6942,8 +7025,9 @@ struct ThruInstance : PlaybackEffectsState {
         for(int interval=0;interval<12;++interval)for(std::size_t degree=0;degree<scale.count;++degree)
             if((interval+(voice.note-owner.root)+1320)%12==scale.intervals[degree])effective.textureScaleMask|=static_cast<std::uint16_t>(1u<<interval);
         effective.pulsarSeed = voice.clipOwned ? voice.pulsarSeed : 0u;
-        effective.cutTempoBpm = tempoBpm;
+        effective.cutTempoBpm = playbackTempoBpm();
         effective.cutSwing = tempoSwing;
+        effective.timingWarp=sequenceWarpMap();
         effective.cutVoiceIndex = static_cast<float>(voice.sourcePad >= 0
             ? localPad(voice.sourcePad) : std::max(0, voice.note - owner.root));
         effective.sampleLane = static_cast<float>(voice.variantLane);
@@ -6989,6 +7073,7 @@ struct ThruInstance : PlaybackEffectsState {
         }
         effective.resonNoteReleased = effective.algorithm == Engine::PlaybackAlgorithm::reson
             && voice.envelopeStage == AmpEnvelopeStage::release;
+        applyMaterialVoice(voice, effective);
         return effective;
     }
 
@@ -7022,6 +7107,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     void releaseClipVoices()
     {
+        materialClipPads = {};
         for (auto& voice : voices) {
             if (!voice.clipOwned) continue;
             voice.held = false;
@@ -7092,6 +7178,21 @@ struct ThruInstance : PlaybackEffectsState {
     {
         if (noteIndex >= clip.clipNoteCount) return;
         const ClipNote& event = clip.clipNotes[noteIndex];
+        const bool material = event.materialLane < kLaneCount;
+        if (material && (!materialMode || event.sourcePad >= 32 || !materialMapCurrent(event.materialLane))) return;
+        const int materialCell = material ? s3g_thru_material::gridIndex(event.sourcePad) : -1;
+        if (material && !materialMaps[event.materialLane].arrangement.grid[materialCell].occupied()) return;
+        const auto materialAlgorithm = materialEngineSupported(static_cast<Engine::PlaybackAlgorithm>(event.engineAlgorithm))
+            ? event.engineAlgorithm : static_cast<std::uint8_t>(Engine::PlaybackAlgorithm::sample);
+        if (material && event.materialLegato) for (auto& voice : voices) {
+            if (!voice.active || !voice.held || !voice.clipOwned || !voice.material.legato
+                || voice.material.lane != event.materialLane || voice.assignedAlgorithm != materialAlgorithm) continue;
+            voice.clipNoteIndex = int(noteIndex);
+            voice.sourcePad = event.sourcePad;
+            voice.material.cursor.focus = materialCell;
+            voice.material.cursor.pressure = event.initialPressure;
+            return;
+        }
         const int owner=splitEnabled ? (event.part?event.part-1:partForInput(event.sourcePad<32?event.sourcePad:-1)) : 0;
         if(owner<0||owner>=partCount())return;
         if(bankMode && owner==1) {
@@ -7100,7 +7201,7 @@ struct ThruInstance : PlaybackEffectsState {
                 for(auto& voice:voices)if(voice.clipOwned&&voice.clipNoteIndex==static_cast<int>(noteIndex))initializeMidiVoice(voice,&clip,event.startMs);}
             return;
         }
-        if (event.sourcePad < 32u) {
+        if (!material && event.sourcePad < 32u) {
             float rollMarker = 0.0f;
             float rollGroupMarker = 0.0f;
             const bool hasRollMarker = clipPointAt(clip,
@@ -7122,8 +7223,8 @@ struct ThruInstance : PlaybackEffectsState {
         const auto& ownerControls=splitEnabled?splitClipControls[static_cast<std::size_t>(owner)]:clipControls;
         PlaybackVoice* mono=nullptr;
         const auto settings=settingsForPart(owner);
-        if(monoKeyInput(owner,event.sourcePad<32?event.sourcePad:-1))for(auto& v:voices)
-            if(v.active && v.clipOwned && v.part==owner && monoKeyInput(owner,v.sourcePad)
+        if(!material && monoKeyInput(owner,event.sourcePad<32?event.sourcePad:-1))for(auto& v:voices)
+            if(v.material.lane<0 && v.active && v.clipOwned && v.part==owner && monoKeyInput(owner,v.sourcePad)
                 && (!mono || v.age>mono->age))mono=&v;
         if(settings.voiceMode==2 && mono && mono->held) {
             mono->sliceCached=false;
@@ -7136,8 +7237,21 @@ struct ThruInstance : PlaybackEffectsState {
         if (reusingActiveVoice) beginVoiceStealTransition(voice);
         if (voice.active && !voice.clipOwned) clearPadMappingForVoice(voice);
         voice.sequence={};voice.sliceCached=false;voice.sliceAudition=false;
+        voice.material = {};
         voice.engineSlot=event.engineSlot<8?event.engineSlot:-1;
         voice.assignedAlgorithm=event.engineAlgorithm<Engine::kPlaybackAlgorithmCount?event.engineAlgorithm:-1;
+        if (material) {
+            auto& source = voice.material;
+            source.lane = event.materialLane;
+            source.clip = activeClip;
+            source.project = projectSerial;
+            source.revision = wavesetSourceRevisions[event.materialLane];
+            source.legato = event.materialLegato;
+            source.cursor.focus = materialCell;
+            source.cursor.pressure = event.initialPressure;
+            source.cursor.random = 0x4b12a61du + std::uint32_t(materialCell);
+            voice.assignedAlgorithm = materialAlgorithm;
+        }
         voice.entryVariation=event.engineVariation;voice.pressureTarget=event.initialPressure;voice.pressureState=0;voice.pressureBrakeHeld=false;
         voice.note = event.note;
         voice.sourcePad = event.sourcePad < 32u
@@ -7156,7 +7270,7 @@ struct ThruInstance : PlaybackEffectsState {
             voice.stealPending = false;
             voice.stealFadeRemaining = 0u;
             voice.gainState = clipOutputGain;
-            voice.panState=voice.entryVariation.pan;voice.pressureToneState={};voice.pressureToneMix=0;voice.pressureToneCoefficient=1;
+            voice.panState=voicePanTarget(voice);voice.pressureToneState={};voice.pressureToneMix=0;voice.pressureToneCoefficient=1;
             voice.envelopeSustain = clampValue(
                 ownerControls.ampSustain, 0.0f, 1.0f);
         }
@@ -7214,7 +7328,9 @@ struct ThruInstance : PlaybackEffectsState {
             if(composerReleaseAges[protectedIndex]==voice.age)continue;
             const auto settings=settingsForPart(voice.part);
             const auto* clip=activeClipSlot();int prior=-1;std::uint32_t newest=0xffffffffu;
-            if(monoKeyInput(voice.part,voice.sourcePad) && voice.bankAsset<0 && clip && noteIndex<clip->clipNoteCount) {
+            const bool material = voice.material.lane >= 0;
+            const bool legato = material ? voice.material.legato : monoKeyInput(voice.part,voice.sourcePad);
+            if(legato && voice.bankAsset<0 && clip && noteIndex<clip->clipNoteCount) {
                 const auto duration=std::max(kClipMinimumDurationMs,clip->clipDurationMs);
                 const auto& released=clip->clipNotes[noteIndex];
                 const auto end=static_cast<std::uint32_t>((static_cast<std::uint64_t>(released.startMs)+released.durationMs)%duration);
@@ -7223,16 +7339,24 @@ struct ThruInstance : PlaybackEffectsState {
                     const auto& candidate=clip->clipNotes[i];
                     const int owner=splitEnabled?(candidate.part?candidate.part-1:partForInput(candidate.sourcePad<32?candidate.sourcePad:-1)):0;
                     const auto elapsed=(end+duration-candidate.startMs)%duration;
-                    if(owner==voice.part && monoKeyInput(owner,candidate.sourcePad<32?candidate.sourcePad:-1)
-                        && elapsed>0 && elapsed<candidate.durationMs && elapsed<newest) {
+                    const bool sameVoice = material
+                        ? candidate.materialLegato && candidate.materialLane == voice.material.lane
+                            && candidate.engineAlgorithm == released.engineAlgorithm
+                        : candidate.materialLane >= kLaneCount && owner==voice.part
+                            && monoKeyInput(owner,candidate.sourcePad<32?candidate.sourcePad:-1);
+                    if(sameVoice && elapsed>0 && elapsed<candidate.durationMs && elapsed<newest) {
                         newest=elapsed;prior=static_cast<int>(i);
                     }
                 }
             }
             if(prior>=0) {
-                if(settings.voiceMode==1)beginVoiceStealTransition(voice);
+                if(!material && settings.voiceMode==1)beginVoiceStealTransition(voice);
                 voice.sliceCached=false;
                 const auto& key=clip->clipNotes[prior];voice.note=key.note;
+                if (material) {
+                    voice.material.cursor.focus = s3g_thru_material::gridIndex(key.sourcePad);
+                    voice.material.cursor.pressure = key.initialPressure;
+                }
                 if(settings.voiceMode==1)voice.pulsarSeed=recordedPulsarSeed(*clip,key,voice.part,pulsarClipCycle);
                 voice.sourcePad=key.sourcePad<32?key.sourcePad:-1;voice.velocity=key.velocity;voice.clipNoteIndex=prior;
                 const auto values=voice.midiValue;initializeMidiVoice(voice,clip,clipPositionMs);voice.midiValue=values;
@@ -7258,10 +7382,20 @@ struct ThruInstance : PlaybackEffectsState {
     {
         const std::uint32_t duration = std::max<std::uint32_t>(
             kClipMinimumDurationMs, clip.clipDurationMs);
+        // Reuse the release pass to build the gate display for all lanes.
+        // Legato may reuse one audio voice for several overlapping pad gates.
+        const bool material = materialMode && clip.materialMode;
+        if (material) materialClipPads = {};
         // Releases precede attacks at the same loop position, so a note that
         // fills the complete loop retriggers cleanly at the seam.
         for (std::size_t index = 0u; index < clip.clipNoteCount; ++index) {
             const ClipNote& note = clip.clipNotes[index];
+            if (material && note.materialLane < kLaneCount && note.sourcePad < 32) {
+                double elapsed = to - note.startMs;
+                if (elapsed < 0 && pulsarClipCycle > 0) elapsed += duration;
+                if (elapsed >= 0 && elapsed < std::min(note.durationMs, duration))
+                    materialClipPads[note.materialLane] |= std::uint32_t{1} << note.sourcePad;
+            }
             const std::uint32_t end = static_cast<std::uint32_t>(
                 (static_cast<std::uint64_t>(note.startMs)
                     + std::min(note.durationMs, duration)) % duration);
@@ -7306,6 +7440,7 @@ struct ThruInstance : PlaybackEffectsState {
     void applyClipCurves(const ClipSlot& clip, double position)
     {
         if(layersLive.active)applyLayersCurves(clip,position);
+        if (materialMode) materialAutomatedParameters.reset();
         clipControls = controls;
         clipControls.laneScanPaused = false;
         for(int p=0;p<4;++p)splitClipControls[p]=liveControlsForPart(p);
@@ -7325,7 +7460,7 @@ struct ThruInstance : PlaybackEffectsState {
                                 position,false,algorithm))
                 applyLockedValue(splitClipControls[part],clipOutputGain,parameter,algorithm);
         }
-        for (std::size_t lane = 0u; lane < kClipCurveLaneCount; ++lane) {
+        for (std::size_t lane = 0u; lane < kClipTimingOffset; ++lane) {
             if(clip.clipPointCounts[lane]==0 || composerTouched.test(lane))continue;
             float value = 0.0f;
             if(lane>=kClipSourceOffset){
@@ -7444,6 +7579,7 @@ struct ThruInstance : PlaybackEffectsState {
                 continue;
             }
             if (lane < kLockParameterCount) {
+                if (materialMode) materialAutomatedParameters.set(lane);
                 applyLockedValue(clipControls, clipOutputGain, lane, value);
             } else if (lane < kClipStackPositionLaneOffset) {
                 const int pad = static_cast<int>(
@@ -7451,9 +7587,13 @@ struct ThruInstance : PlaybackEffectsState {
                 for (auto& voice : voices) {
                     if (voice.active && voice.clipOwned
                         && voice.sourcePad == pad) {
-                        voice.pressureTarget=clampValue(value,0.0f,1.0f);
-                        voice.laneOffset = clampValue(value, 0.0f, 1.0f);
-                        voice.cutLanePressure = voice.laneOffset;
+                        if (voice.material.lane >= 0)
+                            voice.material.cursor.pressure = clampValue(value,0.0f,1.0f);
+                        else {
+                            voice.pressureTarget=clampValue(value,0.0f,1.0f);
+                            voice.laneOffset = clampValue(value, 0.0f, 1.0f);
+                            voice.cutLanePressure = voice.laneOffset;
+                        }
                     }
                 }
             } else if (lane < kClipStackHoldLane) {
@@ -7533,6 +7673,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(sequenceMode()&&overdub)refreshSequencePlayback();
         invalidateSequenceRecipePlayback();
         clipRecording = true;
+        beginTimingRecording();
         capturePerformanceInitialState();
         seedControlLfoRecording();
         seedTableRecording();
@@ -7545,11 +7686,12 @@ struct ThruInstance : PlaybackEffectsState {
             captureClipPoint(ClipPointType::stackHold, 0u, -1,
                              stackScanPaused ? 1.0f : 0.0f);
         }
+        if (materialMode) captureHeldMaterial();
         // A performance may already be underway when Record is pressed. Seed
         // those held free-play voices at the record origin/current overdub
         // phase so their later note-offs close valid captured notes.
         for (const auto& voice : voices) {
-            if (!voice.active || !voice.held || voice.sliceAudition) continue;
+            if (!voice.active || !voice.held || voice.sliceAudition || voice.material.lane >= 0) continue;
             if (!voice.clipOwned) {
                 if(!monoKeyInput(voice.part,voice.sourcePad) || voice.bankAsset>=0)
                     captureClipNoteOn(voice.note, voice.velocity, voice.sourcePad, voice.part);
@@ -7609,13 +7751,13 @@ struct ThruInstance : PlaybackEffectsState {
         if (clipReplacing
             || clip->clipDurationMs < kClipMinimumDurationMs) {
             clip->clipDurationMs = static_cast<std::uint32_t>(clampValue(
-                captureElapsedMs(),
+                clipCaptureAbsoluteMs(),
                 static_cast<double>(kClipMinimumDurationMs),
                 static_cast<double>(kClipMaximumDurationMs)));
-            clip->recordedTempoBpm = tempoBpm;
+            clip->recordedTempoBpm = timingRecordReferenceBpm;
             clip->recordedBeats = static_cast<float>(
                 static_cast<double>(clip->clipDurationMs)
-                * static_cast<double>(tempoBpm) / 60000.0);
+                * static_cast<double>(timingRecordReferenceBpm) / 60000.0);
         }
         const std::uint32_t duration = clip->clipDurationMs;
         for (std::size_t index = 0u; index < clip->clipNoteCount; ++index) {
@@ -7880,8 +8022,10 @@ struct ThruInstance : PlaybackEffectsState {
             }
             return;
         }
+        resolveSharedTiming();
         applyClipCurves(*clip, clipPositionMs);
         if (clipNeedsStart) {
+            if (materialMode && !materialMapsReadyForPlayback()) return;
             processClipEvents(*clip, 0.0, 0.0, true);
             clipNeedsStart = false;
         }
@@ -7894,7 +8038,7 @@ struct ThruInstance : PlaybackEffectsState {
         const double previousBeat = transportBeats;
         if(!midiSyncSource||!midiClockStopped)transportBeats += static_cast<double>(frames)
             / static_cast<double>(std::max(1.0f, sampleRate))
-            * static_cast<double>(tempoBpm) / 60.0;
+            * static_cast<double>(playbackTempoBpm()) / 60.0;
         if (clipLaunchPending) {
             const double quantum = launchQuantize == LaunchQuantize::bar
                 ? 4.0 : 1.0;
@@ -7906,10 +8050,11 @@ struct ThruInstance : PlaybackEffectsState {
             }
         }
         if (clipRecording && clipReplacing
-            && captureElapsedMs() >= static_cast<double>(kClipMaximumDurationMs)) {
+            && (captureElapsedMs() >= static_cast<double>(kClipMaximumDurationMs)||clipCaptureAbsoluteMs()>=kClipMaximumDurationMs)) {
             clipFinishPending = true;
         }
-        if (!clipPlaying) return;
+        if(clipRecording&&clipReplacing){const double rate=timingRecordBeatSync?playbackTempoBpm()/std::max(1.f,timingRecordReferenceBpm):1.;clipAbsolutePositionMs+=double(frames)*1000./sampleRate*rate;}
+        if (!clipPlaying || (materialMode && clipNeedsStart)) return;
         ClipSlot* clip = activeClipSlot();
         if (!clip || !clip->clipRecorded || clip->clipDurationMs < kClipMinimumDurationMs) {
             if(chainLaunchBank>=0 || (chainEnabled && (chainLaunchingFirst || chainAdvanceRequested)))advanceClipChain();
@@ -7920,21 +8065,27 @@ struct ThruInstance : PlaybackEffectsState {
             static_cast<double>(clip->clipRate), 0.25, 4.0);
         if (clip->timingMode == ClipTimingMode::beatSync
             && clip->recordedTempoBpm > 0.0f) {
-            rate *= static_cast<double>(tempoBpm)
+            rate *= static_cast<double>(playbackTempoBpm())
                 / static_cast<double>(clip->recordedTempoBpm);
         }
         const double advance = static_cast<double>(frames) * 1000.0
             / static_cast<double>(std::max(1.0f, sampleRate)) * rate;
         const double previous = clipPositionMs;
-        double next = previous + advance;
-        clipAbsolutePositionMs += advance;
+        // Advance in physical time, then resolve the authored/grooved timeline.
+        // Keeping clipPositionMs musical also keeps gestures and note releases
+        // aligned, with no edits to stored points or the audio playback rate.
+        double next = clipSwingTime(*clip, previous, false) + advance;
         if (next < duration) {
+            next = clipSwingTime(*clip, next, true);
+            clipAbsolutePositionMs += next - previous;
             processClipEvents(*clip, previous, next);
             clipPositionMs = next;
             return;
         }
+        const double remainder=clipSwingTime(*clip,std::fmod(next,duration),true);
+        clipAbsolutePositionMs += std::floor(next / duration) * duration - previous + remainder;
         processClipEvents(*clip, previous, duration);
-        patternBoundaryPosition=std::fmod(next,duration);
+        patternBoundaryPosition=remainder;
         const int beforeClip = activeClip;
         const auto beforeLaunch=clipLaunchSerial;
         if (chainLaunchBank>=0 || (chainEnabled && firstEnabledChainSlot() >= 0)) {
@@ -7963,7 +8114,7 @@ struct ThruInstance : PlaybackEffectsState {
             return;
         }
         ++pulsarClipCycle;
-        next = std::fmod(next, duration);
+        next = remainder;
         clipPositionMs = next;
         processClipEvents(*clip, 0.0, next, true);
     }
@@ -8395,6 +8546,9 @@ struct ThruInstance : PlaybackEffectsState {
         clipPrepareState.store(static_cast<int>(ClipPrepareState::idle),
                                   std::memory_order_release);
         activateStoredClip(target, false);++clipLaunchSerial;
+        if (materialMode) for (std::size_t lane=0;lane<kLaneCount;++lane)
+            if (engine.laneLoaded(lane)) materialMaps[lane] = {preparedMaterial[lane],
+                wavesetSourceRevisions[lane], activeClip, projectSerial, true, false};
         for(std::size_t lane=0;lane<kLaneCount;++lane)
             if(preparedWavesetBanks[lane])preparedWavesetBanks[lane]->revision=wavesetSourceRevisions[lane];
         wavesetWorker.exchangePreparedBanks(preparedWavesetBanks);
@@ -8969,8 +9123,12 @@ struct ThruInstance : PlaybackEffectsState {
             case 19: controls.cutLaneAdvance = static_cast<Engine::CutLaneAdvance>(midiChoice(value, 7)); break;
             case 23: setManualStackStart(midiRange(value,0.0f,splitEnabled&&!sharedDual?1.0f:3.0f)); break;
             case 24: controls.laneCycles = midiRange(value, 0.125f, 16.0f); break;
-            case 25: controls.algorithm = static_cast<Engine::PlaybackAlgorithm>(
-                midiChoice(value, static_cast<int>(Engine::kPlaybackAlgorithmCount))); break;
+            case 25: {
+                const auto algorithm = static_cast<Engine::PlaybackAlgorithm>(
+                    midiChoice(value, static_cast<int>(Engine::kPlaybackAlgorithmCount)));
+                if (allowAlgorithmChange(algorithm)) controls.algorithm = algorithm;
+                break;
+            }
             case 26: controls.join = midiUnit(value); break;
             case 27: outputGain = midiRange(value, 0.0f, 2.0f); break;
             case 28: controls.motion = static_cast<Engine::MotionMode>(
@@ -9001,8 +9159,11 @@ struct ThruInstance : PlaybackEffectsState {
             case 46: pressureMode = value >= 64 ? 1 : 0; break;
             case 47: rootNote = static_cast<int>(std::lround(midiRange(value, 24.0f, 96.0f))); break;
             case 48:
-                if (!audioRecording()) selectedLane = static_cast<std::size_t>(
-                    midiChoice(value, static_cast<int>(kLaneCount)));
+                if (!audioRecording()) {
+                    const auto lane = static_cast<std::size_t>(midiChoice(value, static_cast<int>(kLaneCount)));
+                    if (materialMode) selectMaterialLane(lane);
+                    else selectedLane = lane;
+                }
                 break;
             case 49:
                 if (!audioRecording() && !partCapturePublishing) recordSource = value >= 64 ? 1 : 0;
@@ -9016,8 +9177,8 @@ struct ThruInstance : PlaybackEffectsState {
             case 53:
                 if (value >= 64) clearSelectedLane();
                 break;
-            case 54: tempoBpm = midiRange(value, 1.0f, 999.0f); break;
-            case 55: tempoSwing = midiRange(value, 50.0f, 75.0f) / 100.0f; break;
+            case 54: setTimingBpm(midiRange(value, 1.0f, 999.0f)); break;
+            case 55: setTimingSwing(midiRange(value, 50.0f, 75.0f) / 100.0f); break;
             case 56: setClipPlaying(value >= 64); break;
             case 57: if (value >= 64) restoreUndo(); break;
             case 58: if (value >= 64) clearChainEntry(chainEditSlot); break;
@@ -9101,7 +9262,7 @@ struct ThruInstance : PlaybackEffectsState {
             case 109: controls.sampleRegionMode = static_cast<Engine::RegionMode>(
                 midiChoice(value, static_cast<int>(Engine::kRegionModeCount))); break;
             case 110: controls.sampleRegionCount = 1.0f + static_cast<float>(
-                midiChoice(value, 64)); break;
+                midiChoice(value, 128)); break;
             case 111: padMode = static_cast<PadMode>(midiChoice(value, 4)); break;
             case 112: laneVariation = static_cast<LaneVariation>(
                 midiChoice(value, 5)); break;
@@ -9552,6 +9713,7 @@ struct ThruInstance : PlaybackEffectsState {
     void render(int16_t* interleaved, int frames, float* rawStereo = nullptr)
     {
         if ((!interleaved && !rawStereo) || frames <= 0) return;
+        if(projectApplying){serviceProjectApply();if(interleaved)std::fill_n(interleaved,frames*2,0);if(rawStereo)std::fill_n(rawStereo,frames*2,0);return;}
         renderProfileActive=true;renderAudioStarted=false;
         beginRenderProfile();
         captureMidiInbox();
@@ -9561,6 +9723,7 @@ struct ThruInstance : PlaybackEffectsState {
             serviceLiveCapture();serviceSynth();serviceSampleLoad();serviceClipSourceQueue();serviceBackgroundWork();
             serviceWavesetAnalysis();serviceSpectralAnalysis();
         }
+        if(projectApplying){if(interleaved)std::fill_n(interleaved,frames*2,0);if(rawStereo)std::fill_n(rawStereo,frames*2,0);renderProfileActive=false;return;}
         markRenderProfile(0);
         if(!patternRenderOnly)serviceDeferredPatternLaunch();
         const int16_t* audioInput = nullptr;
@@ -9598,6 +9761,7 @@ struct ThruInstance : PlaybackEffectsState {
             }
             servicePadHoldDeadlines();
             serviceMidiClock();
+            resolveSharedTiming();
             serviceClipBeforeBlock();
             if(!patternRenderOnly && patternWarmup && !patternLookaheadFrames) {
                 markRenderProfile(1);
@@ -9625,7 +9789,7 @@ struct ThruInstance : PlaybackEffectsState {
             markRenderProfile(1);
             prepareLiveInput(count);
             advanceControlLfos(count);
-            bool completedResonVoice = false;
+            bool completedVoice = false;
             for (auto& voice : voices) {
                 // Inactive voices have no envelope or playback state to
                 // advance. Processing all eight dormant engines multiplied
@@ -9641,17 +9805,24 @@ struct ThruInstance : PlaybackEffectsState {
                     ? voice.stealControls
                     : effectiveControls(voice,splitEnabled ? partSnapshots[static_cast<std::size_t>(voice.part)] : liveControlSnapshot,
                         splitEnabled ? splitClipControls[static_cast<std::size_t>(voice.part)] : clipControlSnapshot);
-                if(!stealingVoice)prepareSliceVoice(voice,effective);
+                auto& material = stealingVoice ? voice.materialTail : voice.material;
+                const bool materialReady = attachMaterialSource(material, effective, !stealingVoice && voice.held);
+                if (!stealingVoice && material.lane < 0) prepareSliceVoice(voice,effective);
+                if (!materialReady && !stealingVoice) beginSourceTransitionTail();
                 prepareEventRegionViews(effective);
                 prepareLiveVoice(voice,effective);
                 const bool spentReson = voice.bankAsset < 0 && effective.algorithm == Engine::PlaybackAlgorithm::reson
                     && voice.engine.resonNoteFinished();
                 // Silent synthesis may sleep, but lane adoption/removal still
                 // needs the engine's bounded maintenance fade to advance.
-                if (spentReson && !voice.engine.laneTransitionActive()) for (auto& channel : voice.output) channel.fill(0);
+                if (!materialReady || (spentReson && !voice.engine.laneTransitionActive()))
+                    for (auto& channel : voice.output) channel.fill(0);
                 else if(voice.bankAsset>=0)renderBankVoice(voice,count,effective);
                 else voice.engine.process(silentInputPointers.data(),voice.outputPointers.data(),count,effective);
                 if (!voice.active) continue;
+                const bool materialFinished = !stealingVoice && material.lane >= 0
+                    && (!materialReady || (effective.algorithm == Engine::PlaybackAlgorithm::sample
+                        && voice.engine.sampleReaderDone()));
                 const bool resonFinished = voice.bankAsset < 0 && effective.algorithm == Engine::PlaybackAlgorithm::reson
                     && voice.engine.resonNoteFinished();
                 if (!stealingVoice && settingsForPart(voice.part).stackHold && !voice.clipOwned && voice.engine.cutupsHasLaneSelection()) {
@@ -9664,6 +9835,7 @@ struct ThruInstance : PlaybackEffectsState {
                 const float voiceGain = stealingVoice
                     ? voice.stealOutputGain
                     : controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain;
+                const float panTarget=stealingVoice?voice.stealPan:voicePanTarget(voice);
                 const float tone=stealingVoice?voice.stealTone:voiceToneAmount(voice);
                 const float toneCoefficient=tone>0?1-std::exp(-6.28318530718f*(20000.f*std::pow(.04f,tone))/sampleRate):1;
                 float listenEnergy = 0;
@@ -9693,9 +9865,12 @@ struct ThruInstance : PlaybackEffectsState {
                         left+=(voice.pressureToneState[0]-left)*voice.pressureToneMix;right+=(voice.pressureToneState[1]-right)*voice.pressureToneMix;
                         if(tone==0&&voice.pressureToneMix<1e-6f){voice.pressureToneMix=0;voice.pressureToneCoefficient=1;}
                     } else voice.pressureToneState={left,right};
-                    voice.panState+=((stealingVoice?voice.stealPan:voice.entryVariation.pan)-voice.panState)*gainControlSlew;
+                    voice.panState+=(panTarget-voice.panState)*gainControlSlew;
                     const float pan=clampValue(voice.panState,-1.0f,1.0f);
-                    if(pan>=0){right=right*(1-.5f*pan)+left*.5f*pan;left*=1-pan;}
+                    if (material.lane >= 0) {
+                        left *= s3g_thru_sequence::stereoBalanceGain(pan,0);
+                        right *= s3g_thru_sequence::stereoBalanceGain(pan,1);
+                    } else if(pan>=0){right=right*(1-.5f*pan)+left*.5f*pan;left*=1-pan;}
                     else {left=left*(1+.5f*pan)-right*.5f*pan;right*=1+pan;}
                     const float listenLeft = left * audibleEnvelope, listenRight = right * audibleEnvelope;
                     auto& listenBus = stochasticListenBus[voice.part];
@@ -9714,7 +9889,7 @@ struct ThruInstance : PlaybackEffectsState {
                     }
                     // A terminal HIT is silent even if its key is still held.
                     // Keep key/list ownership, without attenuating other notes.
-                    if (!resonFinished) {
+                    if (!resonFinished && !materialFinished) {
                         if (splitEnabled) splitEnvelopePower[voice.part][frame] += audibleEnvelope * audibleEnvelope;
                         else voiceEnvelopePower[frame] += audibleEnvelope * audibleEnvelope;
                     }
@@ -9730,7 +9905,17 @@ struct ThruInstance : PlaybackEffectsState {
                     // shared insert/reverb/delay tails continue independently.
                     voice.held = false;
                     voice.envelopeStage = AmpEnvelopeStage::idle;
-                    completedResonVoice = true;
+                    completedVoice = true;
+                }
+                if (materialFinished) {
+                    if (!voice.clipOwned && voice.material.legato) clearMaterialTouches();
+                    if (!voice.clipOwned) {
+                        clearPadMappingForVoice(voice);
+                        if (voice.sourcePad >= 0) heldKeys[0][128 + voice.sourcePad] = {};
+                    }
+                    voice.held = false;
+                    voice.envelopeStage = AmpEnvelopeStage::idle;
+                    completedVoice = true;
                 }
                 if (!voice.stealPending && !voice.held
                     && voice.envelopeStage == AmpEnvelopeStage::idle) {
@@ -9748,7 +9933,7 @@ struct ThruInstance : PlaybackEffectsState {
                 }
             }
 
-            if (completedResonVoice) updateActiveNote();
+            if (completedVoice) updateActiveNote();
             captureTableScopes(count);
             markRenderProfile(2);
             for(int part=0;part<4;++part) {
@@ -9880,7 +10065,7 @@ struct ThruInstance : PlaybackEffectsState {
             applyPerformanceSends(effectControlSnapshot);
             if(!splitEnabled)applyControlLfoControls(effectControlSnapshot,0,s3g_thru_lfo::Domain::insert);
             applyControlLfoControls(effectControlSnapshot,4,s3g_thru_lfo::Domain::shared);
-            if(layersLive.active)layersRack.process(count,voiceMix,clipPlaying?layersRecorded:layersLive,{tempoBpm,transportBeats,clipPositionMs,clipLaunchSerial,clipPlaying,true},controlLfoLayerOffset());
+            if(layersLive.active)layersRack.process(count,voiceMix,clipPlaying?layersRecorded:layersLive,{playbackTempoBpm(),transportBeats,clipPositionMs,clipLaunchSerial,clipPlaying,true},controlLfoLayerOffset());
             else processEffects(count, effectControlSnapshot);
             for(std::size_t frame=0;frame<count;++frame)
                 for(std::size_t ch=0;ch<2;++ch)voiceMix[ch][frame]+=directPreview[ch][frame];
@@ -10072,7 +10257,7 @@ struct ThruInstance : PlaybackEffectsState {
         if (!file) return false;
         const char magic[8] { 'S', '3', 'G', 'T', 'H', 'R', '3', '\0' };
         bool ok = writeBytes(file, magic, sizeof(magic))
-            && writeU32(file, 64u)
+            && writeU32(file, 72u)
             && writeU64(file, snapshot ? snapshot->generation : persistenceGeneration)
             && writeF32(file, snapshot ? snapshot->tempo : tempoBpm)
             && writeF32(file, snapshot ? snapshot->swing : tempoSwing)
@@ -10122,7 +10307,8 @@ struct ThruInstance : PlaybackEffectsState {
                     && writeU32(file, note.durationMs)
                     && writeU32(file, note.note)
                     && writeU32(file, note.velocity)
-                    && writeU32(file, note.sourcePad)
+                    && writeU32(file, std::uint32_t(note.sourcePad) | (note.materialLane < kLaneCount
+                        ? ((std::uint32_t(note.materialLane) + 1u) << 8u) | (note.materialLegato ? 0x10000u : 0u) : 0u))
                     && writeU32(file,static_cast<std::uint32_t>(note.take)|(static_cast<std::uint32_t>(note.part)<<8u)
                         |(note.engineSlot<8?(static_cast<std::uint32_t>(note.engineSlot+1)<<16u):0u)
                         |(note.engineAlgorithm<Engine::kPlaybackAlgorithmCount?(static_cast<std::uint32_t>(note.engineAlgorithm+1)<<24u):0u));
@@ -10139,7 +10325,7 @@ struct ThruInstance : PlaybackEffectsState {
             }
         }
         ok = ok && writeSplitExtension(file,savedClips) && writeStackPaths(file,savedClips) && writeChainBanks(file,savedBanks,savedBank) && writeChainPlaybackState(file,snapshot?snapshot->chainPlayBank:chainPlayBank) && writeNewEngineParameters(file,savedClips) && writeVoiceEngineExtension(file,savedClips) && writeVoicePlayExtension(file,savedClips) && writeStochasticParameters(file,savedClips) && writePulsarParameters(file,savedClips) && writePriorityParameters(file,savedClips) && writeBankExtension(file,savedClips) && writeBankPadExtension(file,savedClips) && writeSliceExtension(file,savedClips) && writeLayersExtension(file,savedClips) && writeSequenceExtension(file,savedClips) && writeSequenceMixExtension(file,savedClips) && writeSequenceCycleExtension(file,savedClips) && writeSplitLanePreferences(file,savedClips) && writePulsarSeeds(file,savedClips) && writeSequenceTypes(file,savedClips) && writeSequenceDirections(file,savedClips) && writeSequenceShifts(file,savedClips) && writeSequencePaths(file,savedClips) && writeControlLfos(file,savedClips) && writePooledLfos(file,savedClips) && writeLfoAutoExtension(file,savedClips) && writeTableExtension(file,savedClips) && writeSequenceSoundLocks(file,savedClips) && writeScannedExtension(file,savedClips) && writeScannedHitExtension(file,savedClips) && writeScannedAmpExtension(file,savedClips) && writeFmExtension(file,savedClips) && writeFmExtraExtension(file,savedClips) && writeNoiseExtension(file,savedClips) && writeResonExtension(file,savedClips) && writePartialsExtension(file,savedClips) && writeLowformExtension(file,savedClips) && writeResonDensityExtension(file,savedClips);
-        if(ok)ok=writeTouchExtension(file,savedClips)&&writeSourcePrograms(file,savedClips)&&writeEventRegionParameters(file,savedClips);
+        if(ok)ok=writeTouchExtension(file,savedClips)&&writeSourcePrograms(file,savedClips)&&writeEventRegionParameters(file,savedClips)&&writeTimingWarps(file,savedClips)&&writeMaterialModes(file,savedClips)&&writeMaterialSettings(file,savedClips)&&writeMaterialPrograms(file,savedClips);
         const bool closed = std::fclose(file) == 0;
         ok = ok && closed && appendFileChecksum(temporary.data());
         if (!ok || (!stageOnly && !replaceFileWithBackup(temporary.data(), path.data()))) {
@@ -10151,6 +10337,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     bool writeMetadataFiles(const PersistenceSnapshot* snapshot = nullptr)
     {
+        if(projectLoadBlocked&&(!snapshot||!snapshot->directory[0]||std::strcmp(snapshot->directory.data(),moduleDirectory.data())==0))return false;
         if (!snapshot) {
             const auto generation = reservePersistenceGeneration();
             if (generation == 0u) return false;
@@ -10182,10 +10369,12 @@ struct ThruInstance : PlaybackEffectsState {
             ||!s3g_thru_storage::syncParent(state.data())))return false;
         // Persist each namespace boundary before the next one. The previous
         // pair is durable before either new primary can become authoritative.
-        return s3g_thru_storage::rename(clipTemp.data(),clips.data())
+        const bool published=s3g_thru_storage::rename(clipTemp.data(),clips.data())
             &&s3g_thru_storage::syncParent(clips.data())
             &&s3g_thru_storage::rename(stateTemp.data(),state.data())
             &&s3g_thru_storage::syncParent(state.data());
+        if(published)autoSnapshotProject(snapshot);
+        return published;
     }
 
     bool clipFileGeneration(const char* path, std::uint64_t& generation) const
@@ -10203,7 +10392,7 @@ struct ThruInstance : PlaybackEffectsState {
             && (version == 1u || version == 2u || version == 3u
                 || version == 4u || version == 5u || version == 6u
                 || version == 7u || version == 8u || version == 9u
-                || version == 10u || version == 11u || version == 12u || version == 13u || version == 14u || version==15u || version==16u || version==17u || version==18u || version==19u || version==20u || version==21u || version==22u || version==23u || version==24u || version==25u || version==26u || version==27u || version==28u || version==29u || version==30u || version==31u || version==32u || version==33u || version==34u || version==35u || version==36u || version==37u || version==38u || version==39u || version==40u || version==41u || version==42u || version==43u || version==44u || version==45u || version==46u || version==47u || version==48u || version==49u || version==50u || version==51u || version==52u || version==53u || version==54u || version==55u || version==56u || version==57u || version==58u || version==59u || version==60u || version==61u || version==62u || version==63u || version==64u)
+                || version == 10u || version == 11u || version == 12u || version == 13u || version == 14u || version==15u || version==16u || version==17u || version==18u || version==19u || version==20u || version==21u || version==22u || version==23u || version==24u || version==25u || version==26u || version==27u || version==28u || version==29u || version==30u || version==31u || version==32u || version==33u || version==34u || version==35u || version==36u || version==37u || version==38u || version==39u || version==40u || version==41u || version==42u || version==43u || version==44u || version==45u || version==46u || version==47u || version==48u || version==49u || version==50u || version==51u || version==52u || version==53u || version==54u || version==55u || version==56u || version==57u || version==58u || version==59u || version==60u || version==61u || version==62u || version==63u || version==64u || version==65u || version==66u || version==67u || version==68u || version==69u || version==70u || version==71u || version==72u)
             && readU64(file, generation) && generation != 0u;
         std::fclose(file);
         return ok;
@@ -10240,7 +10429,7 @@ struct ThruInstance : PlaybackEffectsState {
             && (version == 1u || version == 2u || version == 3u
                 || version == 4u || version == 5u || version == 6u
                 || version == 7u || version == 8u || version == 9u
-                || version == 10u || version == 11u || version == 12u || version == 13u || version == 14u || version==15u || version==16u || version==17u || version==18u || version==19u || version==20u || version==21u || version==22u || version==23u || version==24u || version==25u || version==26u || version==27u || version==28u || version==29u || version==30u || version==31u || version==32u || version==33u || version==34u || version==35u || version==36u || version==37u || version==38u || version==39u || version==40u || version==41u || version==42u || version==43u || version==44u || version==45u || version==46u || version==47u || version==48u || version==49u || version==50u || version==51u || version==52u || version==53u || version==54u || version==55u || version==56u || version==57u || version==58u || version==59u || version==60u || version==61u || version==62u || version==63u || version==64u)
+                || version == 10u || version == 11u || version == 12u || version == 13u || version == 14u || version==15u || version==16u || version==17u || version==18u || version==19u || version==20u || version==21u || version==22u || version==23u || version==24u || version==25u || version==26u || version==27u || version==28u || version==29u || version==30u || version==31u || version==32u || version==33u || version==34u || version==35u || version==36u || version==37u || version==38u || version==39u || version==40u || version==41u || version==42u || version==43u || version==44u || version==45u || version==46u || version==47u || version==48u || version==49u || version==50u || version==51u || version==52u || version==53u || version==54u || version==55u || version==56u || version==57u || version==58u || version==59u || version==60u || version==61u || version==62u || version==63u || version==64u || version==65u || version==66u || version==67u || version==68u || version==69u || version==70u || version==71u || version==72u)
             && readU64(file, loadedGeneration)
             && loadedGeneration != 0u
             && (expectedGeneration == kAnyPersistenceGeneration
@@ -10378,6 +10567,14 @@ struct ThruInstance : PlaybackEffectsState {
                         clampValue(pitch, 0u, 127u));
                     note.velocity = static_cast<std::uint8_t>(
                         clampValue(velocity, 1u, 127u));
+                    if (version >= 70u && sourcePad >= 256u) {
+                        const auto lane = (sourcePad >> 8u) & 255u;
+                        ok = ok && lane >= 1u && lane <= kLaneCount && (sourcePad & 255u) < 32u
+                            && sourcePad < 0x20000u;
+                        note.materialLane = static_cast<std::uint8_t>(lane - 1u);
+                        note.materialLegato = (sourcePad & 0x10000u) != 0;
+                        sourcePad &= 255u;
+                    }
                     note.sourcePad = static_cast<std::uint8_t>(
                         sourcePad < 32u ? sourcePad : 255u);
                     note.take = static_cast<std::uint8_t>(take&255u);
@@ -10399,7 +10596,8 @@ struct ThruInstance : PlaybackEffectsState {
                         && (version < 2u || readU32(file, take))
                         && parameter < kLockParameterCount
                         && type <= static_cast<std::uint32_t>(
-                            version>=63u?ClipPointType::sourceParameter:version>=61u?ClipPointType::resonDensity:version>=60u?ClipPointType::lowformParameter:version>=59u?ClipPointType::partialsParameter:version>=58u?ClipPointType::resonParameter:version>=57u?ClipPointType::noiseParameter:version>=55u?ClipPointType::fmParameter:version>=52u?ClipPointType::scannedParameter:version>=50u?ClipPointType::tableParameter:version>=48u?ClipPointType::pooledLfo:version>=47u?ClipPointType::controlLfo:version>=44u?ClipPointType::sequenceRecipe:version>=38u?ClipPointType::sequenceLane:version>=37u?ClipPointType::layersBaseline:version>=35u?ClipPointType::midiExpression:version>=25u?ClipPointType::notePressure:version>=17u?ClipPointType::stackPath:version>=16u?ClipPointType::performance:ClipPointType::partHold)
+                            version>=66u?ClipPointType::timing:version>=63u?ClipPointType::sourceParameter:version>=61u?ClipPointType::resonDensity:version>=60u?ClipPointType::lowformParameter:version>=59u?ClipPointType::partialsParameter:version>=58u?ClipPointType::resonParameter:version>=57u?ClipPointType::noiseParameter:version>=55u?ClipPointType::fmParameter:version>=52u?ClipPointType::scannedParameter:version>=50u?ClipPointType::tableParameter:version>=48u?ClipPointType::pooledLfo:version>=47u?ClipPointType::controlLfo:version>=44u?ClipPointType::sequenceRecipe:version>=38u?ClipPointType::sequenceLane:version>=37u?ClipPointType::layersBaseline:version>=35u?ClipPointType::midiExpression:version>=25u?ClipPointType::notePressure:version>=17u?ClipPointType::stackPath:version>=16u?ClipPointType::performance:ClipPointType::partHold)
+                        && (type!=static_cast<std::uint32_t>(ClipPointType::timing)||(sourcePad==0u&&parameter==0u&&std::isfinite(point.value)&&point.value>=1&&point.value<=999))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::sourceParameter)||(sourcePad<4u&&parameter<std::uint32_t(s3g_thru_source::fields)&&point.value>=s3g_thru_source::low[parameter]&&point.value<=s3g_thru_source::high[parameter]&&(!s3g_thru_source::discrete(int(parameter))||point.value==std::floor(point.value))))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::resonDensity)||(sourcePad<4u&&parameter==0u&&std::isfinite(point.value)&&point.value>=0&&point.value<=100))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::pooledLfo)||(sourcePad<8u&&parameter<11u&&validPooledLfoPoint(parameter,point.value)))
@@ -10485,6 +10683,10 @@ struct ThruInstance : PlaybackEffectsState {
         if(ok&&version>=62u)ok=readTouchExtension(file,*loadedClips);
         if(ok&&version>=63u)ok=readSourcePrograms(file,*loadedClips);
         if(ok&&version>=64u)ok=readEventRegionParameters(file,*loadedClips);
+        if(ok&&version>=67u)ok=readTimingWarps(file,*loadedClips);
+        if(ok&&version>=68u)ok=readMaterialModes(file,*loadedClips);
+        if(ok&&version>=69u)ok=readMaterialSettings(file,*loadedClips);
+        if(ok&&version>=71u)ok=readMaterialPrograms(file,*loadedClips,version>=72u);
         // A legacy automatic policy preserves 1 ms for Transients and zero
         // for Equal independently, including shared lanes used by both parts.
         const bool atEnd = ok && std::ftell(file) == payloadSize;
@@ -10825,76 +11027,21 @@ struct ThruInstance : PlaybackEffectsState {
 
     void loadPersistentState()
     {
-        if (!persistenceEnabled) return;
-        std::array<std::array<char, kPersistencePathSize>, 2u> statePaths {};
-        std::array<std::array<char, kPersistencePathSize>, 2u> clipPaths {};
-        bool pathsReady = persistencePath(
-                "thru-state.json", statePaths[0u].data(), statePaths[0u].size())
-            && persistencePath(
-                "thru-clips.bin", clipPaths[0u].data(), clipPaths[0u].size());
-        if (pathsReady) {
-            const int stateLength = std::snprintf(
-                statePaths[1u].data(), statePaths[1u].size(), "%s.bak",
-                statePaths[0u].data());
-            const int clipLength = std::snprintf(
-                clipPaths[1u].data(), clipPaths[1u].size(), "%s.bak",
-                clipPaths[0u].data());
-            pathsReady = stateLength > 0 && clipLength > 0
-                && static_cast<std::size_t>(stateLength) < statePaths[1u].size()
-                && static_cast<std::size_t>(clipLength) < clipPaths[1u].size();
+        if(!persistenceEnabled||projectLoadBlocked)return;
+        bool existing=false;for(const char* leaf:{"thru-state.json","thru-clips.bin","thru-state.json.bak","thru-clips.bin.bak"}){std::array<char,kPersistencePathSize> path{};struct stat st{};if(persistencePath(leaf,path.data(),path.size())&&lstat(path.data(),&st)==0){existing=true;std::uint64_t generation=0;const bool state=std::strstr(leaf,"state")!=nullptr;if(state?stateFileGeneration(path.data(),generation):clipFileGeneration(path.data(),generation))observePersistenceGeneration(generation);}}
+        auto image=std::make_unique<PersistenceSnapshot>();
+        if(existing){
+            if(!validateNamedProject(moduleDirectory.data(),*image,false,!projectPreferRelocatedPrimary)){
+                projectLoadBlocked=true;projectNote("RECOVERY NEEDED");setError("Project invalid; saved files protected");return;
+            }
+            if(!restoreState(image->json.data())){projectLoadBlocked=true;projectNote("RECOVERY NEEDED");return;}
+            clipSlots=image->clips;chainBanks=image->banks;chainBankIndex=image->chainBank;chainPlayBank=image->chainPlayBank;chainPosition=image->chainPosition;chainEditSlot=image->chainEdit;
+            tempoBpm=image->tempo;tempoSwing=image->swing;launchQuantize=image->quantize;grainVoiceLimit=image->grainLimit;persistenceGeneration=image->generation;observePersistenceGeneration(image->generation);
+            if(!rebaseImportedProjectSources(clipSlots,projectRecoveredRelativePaths)){projectLoadBlocked=true;return;}
+            clipBankInitialized=true;activateStoredClip(image->active);persistenceRestored=true;projectTitle=image->state.projectTitle;
         }
-
-        bool stateLoaded = false;
-        bool clipsLoaded = false;
-        if (pathsReady) {
-            std::array<std::uint64_t, 2u> stateGenerations {};
-            std::array<std::uint64_t, 2u> clipGenerations {};
-            std::array<bool, 2u> stateValid {};
-            std::array<bool, 2u> clipValid {};
-            for (std::size_t index = 0u; index < 2u; ++index) {
-                stateValid[index] = stateFileGeneration(
-                    statePaths[index].data(), stateGenerations[index]);
-                clipValid[index] = clipFileGeneration(
-                    clipPaths[index].data(), clipGenerations[index]);
-                if (stateValid[index]) observePersistenceGeneration(stateGenerations[index]);
-                if (clipValid[index]) observePersistenceGeneration(clipGenerations[index]);
-            }
-            int stateChoice = -1;
-            int clipChoice = -1;
-            std::uint64_t newest = 0u;
-            for (std::size_t state = 0u; state < 2u; ++state) {
-                for (std::size_t clips = 0u; clips < 2u; ++clips) {
-                    if ((projectPreferRelocatedPrimary&&(state!=0u||clips!=0u))
-                        || !stateValid[state] || !clipValid[clips]
-                        || stateGenerations[state] != clipGenerations[clips]
-                        || stateGenerations[state] <= newest) continue;
-                    newest = stateGenerations[state];
-                    stateChoice = static_cast<int>(state);
-                    clipChoice = static_cast<int>(clips);
-                }
-            }
-            if (stateChoice >= 0 && clipChoice >= 0) {
-                stateLoaded = readStateFileFromPath(
-                    statePaths[static_cast<std::size_t>(stateChoice)].data());
-                clipsLoaded = stateLoaded && readClipFileFromPath(
-                    clipPaths[static_cast<std::size_t>(clipChoice)].data(), newest);
-            }
-            if (!stateLoaded) {
-                stateLoaded = readStateFileFromPath(statePaths[0u].data())
-                    || readStateFileFromPath(statePaths[1u].data());
-            }
-            if (!clipsLoaded) {
-                clipsLoaded = readClipFile();
-            }
-        }
-        persistenceRestored = stateLoaded || clipsLoaded;
-        for (std::size_t lane = 0u; lane < kLaneCount; ++lane) {
-            if (readLaneFile(lane)) persistenceRestored = true;
-        }
-        if(!loadedNamesJson.empty())s3g_thru_names::read(loadedNamesJson.c_str(),clipSlots,chainBanks,projectTitle);
-        bankSlots=clipSlots[activeClip].bankSlots;
-        reconcileRestoredClipSources();
-        recoverNaming();
+        for(std::size_t lane=0;lane<kLaneCount;++lane)if(readLaneFile(lane))persistenceRestored=true;
+        bankSlots=clipSlots[activeClip].bankSlots;reconcileRestoredClipSources();recoverNaming();
     }
 
     bool savePersistentState()
@@ -10908,8 +11055,8 @@ struct ThruInstance : PlaybackEffectsState {
         // never overwrite the original fallback WAVs with that temporary audio.
         if(discardBrowserPreview)return true;
         for(int i=0;i<70&&(namingJob.load()==4||namingJob.load()==5);++i)serviceNaming();
-        if(projectImportInstalled.load(std::memory_order_acquire))return true;
-        if (!persistenceEnabled) return false;
+        if(projectImportInstalled.load(std::memory_order_acquire)||projectApplying)return true;
+        if (!persistenceEnabled||projectLoadBlocked) return false;
         if (audioRecording()) finishRecording();
         if(partCapturePublishing) {wavesetWorker.stop();finalizePartCaptureOffline();}
         if (clipRecording) finishClipRecording();
@@ -10941,6 +11088,7 @@ struct ThruInstance : PlaybackEffectsState {
         if (!ok && g_host && g_host->log) {
             g_host->log("s3g Thru could not save all persistent state");
         }
+        if(ok&&!projectLoadBlocked){try{projectSnapshotFailed.store(!snapshotProject(moduleDirectory.data(),true));}catch(...){projectSnapshotWriting=false;projectSnapshotFailed.store(true);}}
         return ok && bankJob.load(std::memory_order_acquire)==0;
     }
 
@@ -10978,7 +11126,7 @@ struct ThruInstance : PlaybackEffectsState {
         if (jsonNumber(json, "algorithm", value)) controls.algorithm = static_cast<Engine::PlaybackAlgorithm>(clampValue(static_cast<int>(value), 0, static_cast<int>(Engine::kPlaybackAlgorithmCount) - 1));
         if (jsonNumber(json, "sample_mode", value)) controls.sampleMode = static_cast<Engine::SampleMode>(clampValue(static_cast<int>(value), 0, static_cast<int>(Engine::kSampleModeCount) - 1));
         if (jsonNumber(json, "slice_region_mode", value)) controls.sampleRegionMode = static_cast<Engine::RegionMode>(clampValue(static_cast<int>(value), 0, static_cast<int>(Engine::kSliceRegionModeCount) - 1));
-        if (jsonNumber(json, "slice_regions", value)) controls.sampleRegionCount = clampValue(value, 1.0f, 64.0f);
+        if (jsonNumber(json, "slice_regions", value)) controls.sampleRegionCount = clampValue(value, 1.0f, 128.0f);
         if (jsonNumber(json, "pad_mode", value)) padMode = static_cast<PadMode>(clampValue(static_cast<int>(value), 0, 3));
         if (jsonNumber(json, "scale", value)) padScale = static_cast<PadScale>(
             clampValue(static_cast<int>(value), 0,
@@ -11385,6 +11533,7 @@ void dispatchMidi(void* opaque, const uint8_t* message, int length, int source, 
     } else if (type == 0xa0) {
         if(source==MOVE_MIDI_SOURCE_INTERNAL && instance->performancePadPressure(note-68,value)) return;
         if(source==MOVE_MIDI_SOURCE_INTERNAL && instance->layersPadPressure(note-68,value))return;
+        if(source==MOVE_MIDI_SOURCE_INTERNAL && hardwarePad && instance->materialPadPressure(note-kFirstPadNote,value))return;
         int pressureNote = note;
         int sourcePad = -1;
         if (source == MOVE_MIDI_SOURCE_INTERNAL && hardwarePad) {
@@ -11448,6 +11597,7 @@ void setParam(void* opaque, const char* key, const char* value)
     composerBeginParameterTouch(*instance,key);
     if(instance->setSequenceSoundParameter(key,value))return;
     if(instance->setSourceParam(key,value)||instance->setTableParam(key,value)||instance->setScannedParam(key,value)||instance->setFmParam(key,value)||instance->setNoiseParam(key,value)||instance->setResonParam(key,value)||instance->setPartialsParam(key,value)||instance->setLowformParam(key,value))return;
+    if(instance->setWarpParameter(key,value))return;
     if(instance->setControlLfoParam(key,value))return;
     if(instance->setSynthParam(key,value))return;
     if (std::strcmp(key,"clip_clear_recording")==0){if(isTruthy(value))instance->clearRecordedPerformance();return;}
@@ -11534,7 +11684,8 @@ void setParam(void* opaque, const char* key, const char* value)
     const int engineParameter=lockParameterIndex(key);
     if(engineParameter>=static_cast<int>(kVersion19LockParameterCount)){const float parsed=std::strcmp(key,"pulsar_window")==0?static_cast<float>(parseEnum(value,kPulsarWindowNames,static_cast<int>(controls.pulsarWindow))):std::strcmp(key,"pulsar_burst")==0?static_cast<float>(parseEnum(value,kPulsarBurstNames,static_cast<int>(controls.pulsarBurst))):std::strcmp(key,"stochastic_law")==0?static_cast<float>(parseEnum(value,kStochasticLawNames,static_cast<int>(controls.stochasticLaw))):std::strcmp(key,"morph_mode")==0?static_cast<float>(parseEnum(value,kMorphModeNames,static_cast<int>(controls.morphMode))):std::strcmp(key,"prism_mode")==0?static_cast<float>(parseEnum(value,kPrismModeNames,static_cast<int>(controls.prismMode))):std::strcmp(key,"texture_region_mode")==0?static_cast<float>(parseEnum(value,kRegionModeNames,static_cast<int>(controls.textureRegionMode))):std::strcmp(key,"texture_mode")==0?static_cast<float>(parseEnum(value,kTextureModeNames,static_cast<int>(controls.textureMode))):parseFloat(value,lockedValue(controls,instance->outputGain,engineParameter));applyLockedValue(controls,instance->outputGain,engineParameter,parsed);return;}
     if (instance->setSequenceParameter(key,value))return;
-    if (std::strcmp(key, "split_mode") == 0) { instance->setPerformanceMode(clampValue(parseInteger(value,0),0,6)); return; }
+    if (instance->setMaterialParameter(key,value)) return;
+    if (std::strcmp(key, "split_mode") == 0) { instance->setPerformanceMode(clampValue(parseInteger(value,0),0,s3g_thru_material::mode)); return; }
     if (std::strcmp(key, "split_focus") == 0) { instance->selectSplitPart(parseInteger(value,0)); return; }
     if (std::strcmp(key, "split_copy") == 0) { instance->copySplitPart(instance->splitFocus); return; }
     if (std::strcmp(key, "part_mute") == 0 && instance->sequenceMode()) {instance->setSequenceParameter("seq_mute",value);return;}
@@ -11547,10 +11698,10 @@ void setParam(void* opaque, const char* key, const char* value)
     if (std::strcmp(key, "lane_cycles") == 0) { controls.laneCycles = clampValue(parseFloat(value, controls.laneCycles), 0.125f, 16.0f); return; }
     if (std::strcmp(key, "stack_scan_paused") == 0) { instance->setStackScanPaused(isTruthy(value)); return; }
     if (std::strcmp(key, "glitch_buffer_lock") == 0) { instance->glitchBufferLocked = isTruthy(value); return; }
-    if (std::strcmp(key, "algorithm") == 0) { controls.algorithm = static_cast<Engine::PlaybackAlgorithm>(parseEnum(value, kAlgorithmNames, static_cast<int>(controls.algorithm))); if(instance->voiceEngineSettings.enabled){instance->ensureVoiceEngineList();instance->voiceEngineSettings.engines[std::min(instance->voiceEngineSettings.edit,instance->engineSlotCount()-1)]=static_cast<std::uint8_t>(controls.algorithm);} return; }
+    if (std::strcmp(key, "algorithm") == 0) { const auto algorithm=static_cast<Engine::PlaybackAlgorithm>(parseEnum(value, kAlgorithmNames, static_cast<int>(controls.algorithm))); if(!instance->allowAlgorithmChange(algorithm))return; controls.algorithm = algorithm; if(instance->voiceEngineSettings.enabled){instance->ensureVoiceEngineList();instance->voiceEngineSettings.engines[std::min(instance->voiceEngineSettings.edit,instance->engineSlotCount()-1)]=static_cast<std::uint8_t>(controls.algorithm);} return; }
     if (std::strcmp(key, "sample_mode") == 0) { controls.sampleMode = static_cast<Engine::SampleMode>(parseEnum(value, kSampleModeNames, static_cast<int>(controls.sampleMode))); return; }
     if (std::strcmp(key, "slice_region_mode") == 0) { controls.sampleRegionMode = static_cast<Engine::RegionMode>(parseEnum(value, kSliceRegionModeNames, static_cast<int>(controls.sampleRegionMode))); return; }
-    if (std::strcmp(key, "slice_regions") == 0) { controls.sampleRegionCount = clampValue(parseFloat(value, controls.sampleRegionCount), 1.0f, 64.0f); return; }
+    if (std::strcmp(key, "slice_regions") == 0) { controls.sampleRegionCount = clampValue(parseFloat(value, controls.sampleRegionCount), 1.0f, 128.0f); return; }
     if (std::strcmp(key, "pad_mode") == 0) { instance->padMode = static_cast<PadMode>(parseEnum(value, kPadModeNames, static_cast<int>(instance->padMode))); return; }
     if (std::strcmp(key, "scale") == 0) { instance->padScale = static_cast<PadScale>(parseEnum(value, kScaleNames, static_cast<int>(instance->padScale))); instance->releaseSplitPart(instance->splitFocus); return; }
     if (std::strcmp(key, "lane_variation") == 0) { instance->laneVariation = static_cast<LaneVariation>(parseEnum(value, kLaneVariationNames, static_cast<int>(instance->laneVariation))); return; }
@@ -11581,7 +11732,7 @@ void setParam(void* opaque, const char* key, const char* value)
     if (std::strcmp(key, "pad_octave") == 0) { instance->padOctave = clampValue(parseInteger(value, instance->padOctave), -3, 3); return; }
     if (std::strcmp(key, "performance_lane") == 0) { instance->setPerformanceLane(parseFloat(value, instance->performanceLane + 1.0f) - 1.0f); return; }
     if (std::strcmp(key, "record_lane") == 0 && instance->sequenceMode()) {const int lane=clampValue(parseInteger(value,1),1,4)-1;instance->selectSplitPart(lane);if(!instance->audioRecording())instance->selectedLane=lane;instance->sequenceEditStep=-1;instance->stopSequenceAudition();return;}
-    if (std::strcmp(key, "record_lane") == 0 && !instance->audioRecording()) { if (instance->splitEnabled && !instance->sharedDual) instance->selectSplitPart(instance->isQuad()?clampValue(parseInteger(value,1),1,4)-1:(clampValue(parseInteger(value,1),1,4)-1)/2); instance->selectedLane = static_cast<std::size_t>(clampValue(parseInteger(value, static_cast<int>(instance->selectedLane) + 1), 1, 4) - 1); return; }
+    if (std::strcmp(key, "record_lane") == 0 && !instance->audioRecording()) { if (instance->splitEnabled && !instance->sharedDual) instance->selectSplitPart(instance->isQuad()?clampValue(parseInteger(value,1),1,4)-1:(clampValue(parseInteger(value,1),1,4)-1)/2); const auto lane=static_cast<std::size_t>(clampValue(parseInteger(value, static_cast<int>(instance->selectedLane) + 1), 1, 4) - 1); if(instance->materialMode)instance->selectMaterialLane(lane);else instance->selectedLane=lane; return; }
     if (std::strcmp(key, "record_source") == 0) {
         const int source=parseEnum(value,kRecordSourceNames,instance->recordSource);
         if(!instance->audioRecording() && !instance->partCapturePublishing && instance->validRecordSource(source)) instance->recordSource=source;
@@ -11600,8 +11751,8 @@ void setParam(void* opaque, const char* key, const char* value)
     if (std::strcmp(key, "panic") == 0) { if(isTruthy(value))instance->panic(); return; }
     if (std::strcmp(key, "all_notes_off") == 0) { instance->synthPreviewWanted=false;instance->allNotesOff(); return; }
     if (std::strcmp(key, "clip_playing") == 0) { instance->setClipPlaying(isTruthy(value)); return; }
-    if (std::strcmp(key, "tempo_bpm") == 0) { if(instance->midiSyncSource&&instance->midiClockLocked)return; instance->tempoBpm = clampValue(parseFloat(value, instance->tempoBpm), 1.0f, 999.0f); return; }
-    if (std::strcmp(key, "tempo_swing") == 0) { instance->tempoSwing = clampValue(parseFloat(value, instance->tempoSwing * 100.0f) / 100.0f, 0.5f, 0.75f); return; }
+    if (std::strcmp(key, "tempo_bpm") == 0) {instance->setTimingBpm(parseFloat(value,instance->tempoBpm));return;}
+    if (std::strcmp(key, "tempo_swing") == 0) { instance->setTimingSwing(parseFloat(value, instance->tempoSwing * 100.0f) / 100.0f); return; }
     if (std::strcmp(key, "undo") == 0) { if (isTruthy(value)) instance->restoreUndo(); return; }
     if (std::strcmp(key, "maintenance") == 0) { if (isTruthy(value)) instance->serviceMaintenance(); return; }
     if (std::strcmp(key, "performance_reset") == 0) { if (isTruthy(value)) { instance->patternUnderflows=0;instance->patternStartUnderflows=0;instance->patternMissingFrames=0;
@@ -12035,6 +12186,8 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if (std::strcmp(key, "split_focus") == 0) return std::snprintf(buffer,bufferLength,"%d",instance->splitFocus);
     if (std::strcmp(key, "part_mute") == 0) return std::snprintf(buffer,bufferLength,"%d",instance->splitEnabled?instance->settingsForPart(instance->splitFocus).muted:instance->sequenceLive.mix.strips[0].muted?1:0);
     if (std::strcmp(key, "split_state") == 0) return instance->formatSplitState(buffer,bufferLength);
+    if (std::strcmp(key, "material_state") == 0) return instance->formatMaterialState(buffer,bufferLength);
+    if (std::strcmp(key, "material_pad_state") == 0) return instance->formatMaterialPads(buffer,bufferLength);
     const int splitParameter = lockParameterIndex(key);
     if (splitParameter >= static_cast<int>(LockParameter::splitBlend)) return std::snprintf(buffer,bufferLength,"%.5f",lockedValue(controls,instance->outputGain,static_cast<std::size_t>(splitParameter)));
     if (!std::strcmp(key,"module_id"))return std::snprintf(buffer,bufferLength,"s3g-thru");
@@ -12046,7 +12199,7 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
         static_cast<unsigned long long>(instance->persistentRevision),
         instance->clipPlaying||instance->clipRecording?1:0,
         instance->clipPlaying||instance->clipRecording?int(instance->clipPositionMs):0,
-        int(std::lround(instance->tempoBpm)));
+        int(std::lround(instance->playbackTempoBpm())));
 
     if (!std::strcmp(key,"composer_state"))return std::snprintf(buffer,bufferLength,"%d,%d",instance->composerOwned.load()?1:0,instance->composerPhase.load());
     if (std::strcmp(key, "state") == 0) {
@@ -12184,7 +12337,7 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if (std::strcmp(key, "clip_record_mode") == 0) return std::snprintf(buffer, bufferLength, "%d", static_cast<int>(instance->clipRecordMode));
     if (std::strcmp(key, "clip_timing") == 0) { const ClipSlot* clip = instance->activeClipSlot(); return std::snprintf(buffer, bufferLength, "%d", clip ? static_cast<int>(clip->timingMode) : 0); }
     if (std::strcmp(key, "launch_quantize") == 0) return std::snprintf(buffer, bufferLength, "%d", static_cast<int>(instance->launchQuantize));
-    if (std::strcmp(key, "clip_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); const std::uint32_t duration = clip ? clip->clipDurationMs : 0u; const int position = duration != 0u ? static_cast<int>(std::lround(clampValue(instance->clipPositionMs / static_cast<double>(duration), 0.0, 1.0) * 1000.0)) : 0; return std::snprintf(buffer, bufferLength, "%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d,%d", instance->clipRecording ? 1 : 0, instance->clipPlaying ? 1 : 0, instance->clipReplacing ? 0 : 1, position, duration, clip ? static_cast<unsigned>(clip->clipNoteCount) : 0u, clip ? static_cast<unsigned>(clip->clipPointCount) : 0u, clip ? static_cast<int>(std::lround(clip->clipRate * 1000.0f)) : 1000, instance->clipLaunchPending ? 1 : 0, clip ? static_cast<int>(clip->timingMode) : 0, clip ? static_cast<int>(std::lround(clip->recordedTempoBpm * 100.0f)) : 12000, clip ? static_cast<int>(std::lround(clip->recordedBeats * 1000.0f)) : 0); }
+    if (std::strcmp(key, "clip_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); const std::uint32_t duration = clip ? clip->clipDurationMs : 0u; const int position = duration != 0u ? static_cast<int>(std::lround(clampValue(instance->clipPositionMs / static_cast<double>(duration), 0.0, 1.0) * 1000.0)) : 0; return std::snprintf(buffer, bufferLength, "%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d,%d,%.7g,%d", instance->clipRecording ? 1 : 0, instance->clipPlaying ? 1 : 0, instance->clipReplacing ? 0 : 1, position, duration, clip ? static_cast<unsigned>(clip->clipNoteCount) : 0u, clip ? static_cast<unsigned>(clip->clipPointCount) : 0u, clip ? static_cast<int>(std::lround(clip->clipRate * 1000.0f)) : 1000, instance->clipLaunchPending ? 1 : 0, clip ? static_cast<int>(clip->timingMode) : 0, clip ? static_cast<int>(std::lround(clip->recordedTempoBpm * 100.0f)) : 12000, clip ? static_cast<int>(std::lround(clip->recordedBeats * 1000.0f)) : 0, double(instance->playbackTempoBpm()),instance->timingFlags()); }
     if (std::strcmp(key, "clip_take_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); return std::snprintf(buffer, bufferLength, "%u,%d,%u", clip ? static_cast<unsigned>(clip->takeCount) : 0u, clip && clip->takeCount > 1u && !instance->clipRecording ? 1 : 0, instance->clipRecording ? static_cast<unsigned>(instance->clipRecordingTake + 1u) : 0u); }
     if (std::strcmp(key, "clip_capacity_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); return std::snprintf(buffer, bufferLength, "%u,%u,%u,%u,%d,%d", clip ? static_cast<unsigned>(clip->clipNoteCount) : 0u, static_cast<unsigned>(kClipNoteCapacity), clip ? static_cast<unsigned>(clip->clipPointCount) : 0u, static_cast<unsigned>(kClipPointCapacity), clip && clip->noteCapacityReached ? 1 : 0, clip && clip->pointCapacityReached ? 1 : 0); }
     if (std::strcmp(key, "join") == 0) return std::snprintf(buffer, bufferLength, "%.4f", controls.join);
@@ -12211,6 +12364,8 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if (std::strcmp(key, "sample_trim_end") == 0) return std::snprintf(buffer, bufferLength, "%.4f", instance->sampleTrimEnd);
     if (std::strcmp(key, "sample_reverse") == 0 || std::strcmp(key, "sample_normalize") == 0 || std::strcmp(key, "sample_fade") == 0 || std::strcmp(key, "sample_trim_apply") == 0) return std::snprintf(buffer, bufferLength, "0");
     if (std::strcmp(key, "clip_playing") == 0) return std::snprintf(buffer, bufferLength, "%d", instance->clipPlaying ? 1 : 0);
+    if (!std::strcmp(key,"warp_state"))return instance->formatWarpState(buffer,bufferLength);
+    float warpValue=0;if(instance->warpParameterValue(key,warpValue))return std::snprintf(buffer,bufferLength,"%.8g",double(warpValue));
     if (std::strcmp(key, "tempo_bpm") == 0) return std::snprintf(buffer, bufferLength, "%.2f", instance->tempoBpm);
     if (std::strcmp(key, "tempo_swing") == 0) return std::snprintf(buffer, bufferLength, "%.2f", instance->tempoSwing * 100.0f);
     if (std::strcmp(key, "chain_enabled") == 0) return std::snprintf(buffer, bufferLength, "%d", instance->chainEnabled ? 1 : 0);
@@ -12379,6 +12534,40 @@ int formatEditorState(void* opaque, char* buffer, int bufferLength, int chunk)
     // Schwung serves successive requests on separate audio callbacks. Keep the
     // full snapshot for explicit readers; both paths retain identical units.
     static constexpr const char* extraKeys[] {
+        "warp_enabled",
+        "warp_cycle",
+        "warp1_type",
+        "warp1_from",
+        "warp1_to",
+        "warp1_div",
+        "warp1_shape",
+        "warp1_grid",
+        "warp1_pulses",
+        "warp1_mix",
+        "warp2_type",
+        "warp2_from",
+        "warp2_to",
+        "warp2_div",
+        "warp2_shape",
+        "warp2_grid",
+        "warp2_pulses",
+        "warp2_mix",
+        "warp3_type",
+        "warp3_from",
+        "warp3_to",
+        "warp3_div",
+        "warp3_shape",
+        "warp3_grid",
+        "warp3_pulses",
+        "warp3_mix",
+        "warp4_type",
+        "warp4_from",
+        "warp4_to",
+        "warp4_div",
+        "warp4_shape",
+        "warp4_grid",
+        "warp4_pulses",
+        "warp4_mix",
         "voice_engine_assign", "voice_engine_depth", "voice_engine_octave", "voice_engine_position", "voice_engine_stack", "voice_engine_pan",
         "voice_engine_active", "voice_engine_mode", "voice_engine_order", "voice_engine_edit",
         "voice_engine_1", "voice_engine_2", "voice_engine_3", "voice_engine_4",
@@ -12440,6 +12629,9 @@ int formatEditorState(void* opaque, char* buffer, int bufferLength, int chunk)
     else append("{\"v\":1,\"chunk\":%d,\"chunks\":%d,\"owner\":%d,\"clip\":%d,\"values\":{",
         chunk,chunks,instance->performanceMode()*4+instance->splitFocus,instance->activeClip);
     const auto parameter=[&](const char* key) {
+        // Keep legacy full snapshots within 8KB. Warp values are a compact
+        // vector there; normal chunk readers retain all named scalar keys.
+        if(chunk<0&&!std::strncmp(key,"warp",4))return;
         const int slot=index++;if(slot<first||slot>=last)return;
         char value[64] {};
         const int n=getParamValue(opaque,key,value,sizeof(value));
@@ -12455,6 +12647,8 @@ int formatEditorState(void* opaque, char* buffer, int bufferLength, int chunk)
     if (splitLength<1 || splitLength>=static_cast<int>(sizeof(split))
         || voiceLength<1 || voiceLength>=static_cast<int>(sizeof(voices))) ok=false;
     append("},\"split\":%s,\"voices\":\"%s\"",split,voices);
+    if(chunk<0){const auto* clip=instance->activeClipSlot();const s3g_thru_warp::Config straight{};const auto& cfg=clip?clip->warps:straight;
+        append(",\"warps\":[%d,%d",cfg.enabled?1:0,cfg.cycle);for(const auto& pass:cfg.stages)for(int f=0;f<8;++f)append(",%.8g",double(s3g_thru_warp::value(pass,f)));append("%s","]");}
     if(chunk<=0){append("%s",",\"source\":[");for(int f=0;f<s3g_thru_source::fields;++f)append(f?",%.9g":"%.9g",double(instance->controls.sourceMotion.v[f]));append("%s","]");}
     append("%s","}");
     if (!ok) { buffer[0]='\0';return -1; }

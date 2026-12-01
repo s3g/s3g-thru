@@ -17,6 +17,11 @@ struct ComposerSequenceTarget {
 };
 // Parsed and applied in the same serialized callback path as Move/MIDI edits.
 bool handleComposerEdit(ThruInstance& t,const char* key,const char* value){
+  if(!std::strcmp(key,"composer_edit_scoped")){
+    unsigned long long project=0,owner=0;int used=0;
+    if(std::strlen(value)>=224||std::sscanf(value,"%llu,%llu|%n",&project,&owner,&used)!=2||used<=0||project!=t.projectSerial||owner!=t.composerPanelOwnerGeneration.load())return true;
+    value+=used;key="composer_edit";
+  }
   if(std::strcmp(key,"composer_edit"))return false;
   if(std::strlen(value)>=224)return true;
   char text[224]{};std::strcpy(text,value);std::array<char*,28> fields{};int n=0;char* save=nullptr;
@@ -47,7 +52,7 @@ bool handleComposerEdit(ThruInstance& t,const char* key,const char* value){
   if(!integer(a[1],0,(t.splitEnabled?t.partCount():1)-1)){finish(false);return true;}
   const int part=int(a[1]);
   if(!std::strcmp(fields[2],"mode")&&n==7){
-    if(!integer(a[2],0,6)||!integer(a[3],0,6)){finish(false,"Invalid instrument mode");return true;}
+    if(!integer(a[2],0,s3g_thru_material::mode)||!integer(a[3],0,s3g_thru_material::mode)){finish(false,"Invalid instrument mode");return true;}
     if(t.performanceMode()!=int(a[3])){finish(false,"Mode changed on Move; choose again from its current setting");return true;}
     if(t.clipRecording||t.patternBusy()){finish(false,"Finish recording or the clip transition before changing mode");return true;}
     t.clearError();t.setPerformanceMode(int(a[2]));
@@ -65,14 +70,21 @@ bool handleComposerEdit(ThruInstance& t,const char* key,const char* value){
     const MidiParameter* parameter=nullptr;for(const auto& p:s3g_thru_midi::parameters)if(p.id==int(a[2]))parameter=&p;
     if(!parameter||parameter->action||a[3]<parameter->minimum||a[3]>midiMaximum(t,*parameter,part)||(parameter->integer&&a[3]!=std::floor(a[3]))){finish(false);return true;}
     // Selection and routing are separate from sound edits; these controls are not panel parameters.
-    if(!s3g_thru_pack::soundParameter(*parameter)&&!ThruInstance::composerPanelSetting(parameter->key)
+    const bool materialPan = t.materialMode && ThruInstance::outputMixerPanIndex(parameter->key)>=0;
+    if(!materialPan&&!s3g_thru_pack::soundParameter(*parameter)&&!ThruInstance::composerPanelSetting(parameter->key)
         &&std::strcmp(parameter->key,"seq_length")&&std::strcmp(parameter->key,"seq_rate")&&std::strcmp(parameter->key,"seq_rotation")
         &&std::strcmp(parameter->key,"seq_active")&&std::strcmp(parameter->key,"seq_velocity")&&std::strcmp(parameter->key,"seq_gate")
         &&std::strcmp(parameter->key,"seq_scale")&&std::strcmp(parameter->key,"seq_duration_mode")&&std::strcmp(parameter->key,"seq_time_ms")
         &&std::strcmp(parameter->key,"seq_direction")&&std::strcmp(parameter->key,"seq_path")&&std::strcmp(parameter->key,"seq_type")
         &&std::strcmp(parameter->key,"seq_clip_beats")&&std::strncmp(parameter->key,"seq_recipe_",11)){finish(false);return true;}
-    if(!std::strncmp(parameter->key,"seq_",4)&&!t.sequenceMode()){finish(false);return true;}
-    if(n>=8&&(!integer(a[4],-1,3)||(a[4]>=0&&t.tableEditLane(part)!=int(a[4])))){finish(false);return true;}
+    if(!std::strncmp(parameter->key,"seq_",4)&&!t.sequenceMode()&&!materialPan){finish(false);return true;}
+    if(t.materialMode&&!std::strcmp(parameter->key,"algorithm")
+        &&!ThruInstance::materialEngineSupported(static_cast<Engine::PlaybackAlgorithm>(int(a[3])))){
+        finish(false,"Engine unavailable in Material");return true;
+    }
+    if(n>=8&&(!integer(a[4],-1,3)||(a[4]>=0&&t.tableEditLane(part)!=int(a[4])))){
+      finish(false,"Editing lane changed");return true;
+    }
     const auto& cfg=t.settingsForPart(part).engines;
     const int token=(cfg.enabled?16:0)+std::clamp(cfg.edit,0,t.engineSlotCount()-1)+1;
     if(n==9&&(!integer(a[5],-1,24)||(a[5]>=0&&int(a[5])!=token))){finish(false);return true;}
@@ -88,10 +100,15 @@ bool handleComposerEdit(ThruInstance& t,const char* key,const char* value){
   }
   if(!std::strcmp(fields[2],"v")&&n==6){
     const int first=t.splitEnabled&&!t.sharedDual?t.firstLaneForPart(part):0,last=t.splitEnabled&&!t.sharedDual?first+(t.isQuad()?0:1):3;
-    if(!integer(a[2],first,last)){finish(false);return true;}t.selectedLane=int(a[2]);t.markPersistentStateDirty();finish(true);return true;
+    if(!integer(a[2],first,last)){finish(false);return true;}
+    if(t.materialMode){
+      if(t.audioRecording()){finish(false,"Stop audio recording before changing lanes");return true;}
+      t.selectMaterialLane(std::size_t(a[2]));
+    }else{t.selectedLane=int(a[2]);t.markPersistentStateDirty();}
+    finish(true);return true;
   }
   if(!std::strcmp(fields[2],"r")&&n==6){
-    if(a[2]<1||a[2]>999){finish(false);return true;}char v[32]{};std::snprintf(v,sizeof(v),"%.8g",a[2]);setParam(&t,"tempo_bpm",v);finish(true);return true;
+    if(a[2]<1||a[2]>999||t.timingExternallyOwned()){finish(false);return true;}composerBeginParameterTouch(t,"tempo_bpm");char v[32]{};std::snprintf(v,sizeof(v),"%.8g",a[2]);setParam(&t,"tempo_bpm",v);finish(true);return true;
   }
   if(!std::strcmp(fields[2],"play")&&n==6){
     if(!integer(a[2],0,1)){finish(false);return true;}t.setClipPlaying(a[2]>0);finish(true);return true;

@@ -36,6 +36,7 @@ struct ComposerNoteBudget {
 static bool composerWorkspaceReady(const ThruInstance& t,int clip){return clip==t.activeClip&&!t.composerOwned.load()&&t.composerLease.load()>=ThruInstance::composerClock()&&!t.projectLocked()&&!t.namingBusy()&&!t.clipPreparationInFlight()&&!t.audioRecording();}
 static ClipPoint composerControlPoint(ThruInstance& t,const MidiParameter& p,int part,float value){
     ClipPoint x;x.value=value;const int patch=t.tableEditLane(part);int field=-1;x.sourcePad=255;
+    if(!std::strcmp(p.key,"tempo_bpm")){x.type=ClipPointType::timing;x.parameter=0;x.sourcePad=0;return x;}
     const int sf=s3g_thru_source::index(p.key);if(sf>=0){x.type=ClipPointType::sourceParameter;x.parameter=std::uint16_t(sf);x.sourcePad=std::uint8_t(part);return x;}
     int lock=p.lock;if(!std::strcmp(p.key,"part_level"))lock=int(t.partLevelParameter(part));if(!std::strcmp(p.key,"part_delay"))lock=int(t.partDelayParameter(part));if(!std::strcmp(p.key,"part_reverb"))lock=int(t.partReverbParameter(part));
     if(lock>=0){x.type=t.splitEnabled&&ThruInstance::splitPartParameter(lock)?ClipPointType::partParameter:ClipPointType::parameter;x.parameter=std::uint16_t(lock);if(x.type==ClipPointType::partParameter)x.sourcePad=std::uint8_t(part);return x;}

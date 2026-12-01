@@ -5,7 +5,7 @@
   <rect width="128" height="64" fill="#050706"/>
   <g shape-rendering="crispEdges" font-family="DejaVu Sans Mono, IBM Plex Mono, monospace" font-size="6" font-style="normal" font-weight="400" text-rendering="geometricPrecision">
     <text x="1" y="5.5" fill="#dce8e1">LFO SCOPE</text>
-    <text x="98" y="5.5" fill="#dce8e1">10/10</text>
+    <text x="98" y="5.5" fill="#dce8e1">16/16</text>
     <rect x="0" y="8" width="128" height="1" fill="#dce8e1"/>
     <text x="2" y="16.5" fill="#dce8e1">LFO1 A</text>
     <text x="64" y="16.5" fill="#dce8e1">2.5 70%</text>

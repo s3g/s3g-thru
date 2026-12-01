@@ -38,8 +38,8 @@
         <h2 id="record">Record a performance</h2>
 
         <figure>
-          <div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/performance-page.svg" aria-label="Open the Performance Loop page figure"><img src="assets/screens/performance-page.svg" alt="Performance Loop parameter page with rate, timing, launch, tempo, record mode, swing, pressure, and one reserved encoder position"></button></div>
-          <figcaption>The Performance Loop page sets time behavior, recording mode, and pressure response.</figcaption>
+          <div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/performance-page.svg" aria-label="Open the Performance Loop page figure"><img src="assets/screens/performance-page.svg" alt="Performance Loop parameter page with clip rate, time mode, recording mode, and clear recording"></button></div>
+          <figcaption>The Performance Loop page controls the current clip. Shared clock settings are on Timing.</figcaption>
         </figure>
 
         <ol>
@@ -64,7 +64,7 @@
         <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/control-lfo.svg" alt="LFO page with slot, part, destination, depth, waveform, clock, rate and run mode"></div><figcaption>Choose a slot and part, assign DEST, then raise DPTH. Different LFOs can address the same control; their combined movement is bounded.</figcaption></figure>
         <table class="readout-table parameter-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
           <tr><td>1</td><td>LFO</td><td>1–8</td><td>LFO selection. Changes which of the eight LFOs these pages edit.</td></tr>
-          <tr><td>2</td><td>PART</td><td>Available parts / FX</td><td>Target part. FX addresses shared effects or the Layers XY field.</td></tr>
+          <tr><td>2</td><td>PART</td><td>Available parts / GLOB</td><td>Target part. GLOB addresses shared timing, shared effects or the Layers XY field.</td></tr>
           <tr><td>3</td><td>DEST</td><td>Available destinations</td><td>Destination. Turn to open the full-name list. OFF disables this LFO’s route.</td></tr>
           <tr><td>4</td><td>DPTH</td><td>−100–100%</td><td>Depth around the saved base. Negative depth inverts movement; zero leaves the base unchanged. Parameter limits still apply.</td></tr>
           <tr><td>5</td><td>WAVE</td><td>SINE / TRI / SAW / RAMP / PULS / RAND / DRFT</td><td>Waveform. RAND chooses a value per cycle; DRFT moves smoothly between random values.</td></tr>
@@ -165,23 +165,50 @@
 
         <h3 id="panic">Stop all playing notes</h3>
         <p>Hold <kbd>Delete</kbd> and press <kbd>Play</kbd> for <strong>Panic</strong>. Performance playback stops, an active performance take is closed, and notes, latches, Rolls, and browser preview release with short fades. Long Amp Envelope releases are shortened for this stop. Your sample assignments, recorded performance, and sound settings are retained. Delay and Reverb tails decay naturally. Audio-lane recording continues if it was active.</p>
-        <h2 id="timing">Timing and launch</h2>
-        <p><strong>One performance loop for all parts:</strong> PERF LOOP is a shared page in Single, Split, Shared Dual, and Quad. Replace and Overdub record the combined performance, including each part’s notes and gestures. Rate and Timing affect the current clip across all its parts; tempo, launch, and record-mode controls are also shared. Changing edit focus does not select a separate recorder. Per-part pressure behavior is on Pads &amp; Scale, knob 6.</p>
-
-        <table class="readout-table parameter-table">
-          <thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead>
-          <tbody>
-            <tr><td>1</td><td>RATE</td><td>0.25–4.00x</td><td>Scales note and gesture playback together.</td></tr>
-            <tr><td>2</td><td>TIME</td><td>Free / Beat Sync</td><td>Retains wall-clock duration, or stores beat length and follows Thru's Tempo.</td></tr>
-            <tr><td>3</td><td>LNCH</td><td>Off / Beat / Bar</td><td>Starts a selected clip immediately, or queues it to the next beat or bar.</td></tr>
-            <tr><td>4</td><td>BPM</td><td>1–999 BPM</td><td>Sets the internal tempo for Beat Sync, launch quantization, and tempo-clocked engines.</td></tr>
-            <tr><td>5</td><td>MODE</td><td>Replace / Overdub</td><td>Creates a new base performance or adds an undoable take.</td></tr>
-            <tr><td>6</td><td>SWNG</td><td>50–75%</td><td>Applies swing to tempo-clocked Cutups.</td></tr>
-
-            <tr><td>7</td><td>LOOK</td><td>Off / 12ms</td><td>Fade lookahead. Adds about 12 ms to instrument playback so outgoing audio is ready while a clip fade starts. The input monitor keeps its current response. 12ms is the default.</td></tr>
-            <tr><td>8</td><td>CLR</td><td>Action</td><td>Clear the current clip’s recorded notes and parameter data. Retains authored sequences, samples, sound settings and clip length. Finish recording first.</td></tr>
-          </tbody>
-        </table>
+        <h2 id="timing">Shared Timing</h2>
+        <p>Click the <strong>main encoder from the waveform or Sequence view</strong> for direct access, or open <strong>Capture + Menu → Performance → TIMING</strong>. Press Back to return to playing. This page controls one clock across every instrument mode and all active parts. Lane RATE stays independent; changing BPM changes speed without resetting the lanes’ phases. Thru does not follow Move’s native transport unless an external clock is routed to it.</p>
+        <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/timing-page.svg" alt="Shared Timing page with BPM, swing, clock source, transport follow, launch and lookahead"></div><figcaption>Timing appears once in the Performance group. WARP enables the current clip’s timing passes; CYCL chooses their repeating span.</figcaption></figure>
+        <table class="readout-table parameter-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>1</td><td>BPM</td><td>1–999 BPM</td><td>Tempo for Sequence lanes, Beat Sync clips, quantized launch, beat-clocked LFOs and engines. The displayed value follows recorded tempo and LFO modulation.</td></tr>
+          <tr><td>2</td><td>SWNG</td><td>50–75%</td><td>Shared groove: alternates long and short Sequence steps at each lane’s RATE, swings Beat Sync clip playback on a 1/16-note grid in every mode, and drives tempo-clocked Cutups. 50% is straight; 75% gives a 3:1 pair. Live pads and Free-timing clips keep their timing.</td></tr>
+          <tr><td>3</td><td>SYNC</td><td>INT / MOVE</td><td>Internal tempo, or incoming MIDI clock supplied through Move/Schwung. A locked external clock takes priority over recorded BPM and tempo LFOs.</td></tr>
+          <tr><td>4</td><td>RUN</td><td>TEMPO / CLIPS</td><td>External clock sets tempo only, or MIDI Start/Stop/Continue also controls the clip transport. Reserved when SYNC is Internal.</td></tr>
+          <tr><td>5</td><td>LNCH</td><td>Off / Beat / Bar</td><td>Launch a clip immediately or at the next beat/bar boundary.</td></tr>
+          <tr><td>6</td><td>LOOK</td><td>Off / 12ms</td><td>Instrument lookahead for reliable clip fades. Input monitoring keeps its existing response. Default 12ms.</td></tr>
+          <tr><td>7</td><td>WARP</td><td>Off / On</td><td>Enable the current clip’s timing Warp passes. New and older clips start with this off.</td></tr>
+          <tr><td>8</td><td>CYCL</td><td>1, 2, 4, 8, 16, 32 beats</td><td>Repeating Warp cycle. A bar is four beats.</td></tr>
+        </tbody></table>
+        <p><strong>BPM dial:</strong> small turns change tempo in 1 BPM steps, with an immediate screen response. Hold <strong>Shift + knob 1</strong> for 10 BPM steps. Other parameter dials keep their existing sensitivity.</p>
+        <h3>Record or modulate tempo</h3>
+        <p>With performance Record active, turn BPM to capture a shared tempo curve. With Record off, changing BPM removes only the current clip’s previous tempo automation, keeping your new setting after Stop/Play. Undo restores that curve. A clip in which BPM was never edited continues to follow the shared tempo.</p>
+        <p>For an LFO, select <strong>PART GLOB → DEST TIMING → Tempo</strong>. BASE offset moves around the recorded or manual BPM; full depth reaches one octave below and above it, within 1–999 BPM. AUTO offset fits the sweep into the available range. Multiple LFOs combine on the same destination. Beat-clocked tempo LFOs follow the clock they modulate; use HZ for an independent modulation period. The moving BPM value is visible on Timing and in the browser panel. Manual knobs still edit the underlying base value.</p>
+        <p>The order is <strong>recorded BPM, then tempo LFOs</strong>; without a recorded curve, the manual BPM is the base. A locked external MIDI clock bypasses both. BPM is a global gesture, so it is not a per-trig lock. During a clip fade the incoming clip controls the shared clock; the outgoing clip retains its own playback clock for its fade tail.</p>
+        <h3 id="warps">Timing Warps</h3>
+        <p>Open <strong>Capture + Menu → Performance → WARP VIEW</strong> for the combined timing ramp, followed by <strong>WARP 1–4</strong> to edit its passes. Switch WARP on in Timing, choose a cycle, set a pass TYPE to CURVE or EUCLID, then press Play. Warps change when events occur; they keep the cycle length and sample playback pitch intact.</p>
+        <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/warp-overview.svg" alt="Combined Warp curve with a straight timing reference"></div><figcaption>The full-height solid curve combines all four Warp passes. It shows sequence phase against elapsed cycle time; the dotted diagonal is straight timing. The cycle length appears below. Edits from Move or the browser update the same curve.</figcaption></figure>
+        <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/warp-pass.svg" alt="Eight Warp pass controls with squares for unavailable controls"></div><figcaption>Each pass has its own region and mix. Unavailable controls use a square.</figcaption></figure>
+        <table class="readout-table parameter-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>1</td><td>TYPE</td><td>Off / Curve / Euclid</td><td>Pass method. Off leaves the incoming timing unchanged. Curve bends each division; Euclid redistributes time using evenly distributed pulses. It changes event timing; it does not add or remove trigs.</td></tr>
+          <tr><td>2</td><td>FROM</td><td>0–99%</td><td>Region start within the Warp cycle.</td></tr>
+          <tr><td>3</td><td>TO</td><td>1–100%</td><td>Region end. Start and end remain at least 1% apart.</td></tr>
+          <tr><td>4</td><td>DIV</td><td>1–16</td><td>Divisions receiving the same Curve shape. Available for Curve.</td></tr>
+          <tr><td>5</td><td>SHAP</td><td>0.33–3</td><td>Curve exponent. 1 is straight; higher values delay interior events, lower values bring them forward.</td></tr>
+          <tr><td>6</td><td>GRID</td><td>2–64</td><td>Euclidean grid resolution. Available for Euclid.</td></tr>
+          <tr><td>7</td><td>PULS</td><td>1–GRID</td><td>Pulse count distributed through the Euclidean grid.</td></tr>
+          <tr><td>8</td><td>MIX</td><td>0–100%</td><td>Blend this pass into the preceding timing result. Try 10–20% Euclid for small irregular shifts.</td></tr>
+        </tbody></table>
+        <p>A <strong>pass</strong> is one timing-adjustment stage. All four shape the same cycle, in order; it is not an extra playthrough of the clip. Each region meets the incoming ramp at its boundaries, and a small straight component keeps the result moving forward. Start with Curve, DIV 2, SHAP 1.71 and MIX 80%; add a second Euclid pass at a low MIX. The passes are saved with the clip and included in project backups and <code>.thrupack</code> transfers.</p>
+        <p>Sequence trigs follow the Warp, including microtime and Burst; probability and cycle conditions keep their meaning. Lane RATE and direction remain independent, and DUR keeps its normal units. Beat Sync clip notes, releases and gestures follow the same warped timeline; Free-timing clips and live pad strikes keep their original timing. Tempo-clocked Cutups also follows the Warp, starting its cycle with each voice; Free-clocked Cutups keeps its Hz timing. Swing is applied before the Warp. <strong>WARP Off</strong> returns the current clip to its unwarped lane timing, discarding Warp-only phase corrections while keeping RATE and Swing; setting every TYPE to Off or every MIX to zero also bypasses the Warp. SWNG remains independent: 50% is straight timing. Tempo automation and tempo LFOs also remain active when WARP is off. Clip repeats preserve Sequence lane phase; starting fresh or launching another clip resets it as usual.</p>
+        <p>Warp settings are clip edits in this version. They are not trig locks, recorded parameter gestures or LFO destinations. The browser’s <strong>Performance</strong> section shows a larger ramp, a selected pass region and the current sequence’s event grid alongside the same control pages. Use the normal Play and Stop buttons to audition.</p>
+        <h3>Performance Loop</h3>
+        <p>PERF LOOP is shared by all parts. Replace and Overdub record the combined performance; changing edit focus does not select a separate recorder. Rate and Time belong to the current clip.</p>
+        <table class="readout-table parameter-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>1</td><td>RATE</td><td>0.25–4.00x</td><td>Scales recorded note and gesture playback together.</td></tr>
+          <tr><td>2</td><td>TIME</td><td>Free / Beat Sync</td><td>Free uses elapsed milliseconds. Beat Sync follows the shared clock, preserving beat-relative note and gesture timing through recorded BPM changes.</td></tr>
+          <tr><td>3</td><td>MODE</td><td>Replace / Overdub</td><td>Create a base performance or add an undoable take.</td></tr>
+          <tr><td>4</td><td>CLR</td><td>Action</td><td>Clear recorded notes and gestures, including tempo automation. Retain authored sequences, samples, settings and clip length. Finish recording first.</td></tr>
+          <tr><td>5–8</td><td>□</td><td>Reserved</td><td>Future controls.</td></tr>
+        </tbody></table>
 
         <p>Use <strong>LOOK 12ms</strong> when clip fades need extra startup margin. It applies to live notes, clips and effect changes across all modes, and is saved with the project. New projects and older projects without a saved LOOK setting use 12ms. Saved choices, including Off, are retained. Choose Off for the quickest instrument response. Change it between performances; the selection crossfades briefly, and is held fixed during an active fade. The incoming clip fills its own buffer before the fade begins, so even very short fades retain continuous audio.</p>
         <p>Thru uses its own Tempo setting; it does not follow Move's native transport. The blue-violet Step LED and <code>QUEUED</code> footer identify a pending launch.</p>

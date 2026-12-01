@@ -8,6 +8,8 @@ two independent instruments; Quad offers four instruments with one lane each.
 Bank pairs a four-lane instrument with sixteen saved stereo sample pads.
 Layers pairs one note keyboard with four independent parallel stereo effects.
 Sequence provides four polymetric lanes with Normal, Euclidean and Onset patterns.
+Material plays related slices across the full pad grid, with independent lane
+engines, levels, and pan.
 
 Read the illustrated [s3g Thru manual](https://s3g.github.io/s3g-thru/) for the
 complete control map, recording workflow, playback-engine reference, effects,
@@ -30,8 +32,8 @@ press **Step 2** for Global Settings. **Shift + main encoder click** opens its
 section picker: choose **System → Help → Modules → s3g Thru**. Inside Thru,
 **Shift + Menu** opens the diagnostic reports and shortcut reminder.
 
-Version 0.34.3 adds LFO Scope, expanded modulation and clearer Slices editing.
-See the [release notes](release-notes/RELEASE_NOTES_0.34.3.md).
+Version 0.35.0 adds Material mode, 128-slice sample banks, named projects,
+and shared timing with Warps. See the [release notes](release-notes/RELEASE_NOTES_0.35.0.md).
 Use the manual's [Projects guide](https://s3g.github.io/s3g-thru/projects.html)
 for backup and restore.
 

@@ -26,7 +26,9 @@ bool wavePath(std::string path) {
     c = char(std::tolower(static_cast<unsigned char>(c)));
   return path.size() > 4 && path.substr(path.size() - 4) == ".wav";
 }
-std::vector<std::string> corpus(const char *path, const Cancel &cancel) {
+std::vector<std::string> corpus(const char *path, const Cancel &cancel,
+                                bool takeFirst = false) {
+  constexpr std::size_t fileLimit = 32;
   struct stat st {};
   if (!path || path[0] != '/' || stat(path, &st))
     throw std::runtime_error("Choose an existing file or folder");
@@ -51,11 +53,14 @@ std::vector<std::string> corpus(const char *path, const Cancel &cancel) {
     struct stat info {};
     if (lstat(file.c_str(), &info) || !S_ISREG(info.st_mode))
       continue;
-    paths.push_back(file);
-    if (paths.size() > 32)
-      throw std::runtime_error("Use a folder with at most 32 WAV files");
+    const auto at = std::lower_bound(paths.begin(), paths.end(), file);
+    if (takeFirst && paths.size() == fileLimit && at == paths.end()) continue;
+    paths.insert(at, std::move(file));
+    if (paths.size() > fileLimit) {
+      if (!takeFirst) throw std::runtime_error("Use a folder with at most 32 WAV files");
+      paths.pop_back();
+    }
   }
-  std::sort(paths.begin(), paths.end());
   if (paths.empty())
     throw std::runtime_error("No WAV files in this folder");
   return paths;
@@ -153,6 +158,96 @@ void append(Audio &out, const SourceAudio &audio, const Segment &segment,
        label.substr(0, 23)}); // Frames until final normalisation.
 }
 } // namespace
+bool materialFolder(const char *path, float rate, std::size_t capacity,
+                    SourceAudio &out, const Cancel &cancel, std::string &error) {
+  try {
+    struct stat info {};
+    if (!path || stat(path, &info) || !S_ISDIR(info.st_mode))
+      throw std::runtime_error("Choose a WAV folder");
+    const auto paths = corpus(path, cancel, true);
+    if (cancel()) return false;
+    const float secondsPerFile = std::min(12.f, 120.f / float(paths.size()));
+    struct SourceFile {
+      std::string path;
+      std::size_t frames;
+      std::vector<Segment> segments;
+    };
+    std::vector<SourceFile> files;
+    for (const auto &path : paths) {
+      if (cancel()) return false;
+      auto audio = loadSource(path.c_str(), false, rate, cancel, "sgSo", secondsPerFile);
+      if (cancel()) return false;
+      if (!audio) continue;
+      auto segments = analyse(*audio, {}, cancel, [](unsigned) {}, false);
+      segments.erase(std::remove_if(segments.begin(), segments.end(), [](const Segment &s) {
+        return s.end - s.begin < 2;
+      }), segments.end());
+      if (!segments.empty()) files.push_back({path, audio->left.size(), std::move(segments)});
+    }
+
+    // Sample each file across its duration, reserving a fair share of anchors
+    // for shorter files. The resulting WAV keeps alphabetical/time order.
+    std::vector<std::size_t> quotas(files.size());
+    const auto limit = std::min(s3g_thru_material::corpusCapacity, capacity / 2);
+    for (std::size_t total = 0; total < limit;) {
+      const auto previous = total;
+      for (std::size_t i = 0; i < files.size() && total < limit; ++i)
+        if (quotas[i] < files[i].segments.size()) { ++quotas[i]; ++total; }
+      if (previous == total) break;
+    }
+    std::vector<Candidate> selected;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+      const auto &segments = files[i].segments;
+      for (std::size_t n = 0; n < quotas[i]; ++n) {
+        const auto index = (2 * n + 1) * segments.size() / (2 * quotas[i]);
+        selected.push_back({i, index, segments[index]});
+      }
+    }
+    if (cancel()) return false;
+    if (selected.empty()) throw std::runtime_error("No audible slices in folder");
+    // Find the longest uniform cap that fits the lane. Short slices keep their
+    // full length, with spare space divided among the longer slices.
+    std::size_t low = 2, high = capacity;
+    while (low < high) {
+      const auto cap = (low + high + 1) / 2;
+      std::size_t total = 0;
+      for (const auto &s : selected) total += std::min(cap, s.segment.end - s.segment.begin);
+      if (total <= capacity) low = cap;
+      else high = cap - 1;
+    }
+    out = {};
+    out.rate = rate;
+    out.left.reserve(capacity);
+    out.right.reserve(capacity);
+    std::size_t previousFile = files.size();
+    std::shared_ptr<SourceAudio> source;
+    for (const auto &item : selected) {
+      if (cancel()) return false;
+      if (item.file != previousFile) {
+        const auto &file = files[item.file];
+        source.reset();
+        source = loadSource(file.path.c_str(), false, rate, cancel, "sgSo", secondsPerFile);
+        if (cancel()) return false;
+        if (!source || source->left.size() != file.frames)
+          throw std::runtime_error("Source changed during load");
+        previousFile = item.file;
+      }
+      const auto start = item.segment.begin;
+      const auto length = std::min(low, item.segment.end - start);
+      out.slices.points[out.slices.count++] = float(out.left.size());
+      out.left.insert(out.left.end(), source->left.begin() + start, source->left.begin() + start + length);
+      out.right.insert(out.right.end(), source->right.begin() + start, source->right.begin() + start + length);
+    }
+    for (std::size_t i = 0; i < out.slices.count; ++i)
+      out.slices.points[i] /= out.left.size();
+    out.slices.points[out.slices.count] = 1;
+    return true;
+  } catch (const std::exception &e) {
+    error = e.what();
+    return false;
+  }
+}
+
 bool render(const Recipe &recipe, const char *input, const char *target,
             float rate, Audio &out, const Cancel &cancel,
             const Progress &progress, std::string &error) {

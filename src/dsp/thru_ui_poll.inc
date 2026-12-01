@@ -6,7 +6,7 @@ int formatUiPoll(void* opaque, const char* group, char* buffer, int capacity)
     if (!opaque || !group || !buffer || capacity<1) return -1;
     const char* const* keys=nullptr;
     std::size_t count=0;
-    static constexpr const char* fast[]{"clip_bank_state","material_pad_state","layers_cursor_state","source_motion_state","table_scope","lfo_live","seq_cursor_state","ui_state","clip_state","playheads","voice_lanes","voice_pads","voice_notes","midi_state"};
+    static constexpr const char* fast[]{"clip_bank_state","material_pad_state","material_folder_result","layers_cursor_state","source_motion_state","table_scope","lfo_live","seq_cursor_state","ui_state","clip_state","playheads","voice_lanes","voice_pads","voice_notes","midi_state"};
     if(!std::strcmp(group,"fast")){keys=fast;count=sizeof(fast)/sizeof(*fast);}
     static constexpr const char* layers[]{"layers_view"};
     if(!std::strcmp(group,"layers")){keys=layers;count=sizeof(layers)/sizeof(*layers);}
@@ -36,8 +36,10 @@ int formatUiPoll(void* opaque, const char* group, char* buffer, int capacity)
     if(!std::strcmp(group,"slice")){keys=slice;count=sizeof(slice)/sizeof(*slice);}
     static constexpr const char* custom[]{"midi_custom_state","midi_custom_entries","midi_custom_target","midi_control_mode"};
     if(!std::strcmp(group,"custom")){keys=custom;count=sizeof(custom)/sizeof(*custom);}
-    static constexpr const char* material[]{"material_state"};
+    static constexpr const char* material[]{"material_state","sample_load_state"};
     if(!std::strcmp(group,"material")){keys=material;count=sizeof(material)/sizeof(*material);}
+    static constexpr const char* materialLayout[]{"material_layout"};
+    if(!std::strcmp(group,"material_layout")){keys=materialLayout;count=sizeof(materialLayout)/sizeof(*materialLayout);}
     if(!keys){buffer[0]=0;return -1;}
     int at=0;bool ok=true;
     const auto put=[&](char c){if(at>=capacity-1){ok=false;return;}buffer[at++]=c;};

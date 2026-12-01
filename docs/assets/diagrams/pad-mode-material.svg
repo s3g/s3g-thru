@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 296" role="img" aria-labelledby="title desc">
+  <title id="title">Material pad layout</title>
+  <desc id="desc">Four Track buttons in a vertical column select one lane for all 32 pads. Grid rows go from magenta at the top to deep blue at the bottom.</desc>
+  <style>
+    text { fill: #222; font-family: system-ui, sans-serif; }
+    .label { font-size: 15px; }
+    .heading { font-size: 16px; font-weight: 600; }
+    .track { fill: #ececec; stroke: #aaa; }
+    .selected { fill: #353535; stroke: #353535; }
+    .selected-text { fill: #fff; }
+  </style>
+  <defs>
+    <g id="row">
+      <rect x="0" y="0" width="46" height="31" rx="4"/>
+      <rect x="56" y="0" width="46" height="31" rx="4"/>
+      <rect x="112" y="0" width="46" height="31" rx="4"/>
+      <rect x="168" y="0" width="46" height="31" rx="4"/>
+      <rect x="224" y="0" width="46" height="31" rx="4"/>
+      <rect x="280" y="0" width="46" height="31" rx="4"/>
+      <rect x="336" y="0" width="46" height="31" rx="4"/>
+      <rect x="392" y="0" width="46" height="31" rx="4"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="718" height="294" rx="8" fill="#fafafa" stroke="#ccc"/>
+  <text x="36" y="42" class="heading">Track buttons</text>
+  <text x="196" y="42" class="heading">Slice grid for lane 2</text>
+  <path d="M166 26v189" stroke="#ddd"/>
+  <g text-anchor="middle" class="label">
+    <rect class="track" x="68" y="67" width="36" height="34" rx="15"/><text x="86" y="90">1</text>
+    <rect class="track selected" x="68" y="107" width="36" height="34" rx="15"/><text class="selected-text" x="86" y="130">2</text>
+    <rect class="track" x="68" y="147" width="36" height="34" rx="15"/><text x="86" y="170">3</text>
+    <rect class="track" x="68" y="187" width="36" height="34" rx="15"/><text x="86" y="210">4</text>
+  </g>
+  <g transform="translate(196 69)">
+    <use href="#row" fill="#ff2bd4"/>
+    <use href="#row" y="40" fill="#972bff"/>
+    <use href="#row" y="80" fill="#1a34ff"/>
+    <use href="#row" y="120" fill="#152764"/>
+  </g>
+  <text x="196" y="254" class="label">More tonal</text>
+  <text x="634" y="254" text-anchor="end" class="label">More noise-like</text>
+  <path d="M290 249h221m-6-4 6 4-6 4" fill="none" stroke="#777"/>
+</svg>

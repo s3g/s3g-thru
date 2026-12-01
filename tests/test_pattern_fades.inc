@@ -1,12 +1,23 @@
 void waitForPatternAudio(ThruInstance& t)
 {
-    for(int n=0;n<2000 && t.patternActive && !t.patternWarmup
-        && t.patternWrite.load(std::memory_order_acquire)-t.patternRead.load(std::memory_order_relaxed)<kBlockFrames;++n) {
+    if(!t.patternActive)return;
+    std::size_t needed=kBlockFrames;
+    if(t.patternWarmup) {
+        if(!t.patternLookaheadFrames)return;
+        // A host can render the last cached frames and read the worker in
+        // the same callback. Give the producer time to supply that suffix.
+        needed-=std::min(needed,t.patternWarmupFrames-t.patternWarmupOffset);
+    }
+    const auto ready=[&] {
+        return t.patternWrite.load(std::memory_order_acquire)
+            -t.patternRead.load(std::memory_order_relaxed)>=needed;
+    };
+    for(int n=0;n<2000&&!ready();++n) {
         const timespec delay{0,1000000};nanosleep(&delay,nullptr);
     }
-    if(t.patternActive && !t.patternWarmup && t.patternWrite.load()-t.patternRead.load()<kBlockFrames)
+    if(!ready())
         std::fprintf(stderr,"WAIT FAIL active=%d job=%d running=%d read=%llu write=%llu pos=%f mode=%d shadowClock=%llu\n",t.patternActive,t.patternJob.load(),t.patternRunning.load(),(unsigned long long)t.patternRead.load(),(unsigned long long)t.patternWrite.load(),t.patternPosition,t.performanceMode(),(unsigned long long)t.patternShadow->renderClockSamples.load());
-    assert(!t.patternActive || t.patternWarmup || t.patternWrite.load(std::memory_order_acquire)-t.patternRead.load(std::memory_order_relaxed)>=kBlockFrames);
+    assert(ready());
 }
 void waitForPatternIdle(ThruInstance& t)
 {

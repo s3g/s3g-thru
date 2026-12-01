@@ -1,6 +1,6 @@
 #pragma once
 inline void stripMaterialPrograms(std::vector<unsigned char>& bytes) {
- if (bytes.size()<12 || (bytes[8]!=71 && bytes[8]!=72)) return;
+ if (bytes.size()<12 || (bytes[8]<71 || bytes[8]>73)) return;
  const auto end=bytes.size()-4;
  std::uint32_t size=0;
  for (int i=0;i<4;++i) size|=std::uint32_t(bytes[end+i])<<(8*i);

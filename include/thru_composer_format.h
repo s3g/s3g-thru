@@ -409,10 +409,12 @@ inline void validate(const J &doc) {
       if (const auto* lanes = m->find("lanes")) {
         for (const auto& lane : array(*lanes, "material.lanes", 4, 4)) {
           if (lane.isNull()) continue;
-          keys(lane, "material.lane", {"engine", "spread", "pan", "parameters"});
+          keys(lane, "material.lane", {"engine", "spread", "pan", "order", "fill", "parameters"});
           choice(field(lane, "engine", "material.lane"), "material.lane.engine", materialEngines);
           number(field(lane, "spread", "material.lane"), "material.lane.spread", 0, 100, true);
           if (const auto* pan = lane.find("pan")) number(*pan, "material.lane.pan", -1, 1);
+          if (const auto* order = lane.find("order")) number(*order, "material.lane.order", 0, 3, true);
+          if (const auto* fill = lane.find("fill")) number(*fill, "material.lane.fill", 0, 2, true);
           if (const auto* params = lane.find("parameters")) parameters(*params, "material.lane.parameters");
         }
       }

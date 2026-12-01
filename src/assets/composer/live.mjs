@@ -1,4 +1,5 @@
 import {PANEL_PARAMETERS} from './catalog.mjs';
+import {validateMaterialMaps} from './material-view.mjs';
 const PANEL_KEYS=new Map(PANEL_PARAMETERS.map(p=>[p.key,p]));
 import {BY_KEY,clone,defaultTrig,validateComposition,DIRECTIONS,PATHS,RATES,MODES} from './format.mjs';
 export const MODE_OPTIONS=MODES.map((value,index)=>({value,index,label:value==='shared-dual'?'Shared Dual':value[0].toUpperCase()+value.slice(1)}));
@@ -48,7 +49,7 @@ export class LiveEdits {
  }
  wire(packet){return this.scope?{key:'composer_edit_scoped',value:this.scope.project+','+this.scope.owner+'|'+packet}:{key:'composer_edit',value:packet};}
  sendDirect(packet){const w=this.wire(packet);this.connection.send(w.key,w.value);}
- acknowledge(receipts=[],errors=[]){const reasons=new Map(errors);let changed=false;for(const value of receipts){const id=Math.floor(value/2);if(this.inflight.has(id)){changed=true;this.acknowledged=Math.max(this.acknowledged,id);}const kind=this.inflight.get(id)?.kind;if(this.inflight.delete(id)&&value%2===0){this.queue.clear();const reason=reasons.get(id);this.onError(reason||'Move rejected an edit: its context changed or a recording/file operation is active. Finish the operation, then reconnect.',((kind==='p'||kind==='s')&&reason||kind==='mode')?'parameter-rejected':kind);}}return changed;}
+ acknowledge(receipts=[],errors=[]){const reasons=new Map(errors);let changed=false;for(const value of receipts){const id=Math.floor(value/2);if(this.inflight.has(id)){changed=true;this.acknowledged=Math.max(this.acknowledged,id);}const kind=this.inflight.get(id)?.kind;if(this.inflight.delete(id)&&value%2===0){this.queue.clear();const reason=reasons.get(id);this.onError(reason||'Move rejected an edit: its context changed or a recording/file operation is active. Finish the operation, then reconnect.',((kind==='p'||kind==='s')&&reason||kind==='mode'||(kind==='materialnote'||kind==='materialpad'||kind==='record')&&reason)?'parameter-rejected':kind);}}return changed;}
  invalidate(){this.queue.clear();this.inflight.clear();this.baseline=null;this.active=-1;}
  get pending(){return this.queue.size>0||this.inflight.size>0;}
  close(){clearInterval(this.timer);}
@@ -61,6 +62,7 @@ export function validatePanelFrame(frame,connection,protocol,build){
  if(!Number.isSafeInteger(frame.editSequence)||frame.editSequence<0)throw Error('Incomplete live edit acknowledgement.');
  if(!Number.isInteger(frame.activeClip)||frame.activeClip<0||frame.activeClip>63||!/^\d+$/.test(frame.revision))throw Error('Invalid live clip context.');
  validateComposition(frame.document);
+ if(frame.materialPads!==undefined&&!validateMaterialMaps(frame.materialPads))throw Error('Incomplete Material pad map.');
  const count=frame.document.clips[0].parts.length;
  if(frame.document.clips.length!==1||!Number.isInteger(frame.focus)||frame.focus<0||frame.focus>=count||!Array.isArray(frame.settings)||frame.settings.length!==count||!Array.isArray(frame.patches)||frame.patches.length!==count||frame.patches.some(p=>!Number.isInteger(p)||p<0||p>3))throw Error('Incomplete live panel state.');
  return frame;

@@ -6,6 +6,14 @@ const uiPath = process.argv[2];
 assert(uiPath, 'ui.js path is required');
 const testVersion=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
 
+// The legacy full snapshot compacts Warps. Editor chunks carry the named keys.
+function nativeEditorValues(editor) {
+    const warpKeys=globalThis.__testWarp.keys;
+    assert.equal(editor.warps.length,warpKeys.length);
+    return {...editor.values,...Object.fromEntries(warpKeys.map((key,index)=>[key,editor.warps[index]]))};
+}
+
+
 const padWrites = [];
 const buttonWrites = [];
 const paramWrites = [];
@@ -302,7 +310,7 @@ globalThis.__testWavesetProcess = PARAMS.waveset_process;
 globalThis.__testMidi={model:midiSurface,poll:pollMidiControls,tick:tickMidiFeedback,reset:resetMidiSurface,createFeedback:createNrpnFeedback,remoteAllowed:()=>remoteModeAllowed};
 globalThis.__testProjects={model:projectUi,read:readProject,open:openProjects};
 globalThis.__testBankRecovery=bankRecovery;
-globalThis.__testMaterial={model:materialUi,map:materialMap,read:readMaterialState,readPads:readMaterialPads,keys:activeControlKeys};
+globalThis.__testMaterial={model:materialUi,map:materialMap,read:readMaterialState,readPads:readMaterialPads,keys:activeControlKeys,updateFolder:updateMaterialFolder};
 globalThis.__testCustomMidi={ui:customMidiUi,read:readCustomMidi,groups:customMidiGroups};
 globalThis.__testSliceUi={model:sliceUi,source:sliceSourceUi,draw:drawSliceEditor,open:openSliceEditor,read:readSliceEditor,readSource:readSliceSource,control:controlForKey,poll:fetchUiPoll,cached:withUiPollCache};
 globalThis.__testTools={entries:pageEntries,categories:categoryPageEntries,
@@ -3244,10 +3252,11 @@ console.log('s3g Thru hub visibility: every entry drawn/selected in five layouts
  // Full builds also run the UI against the actual native snapshot pair.
  if(process.env.S3G_THRU_EDITOR_FIXTURE){
   const fixture=JSON.parse(fs.readFileSync(process.env.S3G_THRU_EDITOR_FIXTURE,'utf8'));
+  const rows=Object.entries(nativeEditorValues(fixture.editor));
   const oldGet=globalThis.host_module_get_param;
   globalThis.host_module_get_param=key=>{
    if(key.startsWith('ui_editor_chunk:')){
-    const index=Number(key.slice(16)),rows=Object.entries(fixture.editor.values);
+    const index=Number(key.slice(16));
     return JSON.stringify({...fixture.editor,chunk:index,chunks:Math.ceil(rows.length/64),
      owner:fixture.editor.values.split_mode*4+fixture.editor.split.focus,clip:0,
      values:Object.fromEntries(rows.slice(index*64,(index+1)*64))});
@@ -3623,7 +3632,7 @@ console.log('s3g Thru Layers UI: real split-keyboard pitch, normal engine pages,
    assert(native.chunks?.length>1);
    editorChunkFixtures=native.chunks;
    const restored=globalThis.__testReadEditor();
-   assert.deepEqual(restored.values,native.editor.values);
+   assert.deepEqual(restored.values,nativeEditorValues(native.editor));
    assert.deepEqual(restored.split,native.editor.split);
    assert.equal(restored.voices,native.editor.voices);
  }
@@ -5541,6 +5550,14 @@ if(process.env.S3G_THRU_LFO_SCOPE_FIXTURE){
   m.read();t.drawAll();
   assert(visibleScreenWrites().some(w=>w[3]==='SPRD '+spread+'%'));
   assert.deepEqual(m.map().slice,[.4,.5]);
+  params.material_state=JSON.stringify({...m.map(),wave:'770e6777'+'77'.repeat(59)});
+  m.read();t.drawAll();
+  assert.equal(screenPixel(63,18),1,'Material peak bars retain short transients from either bin');
+  assert.equal(screenPixel(63,38),1,'The first bar spans both stereo peak limits');
+  assert.equal(screenPixel(64,28),0,'A blank column separates the amplitude bars');
+  assert.equal(screenPixel(65,28),1);
+  assert.equal(screenPixel(65,18),0,'A quiet bar is shorter than a transient');
+  assert.equal(screenPixel(125,28),1,'The last unpaired bin has a bar');
   state.view='settings';state.shiftHeld=false;state.settingsPage=t.pages().findIndex(p=>p.title==='ENGINE');
   assert(state.settingsPage>=0);
   const enginePicker=globalThis.__testEnginePicker;
@@ -5551,6 +5568,123 @@ if(process.env.S3G_THRU_LFO_SCOPE_FIXTURE){
   blockingAt=blockingWrites.length;
   knob(0,1);
   assert(blockingWrites.slice(blockingAt).some(([k,v])=>k==='algorithm'&&Number(v)===2));
+
+  const mapSetting=t.pages().findIndex(p=>p.materialLayout);
+  assert.equal(t.categories(1).find(p=>p.title==='MATERIAL MAP').index,mapSetting);
+  const hostSet=globalThis.host_module_set_param_blocking;
+  const originalLayout=params.material_layout,originalLoad=params.sample_load_state;
+  const originalSplit=params.split_state,originalFolderResult=params.material_folder_result;
+  let request=0;
+  globalThis.host_module_set_param_blocking=(key,value)=>{
+    const sent=hostSet(key,value);
+    if(key==='record_lane')params.split_state=JSON.stringify({mode:7,enabled:0,focus:0,parts:[{},{}]});
+    if(key==='load_material_folder')params.material_folder_result=(++request)+',12,2,1,';
+    return sent;
+  };
+  try{
+    const uiFixture=process.env.S3G_THRU_UI_POLL_FIXTURE;
+    const mock=JSON.parse(globalThis.host_module_get_param('ui_editor_state'));
+    mock.values.split_mode=7;
+    mock.split={mode:7,enabled:0,focus:0,parts:[{},{}]};
+    delete mock.values.material_order;
+    delete mock.values.material_fill;
+    const rows=Object.entries(mock.values),count=Math.ceil(rows.length/64);
+    const chunks=uiFixture?JSON.parse(fs.readFileSync(uiFixture,'utf8')).materialEditor:
+      Array.from({length:count},(_,chunk)=>({...mock,chunk,chunks:count,owner:28,
+        values:Object.fromEntries(rows.slice(chunk*64,(chunk+1)*64))}));
+    const oldChunks=editorChunkFixtures;
+    editorChunkFixtures=chunks.map(chunk=>({...chunk,clip:12}));
+    try{
+      state.editorReady=false;
+      assert.equal(globalThis.__testRefreshEditor(false),true,'The general editor opens without lane map packets');
+      assert.equal(state.editorReady,true);
+    }finally{editorChunkFixtures=oldChunks;}
+    state.lane=2;state.algorithm=4;
+    params.material_layout='12,2,0,0';
+    state.settingsPage=mapSetting;
+    state.clipPlaying=false;
+    const occupied=(1+256+65536+2**31);
+    params.material_pad_state='12,2,0,0,'+occupied+',0';m.readPads();
+    t.drawAll();
+    assert(visibleScreenWrites().some(w=>w[3]==='TIMB'));
+    blockingAt=blockingWrites.length;
+    knob(0,4);knob(1,4);
+    assert.deepEqual(blockingWrites.slice(blockingAt).filter(([k])=>k==='material_layout')
+      .map(([,v])=>v),['12,2,1,0','12,2,1,1']);
+    t.drawAll();
+    assert(visibleScreenWrites().some(w=>w[3]==='LEVL'));
+    assert(visibleScreenWrites().some(w=>w[3]==='NEAR'));
+    assert.equal(t.led(24),26,'An anchor stays lit while the new layout is being prepared');
+    assert.equal(t.led(25),0);
+    params.material_pad_state='12,2,0,0,4294967295,4294967294';m.readPads();
+    assert.equal(t.led(25),85,'New fill colors arrive while the menu is open');
+    assert.equal(t.led(7),85,'The fast pad map includes the last bit');
+    assert.equal(t.led(24),26);
+
+    const typed=Array.from({length:32},()=>[.25,.5]);
+    params.material_state=JSON.stringify({...packet,lane:2,selected:0,count:32,corpus:1,
+        cells:typed,filled:0xfffffffe});
+    m.read();
+    assert.equal(m.map().filled,0xfffffffe);
+    assert.equal(t.led(25),85);
+    assert.equal(t.led(7),85);
+    assert.equal(t.led(24),26);
+
+    const cc=(id,v=127)=>globalThis.onMidiMessageInternal([0xb0,id,v]);
+    state.view='main';
+    params.sample_load_state='0,2,0,';
+    params.split_state=JSON.stringify({mode:7,enabled:0,focus:0,parts:[{},{}]});
+    cc(49);cc(42);cc(49,0);assert.equal(state.view,'library');
+    cc(3);cc(3); // Move Samples, then Drums.
+    assert.equal(state.libraryDir,'/data/UserData/UserLibrary/Samples/Drums');
+    blockingAt=blockingWrites.length;
+    cc(52);cc(52,0);
+    assert(blockingWrites.slice(blockingAt).some(([k,v])=>k==='load_material_folder'
+        &&v==='2,/data/UserData/UserLibrary/Samples/Drums'));
+    assert.equal(state.view,'library');
+    t.drawAll();
+    assert(visibleScreenWrites().some(w=>w[3]==='BUILDING FOLDER'));
+    params.material_folder_result='1,12,2,7,No audible slices in folder';
+    m.updateFolder();t.drawAll();
+    assert.equal(state.view,'library');
+    assert(visibleScreenWrites().some(w=>w[3]==='FOLDER LOAD FAILED'));
+    assert(visibleScreenWrites().some(w=>w[3]==='No audible slices in'));
+    cc(51);assert.equal(state.view,'library');assert.equal(m.model.folder,null);
+    assert.equal(state.libraryDir,'/data/UserData/UserLibrary/Samples/Drums');
+    cc(52);cc(52,0);
+    params.material_folder_result='1,12,2,6,';
+    m.updateFolder();assert.equal(state.view,'library');
+    // A fast payload must finish the folder when the editor's next snapshot
+    // is unavailable. The scalar result is not fetched in this frame.
+    const poll=globalThis.__testUiPolling,oldGet=globalThis.host_module_get_param;
+    const savedPoll={...poll,cache:new Map(poll.cache)};
+    params.material_folder_result='2,12,2,6,';
+    const reads=[];
+    globalThis.host_module_get_param=key=>{
+      reads.push(key);
+      if(key==='ui_poll_fast')return JSON.stringify({v:1,values:{
+        clip_bank_state:'12,-1,0,0',material_folder_result:params.material_folder_result}});
+      if(key.startsWith('ui_editor_chunk:'))return '';
+      return oldGet(key);
+    };
+    try{
+      Object.assign(poll,{supported:true,lastFrame:-Infinity,editorPending:true});
+      globalThis.tick();
+      assert.equal(state.view,'main');assert.equal(m.model.folder,null);
+      assert(reads.includes('ui_poll_fast')&&reads.includes('ui_editor_chunk:0'));
+      assert(!reads.includes('material_folder_result'),'Folder receipt uses the regular fast poll');
+    }finally{
+      globalThis.host_module_get_param=oldGet;
+      Object.assign(poll,savedPoll);
+    }
+  }finally{
+    globalThis.host_module_set_param_blocking=hostSet;
+    params.split_state=originalSplit;
+    if(originalFolderResult===undefined)delete params.material_folder_result;
+    else params.material_folder_result=originalFolderResult;
+    if(originalLayout===undefined)delete params.material_layout;else params.material_layout=originalLayout;
+    if(originalLoad===undefined)delete params.sample_load_state;else params.sample_load_state=originalLoad;
+  }
 
   console.log('Material UI: top-to-bottom layout, illuminated/empty/held pads, waveform encoder positions for all eight engines, menu ALG, idle cache and stale lane guard PASS');
  }finally{Object.assign(state,previous);Object.assign(m.model,old);t.params.split_mode.value=mode;for(const [key,value] of Object.entries(savedParams))t.params[key].value=value;seq.active=seqActive;layers.active=layersActive;

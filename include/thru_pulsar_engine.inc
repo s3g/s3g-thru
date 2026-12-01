@@ -158,6 +158,7 @@ void launchPulsar(const Controls &c, Window window, double age, float minimumInt
 }
 void renderPulsarFrame(const Controls &c, float *wet) {
     const auto window = currentEventWindow(c);
+    const float notePitch = clamp(c.notePitch * c.materialSource.pitch(), .001f, 512.f);
     fieldLow_ = window.low;
     fieldHigh_ = window.high;
     const double width = std::max(1., window.high - window.low);
@@ -171,7 +172,7 @@ void renderPulsarFrame(const Controls &c, float *wet) {
         if (!pulsarRandom_)
             pulsarRandom_ = 1;
         pulsarFrequency_ = clamp(
-            clamp(c.pulsarRate, .1f, 2000.f) * clamp(c.notePitch, .001f, 512.f), .05f, 2000.f);
+            clamp(c.pulsarRate, .1f, 2000.f) * notePitch, .05f, 2000.f);
         pulsarBaseFrequency_ = pulsarFrequency_;
         pulsarEmitModRate_ = clamp(c.pulsarEmitModRate, .01f, 20.f);
         pulsarFormModRate_ = clamp(c.pulsarFormModRate, .01f, 20.f);
@@ -206,7 +207,7 @@ void renderPulsarFrame(const Controls &c, float *wet) {
                                         ThruPulsar::modulation(pulsarEmitModPhase_))
             : 1;
     const float baseTarget = clamp(
-        clamp(c.pulsarRate, .1f, 2000.f) * clamp(c.notePitch, .001f, 512.f), .05f, 2000.f);
+        clamp(c.pulsarRate, .1f, 2000.f) * notePitch, .05f, 2000.f);
     pulsarBaseFrequency_ += pulsarSlew_ * (baseTarget - pulsarBaseFrequency_);
     const float previousFrequency = pulsarFrequency_;
     // Glide knob edits without filtering the intentional vibrato a second time.

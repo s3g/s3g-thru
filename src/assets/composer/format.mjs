@@ -448,10 +448,12 @@ export function validateComposition(doc) {
       num(m.spread,'material.spread',0,100,true);num(m.join,'material.join',2,64,true);
       if(m.lanes!==undefined)for(const lane of list(m.lanes,'material.lanes',4,4)){
         if(lane===null)continue;
-        keys(lane,'material.lane',['engine','spread','pan','parameters']);
+        keys(lane,'material.lane',['engine','spread','pan','order','fill','parameters']);
         need(MATERIAL_ENGINES.includes(lane.engine),'material.lane.engine','unsupported engine');
         num(lane.spread,'material.lane.spread',0,100,true);
         if(lane.pan!==undefined)num(lane.pan,'material.lane.pan',-1,1);
+        optNum(lane,'order','material.lane',0,0,3,true);
+        optNum(lane,'fill','material.lane',0,0,2,true);
         if(lane.parameters!==undefined)parameters(lane.parameters,'material.lane.parameters');
       }
     }

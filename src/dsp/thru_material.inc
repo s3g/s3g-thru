@@ -4,8 +4,24 @@
         int clip = -1;
         std::uint64_t project = 0;
         bool finished = false, failed = false;
+        s3g_thru_material::Layout layout{};
+        std::uint32_t token = 0;
     };
     std::array<MaterialMap, kLaneCount> materialMaps{};
+    std::uint32_t materialMapSerial = 0;
+    std::uint32_t materialBrowserPads = 0;
+    std::uint32_t nextMaterialMapToken()
+    {
+        materialMapSerial = materialMapSerial < 2147483647u ? materialMapSerial + 1 : 1;
+        return materialMapSerial;
+    }
+    std::array<std::uint32_t, kLaneCount> materialMapTokens() const
+    {
+        std::array<std::uint32_t, kLaneCount> tokens{};
+        for (std::size_t lane = 0; lane < kLaneCount; ++lane)
+            if (materialMapAvailable(lane)) tokens[lane] = materialMaps[lane].token;
+        return tokens;
+    }
     s3g_thru_material::Settings materialSettings{};
     std::array<MaterialLaneProgram, kLaneCount> materialPrograms{};
     std::bitset<kLockParameterCount> materialAutomatedParameters;
@@ -16,11 +32,48 @@
     int materialLastPad = -1;
     int materialLastLane = -1;
 
-    bool materialMapCurrent(std::size_t lane) const
+    bool materialMapMatchesSource(std::size_t lane) const
     {
         const auto& map = materialMaps[lane];
         return map.finished && map.clip == activeClip && map.project == projectSerial
             && map.revision == wavesetSourceRevisions[lane];
+    }
+
+    bool materialMapCurrent(std::size_t lane) const
+    {
+        return materialMapMatchesSource(lane)
+            && materialMaps[lane].layout == materialPrograms[lane].layout;
+    }
+
+    bool materialMapAvailable(std::size_t lane) const
+    {
+        return materialMode && engine.laneLoaded(lane) && materialMapMatchesSource(lane)
+            && !((recordingLaneMask | pendingClearMask | pendingClipSourceMask) & (1u << lane));
+    }
+
+    void retireUnmappedMaterialPads(std::size_t lane,
+                                   const s3g_thru_material::Arrangement& next)
+    {
+        if (lane != selectedLane || !materialMapAvailable(lane)) return;
+        const auto& previous = materialMaps[lane].arrangement;
+        // Keep the old slice for any release or overlapping tail that still
+        // needs to render after the grid changes. The corpus shares its indices.
+        for (auto& voice : voices) {
+            auto& source = voice.material;
+            auto& cursor = source.cursor;
+            if (voice.active && source.lane == int(lane) && source.clip == activeClip
+                && source.project == projectSerial && source.revision == wavesetSourceRevisions[lane]
+                && cursor.slice < 0 && cursor.focus >= 0 && previous.grid[cursor.focus].occupied())
+                cursor.select(previous, 0);
+        }
+        for (int pad = 0; pad < 32; ++pad) {
+            const int cell = s3g_thru_material::gridIndex(pad);
+            if (!previous.grid[cell].occupied() || next.grid[cell].occupied()) continue;
+            if (latchedPadNotes[pad] >= 0) releaseLatchedPad(pad, true);
+            else releaseMaterialPadGate(pad);
+        }
+        if (materialLastLane == int(lane) && materialLastPad >= 0
+            && !next.grid[materialLastPad].occupied()) clearMaterialSelection();
     }
 
     bool materialSourceReady(std::size_t lane) const
@@ -95,6 +148,7 @@
                 static_cast<float>(Engine::PlaybackAlgorithm::sample);
         program.spread = materialSettings.spread;
         program.pan = materialPrograms[selectedLane].pan;
+        program.layout = materialPrograms[selectedLane].layout;
         program.initialized = true;
         return program;
     }
@@ -121,6 +175,7 @@
                         [](const auto& program) { return !program.initialized; })) {
             auto fallback = captureMaterialProgram();
             fallback.pan = 0.0f;
+            fallback.layout = {};
             for (auto& program : materialPrograms)
                 if (!program.initialized) program = fallback;
         }
@@ -210,6 +265,7 @@
 
     void releaseMaterialVoices()
     {
+        materialBrowserPads = 0;
         clearMaterialTouches();
         for (auto& voice : voices) {
             if (!voice.active || voice.clipOwned || voice.material.lane < 0 || !voice.held) continue;
@@ -222,17 +278,18 @@
         updateActiveNote();
     }
 
-    bool materialPadOn(int pad, int velocity)
+    bool materialPadOn(int pad, int velocity, bool browser = false)
     {
         if (!materialMode || pad < 0 || pad >= 32) return false;
+        const auto bit = std::uint32_t{1} << pad;
+        if (!browser) materialBrowserPads &= ~bit;
         ignorePadRelease[pad] = false;
-        if (shiftHeld && latchedPadNotes[pad] >= 0) {
+        if (!browser && shiftHeld && latchedPadNotes[pad] >= 0) {
             releaseLatchedPad(pad, true);
             return true;
         }
-        if (((recordingLaneMask | pendingClearMask | pendingClipSourceMask) & (1u << selectedLane))
-            || sampleLoadBusy() || clipPreparationInFlight() || !materialMapCurrent(selectedLane)
-            || !engine.laneLoaded(selectedLane)) return true;
+        if (sampleLoadBusy() || clipPreparationInFlight()
+            || !materialMapAvailable(selectedLane)) return true;
         const int cell = s3g_thru_material::gridIndex(pad);
         if (!materialMaps[selectedLane].arrangement.grid[cell].occupied()) return true;
         configureMaterialEngine();
@@ -259,7 +316,8 @@
             padMappedNotes[pad] = note;
             noteOn(note, velocity, pad, cell);
         }
-        if (shiftHeld) {
+        if (browser) materialBrowserPads |= bit;
+        else if (shiftHeld) {
             latchedPadNotes[pad] = note;
             armPadHoldDeadline(pad, renderClockSamples.load(std::memory_order_relaxed));
         }
@@ -271,6 +329,7 @@
     {
         if (!materialMode || pad < 0 || pad >= 32) return false;
         const int cell = s3g_thru_material::gridIndex(pad);
+        materialBrowserPads &= ~(std::uint32_t{1} << pad);
         const int note = padMappedNotes[pad];
         if (materialTouches[cell].age || note >= 0)
             captureClipNoteOff(settingsForPart(0).root, pad);
@@ -302,8 +361,26 @@
             ignorePadRelease[pad] = false;
             return true;
         }
-        if (latchedPadNotes[pad] >= 0) return true;
+        if (latchedPadNotes[pad] >= 0 || (materialBrowserPads & (std::uint32_t{1} << pad))) return true;
         return releaseMaterialPadGate(pad);
+    }
+
+    bool useBrowserMaterialPad(int lane, int pad, int velocity, bool on, std::uint32_t token)
+    {
+        if (!materialMode || lane != int(selectedLane)) return false;
+        const auto bit = std::uint32_t{1} << pad;
+        if (!on) {
+            if (materialBrowserPads & bit) releaseMaterialPadGate(pad);
+            return true;
+        }
+        if (!materialMapAvailable(lane) || !token || materialMaps[lane].token != token
+            || sampleLoadBusy() || clipPreparationInFlight()) return false;
+        const int cell = s3g_thru_material::gridIndex(pad);
+        if (!materialMaps[lane].arrangement.grid[cell].occupied()) return false;
+        if (materialBrowserPads & bit) return true;
+        if (latchedPadNotes[pad] >= 0 || padMappedNotes[pad] >= 0 || materialTouches[cell].age) return false;
+        materialPadOn(pad, velocity, true);
+        return (materialBrowserPads & bit) != 0;
     }
 
     bool materialPadPressure(int pad, int value)
@@ -326,12 +403,37 @@
         for (int pad = 0; pad < int(latchedPadNotes.size()); ++pad)
             if (latchedPadNotes[pad] >= 0) latched |= std::uint32_t{1} << pad;
         const auto playing = clipPlaying && !clipNeedsStart ? materialClipPads[selectedLane] : 0u;
-        return std::snprintf(buffer, capacity, "%d,%zu,%u,%u", activeClip, selectedLane + 1,
-                             static_cast<unsigned>(latched), static_cast<unsigned>(playing));
+        std::uint32_t occupied = 0, filled = 0;
+        if (materialMapAvailable(selectedLane)) {
+            const auto& map = materialMaps[selectedLane].arrangement;
+            for (std::size_t cell = 0; cell < map.grid.size(); ++cell)
+                if (map.grid[cell].occupied()) occupied |= std::uint32_t{1} << cell;
+            filled = map.filled;
+        }
+        return std::snprintf(buffer, capacity, "%d,%zu,%u,%u,%u,%u", activeClip, selectedLane + 1,
+                             unsigned(latched), unsigned(playing), unsigned(occupied), unsigned(filled));
     }
 
     bool setMaterialParameter(const char* key, const char* value)
     {
+        if (!std::strcmp(key, "material_layout")) {
+            int clipIndex = -1;
+            unsigned lane = 0, order = 0, fill = 0;
+            char trailing = 0;
+            if (std::sscanf(value, "%d,%u,%u,%u%c", &clipIndex, &lane, &order, &fill, &trailing) != 4
+                || clipIndex != activeClip || lane != selectedLane + 1 || !s3g_thru_material::validLayout(order, fill)
+                || !materialMode || projectLocked() || sampleLoadBusy() || clipPreparationInFlight()
+                || patternBusy() || clipPlaying || clipRecording || audioRecording()) return true;
+            auto& program = materialPrograms[selectedLane];
+            const s3g_thru_material::Layout next{
+                s3g_thru_material::Order(order), s3g_thru_material::Fill(fill)};
+            if (program.layout == next) return true;
+            program.layout = next;
+            if (auto* clip = activeClipSlot())
+                clip->materialPrograms[selectedLane] = captureMaterialProgram();
+            markPersistentStateDirty();
+            return true;
+        }
         if (std::strcmp(key, "material_spread")) return false;
         if (!materialMode || projectLocked()) return true;
         const int spread = parseInteger(value, materialSettings.spread);
@@ -360,11 +462,15 @@
         if (source.lane < 0) return true;
         const auto lane = std::size_t(source.lane);
         if (lane >= kLaneCount || source.clip != activeClip || source.project != projectSerial
-            || source.revision != wavesetSourceRevisions[lane] || !materialMapCurrent(lane)
-            || !engine.laneLoaded(lane) || (recordingLaneMask & (1u << lane))) return false;
+            || source.revision != wavesetSourceRevisions[lane] || !materialMapAvailable(lane)) return false;
+        const auto& map = materialMaps[lane].arrangement;
+        const auto& cursor = source.cursor;
+        if (cursor.slice >= int(map.count)) return false;
+        const bool focusAvailable = cursor.focus >= 0 && map.grid[cursor.focus].occupied();
+        if (cursor.slice < 0 && !focusAvailable) return false;
         const auto& program = materialPrograms[lane];
         const int spread = lane == selectedLane || !program.initialized ? materialSettings.spread : program.spread;
-        c.materialSource = {&materialMaps[lane].arrangement, &source.cursor, spread, advance};
+        c.materialSource = {&map, &source.cursor, spread, advance && focusAvailable};
         return true;
     }
 
@@ -373,9 +479,7 @@
         const auto lane = selectedLane;
         const auto& map = materialMaps[lane];
         const auto& arrangement = map.arrangement;
-        const bool ready = materialMode && engine.laneLoaded(lane)
-            && !((recordingLaneMask | pendingClearMask | pendingClipSourceMask) & (1u << lane))
-            && materialMapCurrent(lane);
+        const bool ready = materialMapAvailable(lane);
         const bool loaded = materialMode && engine.laneLoaded(lane);
         int selected = ready && materialLastLane == static_cast<int>(lane)
             ? materialLastPad : -1;
@@ -393,7 +497,10 @@
             const auto& source = voice.material;
             if (!voice.active || voice.stealPending || source.lane != int(lane)
                 || source.clip != activeClip || source.project != projectSerial
-                || source.revision != map.revision || source.cursor.slice < 0) continue;
+                || source.revision != map.revision || source.cursor.slice < 0
+                || source.cursor.slice >= int(arrangement.count)
+                || source.cursor.selectedFocus < 0
+                || !arrangement.grid[source.cursor.selectedFocus].occupied()) continue;
             if (!display || voice.age > display->age) display = &voice;
         }
         using A = Engine::PlaybackAlgorithm;
@@ -407,7 +514,19 @@
             const auto cell = arrangement.slices[display->material.cursor.slice];
             append("[%.8g,%.8g]", double(cell.start), double(cell.end));
         } else append("%s", "null");
-        append("%s", ",\"cells\":[");
+        const int waveformSlice = display ? display->material.cursor.slice
+            : selected >= 0 ? arrangement.neighbors[selected][0] : -1;
+        if (waveformSlice >= 0 && waveformSlice < int(arrangement.count)) {
+            std::array<char, 2 * s3g_thru_material::waveformBins + 1> text{};
+            constexpr char hex[] = "0123456789abcdef";
+            const auto& wave = arrangement.waveforms[waveformSlice];
+            for (std::size_t bin = 0; bin < wave.size(); ++bin) {
+                text[2 * bin] = hex[wave[bin] >> 4];
+                text[2 * bin + 1] = hex[wave[bin] & 15];
+            }
+            append(",\"wave\":\"%s\"", text.data());
+        }
+        append(",\"filled\":%u,\"cells\":[", unsigned(ready ? arrangement.filled : 0));
         if (ready) for (std::size_t i = 0; i < arrangement.grid.size(); ++i) {
             const auto& cell = arrangement.grid[i];
             if (i) append("%s", ",");
@@ -463,6 +582,8 @@
             if (!writeU32(file, program.initialized ? 1u : 0u)) return false;
             if (!program.initialized) continue;
             if (!writeU32(file, program.spread) || !writeF32(file, program.pan)
+                || !writeU32(file, unsigned(program.layout.order))
+                || !writeU32(file, unsigned(program.layout.fill))
                 || !writeU32(file, count)) return false;
             for (std::size_t i = 0; i < count; ++i)
                 if (!writeU32(file, indices[i]) || !writeF32(file, program.values[indices[i]])) return false;
@@ -472,7 +593,7 @@
     }
 
     static bool readMaterialPrograms(std::FILE* file, std::array<ClipSlot, kClipSlotCount>& clips,
-                                     bool hasPan)
+                                     unsigned version)
     {
         const long start = std::ftell(file);
         std::uint32_t magic = 0;
@@ -481,13 +602,16 @@
             std::uint32_t initialized = 0, spread = 0;
             if (!readU32(file, initialized) || initialized > 1u) return false;
             if (!initialized) continue;
-            std::uint32_t count = 0;
+            std::uint32_t count = 0, order = 0, fill = 0;
             if (!readU32(file, spread) || spread > 100u
-                || (hasPan && (!readF32(file, program.pan) || program.pan < -1.0f || program.pan > 1.0f))
+                || (version >= 72 && (!readF32(file, program.pan) || program.pan < -1.0f || program.pan > 1.0f))
+                || (version >= 73 && (!readU32(file, order) || !readU32(file, fill)
+                    || !s3g_thru_material::validLayout(order, fill)))
                 || !readU32(file, count)
                 || count > kLockParameterCount) return false;
             program.initialized = true;
             program.spread = static_cast<int>(spread);
+            program.layout = {s3g_thru_material::Order(order), s3g_thru_material::Fill(fill)};
             program.values = clip.baseValues;
             int previous = -1;
             for (std::size_t i = 0; i < count; ++i) {

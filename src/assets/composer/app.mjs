@@ -12,6 +12,7 @@ import {WarpView,WARP_CYCLES} from './warps.mjs';
 import {RATE_BEATS,routeCell} from './format.mjs';
 import {SampleView,sampleSource} from './sample-view.mjs';
 import {LayersView} from './layers-view.mjs';
+import {MaterialView} from './material-view.mjs';
 import {describeMovePages,modulationInfo} from './move-pages.mjs';
 const $=id=>document.getElementById(id),meta=new Map(PANEL_PARAMETERS.map(p=>[p.key,p]));
 meta.set('root_note',{key:'root_note',scope:'part',name:'Root note',min:24,max:96,initial:60,integer:true});
@@ -26,7 +27,7 @@ let workspaceExclusive=false,activeMenuGroup='panel-play';const menuScroll=new M
 let selectedStep=-1,selectedChild=0,pendingSelection=null,gridSignature='',cursors=[],sequenceHitReadout=null;
 const stepClock=new StepClock();
 const warpView=new WarpView();
-const workspace=new ClipWorkspace(document.getElementById('clip-workspace'),{frame:()=>frame,linked:()=>linked,hasStep:()=>hasStep(),connection:()=>connection,pending:()=>!!edits?.pending,minimumRevision:()=>minimumRevision,refreshValues:()=>{if(frame){for(const c of controls.values())updateControl(c,valueFor(c.key));updateWarpView({...frame.settings[frame.focus]},clip());enable();}},liveValue:key=>baseValue(key),showEditor:()=>{setPaneView('editor');workspace.setEditorView('piano',true);},editorView:()=>{if(frame){$('lock-toolbar').hidden=!clip().sequence||workspace.editorView!=='sequence';}},revealControl:revealAutomationControl,push:(kind,values,key)=>{edits?.push(kind,values,key);link('Sending…','pending');},message,keysOff:(includeKeys=true)=>{if(!connection?.connected||!frame||!edits)return;for(const[k,v]of edits.queue)if(['touch',...(includeKeys?['key','keysalive']:[])].includes(v.kind))edits.queue.delete(k);const id=++edits.sequence;edits.sendDirect([connection.client,id,'gestureoff',frame.activeClip,frame.focus,includeKeys?1:0].join('|'));},laneDefaults:()=>{clearSelection();draw();},exclusive:value=>{workspaceExclusive=value;enable();},relink:()=>{edits?.invalidate();linked=false;version='';signature='';workspace.version='';enable();}});
+const workspace=new ClipWorkspace(document.getElementById('clip-workspace'),{frame:()=>frame,linked:()=>linked,hasStep:()=>hasStep(),materialSelect:pad=>{materialView.select(pad);updateSampleView();},materialHeld:()=>materialView.held.size>0,materialRelease:()=>materialView.cancel(),connection:()=>connection,pending:()=>!!edits?.pending,minimumRevision:()=>minimumRevision,refreshValues:()=>{if(frame){for(const c of controls.values())updateControl(c,valueFor(c.key));updateWarpView({...frame.settings[frame.focus]},clip());enable();}},liveValue:key=>baseValue(key),showEditor:()=>{setPaneView('editor');workspace.setEditorView('piano',true);},editorView:()=>{if(frame){$('lock-toolbar').hidden=!clip().sequence||workspace.editorView!=='sequence';}},revealControl:revealAutomationControl,push:(kind,values,key)=>{edits?.push(kind,values,key);link('Sending…','pending');},message,keysOff:(includeKeys=true)=>{if(!connection?.connected||!frame||!edits)return;for(const[k,v]of edits.queue)if(['touch',...(includeKeys?['key','materialpad','keysalive']:[])].includes(v.kind))edits.queue.delete(k);const id=++edits.sequence;edits.sendDirect([connection.client,id,'gestureoff',frame.activeClip,frame.focus,includeKeys?1:0].join('|'));},laneDefaults:()=>{clearSelection();draw();},exclusive:value=>{workspaceExclusive=value;enable();},relink:()=>{edits?.invalidate();linked=false;version='';signature='';workspace.version='';enable();}});
 const projectsView=new ProjectsView({connection:()=>connection,pending:()=>!!edits?.pending,exclusive:value=>{workspaceExclusive=value;enable();},message,relink:()=>{resetProjectContext();}});
 $('projects-open').onclick=()=>projectsView.open();
 const samplePicker=new SamplePicker({frame:()=>frame,linked:()=>linked,connection:()=>connection,pending:()=>!!edits?.pending,recording:()=>workspace.recording,exclusive:value=>{workspaceExclusive=value;enable();},message,relink:()=>{version='';workspace.version='';clearSelection();}});
@@ -40,13 +41,30 @@ const waveMarkers=new WaveMarkers({frame:()=>frame,linked:()=>linked,connection:
 const layersRoot=document.createElement('section');layersRoot.id='layers-browser';sampleRoot.after(layersRoot);let layersTelemetry=null;
 const layersView=new LayersView(layersRoot,{change:(x,y)=>{if(!linked)return;send('layers_fx_x',x);send('layers_fx_y',y);},corner:corner=>{send('layers_corner',corner);activateMenuSection('panel-fx');setPaneView('controls');},live:()=>{workspace.setCursorWriting(false);updateSampleView();}});
 function updateLayersView(){if(!frame)return;const active=clip().mode==='layers',current=layersTelemetry?.active?layersTelemetry:null;document.getElementById('source-overview').classList.toggle('has-layers',active);layersView.update({active,cursorWriting:workspace.cursorWriting,reason:!linked?'Not linked':workspaceExclusive?'Working…':'Points at cursor',stamp:editStamp(),enabled:linked&&!workspaceExclusive&&!!connection?.connected&&!workspace.cursorWriting&&!hasStep(),recording:workspace.recording,captureParameters:!!((workspace.captureMask??3)&2),playing:workspace.playing,x:baseValue('layers_fx_x'),y:baseValue('layers_fx_y'),audible:current?.xy,weights:current?.weights,algorithms:current?.algorithms,recorded:current?.recorded,override:current?.override});}
-function updateSampleView(){if(!frame)return;updateLayersView();const c=clip(),source=sampleSource(frame),engine=c.parts[frame.focus].engine,live=['grains','weave','cutups','glitch','pulsar','texture'].includes(engine)&&baseValue('live_source')>0,available=[...controls.values()].some(control=>control.key==='locus'&&control.input.dataset.unavailable!=='true'),step=hasStep()?selectedStep:-1,t=step>=0?selectedTrig():null,binding=hasStep()?lockBinding('locus',frame.focus):null,locked=!!t&&lockState(t,selectedChild,binding).own;
+const materialRoot=document.createElement('section');
+materialRoot.id='material-browser';sampleRoot.after(materialRoot);
+let materialPlayback=null;
+const materialView=new MaterialView(materialRoot,{
+ lane:lane=>selectPatch(lane),
+ select:pad=>{workspace.highlightMaterialPad(pad);updateSampleView();},
+ pad:(lane,pad,on,token)=>workspace.send('materialpad',[0,lane+1,pad,100,on?1:0,token],'material-pad:'+pad)
+});
+function updateMaterialView(){
+ const lane=frame?.patches[frame.focus]??0,active=frame?.document.clips[0].mode==='material',map=frame?.materialPads?.[lane];
+ document.getElementById('source-overview').classList.toggle('has-material',!!active);
+ materialView.update({active,lane,map,clip:frame?.activeClip,
+  enabled:!!active&&linked&&!workspaceExclusive&&!!connection?.connected,
+  playing:materialPlayback?.clip===frame?.activeClip?materialPlayback?.masks[lane]:0,
+  stamp:[frame?.project,frame?.owner,frame?.activeClip,lane,map?.token].join(':')});
+}
+function updateSampleView(){updateMaterialView();if(!frame)return;updateLayersView();const c=clip(),source=sampleSource(frame),engine=c.parts[frame.focus].engine,live=['grains','weave','cutups','glitch','pulsar','texture'].includes(engine)&&baseValue('live_source')>0,available=[...controls.values()].some(control=>control.key==='locus'&&control.input.dataset.unavailable!=='true'),step=hasStep()?selectedStep:-1,t=step>=0?selectedTrig():null,binding=hasStep()?lockBinding('locus',frame.focus):null,locked=!!t&&lockState(t,selectedChild,binding).own;
  const sliceMap=engine==='slices'&&Math.round(baseValue('slice_region_mode'))!==0?activeSliceMap(sliceEditorFrame(),frame.focus,step,selectedChild):null;
  const slice=step>=0?visibleSliceSelection():null,playingSlice=step<0?sequencePlayingSlice(frame,sequenceHitReadout):null;
+ const materialWindow=materialView.window();
  const target=`${'ABCD'[frame.focus]} · LANE ${source.lane+1} · `+(step>=0?`STEP ${step+1}${selectedChild?' / HIT '+selectedChild:''} · ${slice?'SLIC':'POS'} ${(slice?slice.own:locked)?'LOCK':'INHERITED'}`:workspace.cursorWriting?'POS AUTOMATION · @ '+workspace.toDisplay(workspace.cursorMs)+' '+workspace.unit():sliceMap?'SLICES · '+sliceMap.kind.toUpperCase()+' · '+sliceMap.count+' REGIONS':'POS / FIELD · LIVE');
  const markers=c.sequence?.tracks[frame.focus].trigs.filter(t=>t.enabled&&t.step!==step).map(t=>({step:t.step,position:sequenceSliceSelection(sliceEditorFrame(),frame.focus,t.step)?.start??t.locks?.position??c.sequence.tracks[frame.focus].defaults.position??c.parts[frame.focus].parameters.locus??.5}))||[];
  waveMarkers.observe();
- sampleView.update({...source,sliceMap,slice,playingSlice,fileMarkers:frame.sampleMarkers?.[source.lane]?.file||[],markerEnabled:linked&&!workspaceExclusive&&!live&&!!source.asset?.frames,visible:!!source.asset||(!['table','scanned','fm','noise','reson','partials','lowform'].includes(engine)&&!live),enabled:linked&&!workspaceExclusive&&!!connection?.connected&&(available||!!slice)&&!live,reason:live?'Live Memory source — edit its memory window':!available&&!slice&&!sliceMap?'POS is unavailable for this engine or editing target':undefined,stamp:editStamp()+':'+(source.asset?.id||'')+':'+(source.asset?.frames||0),pos:slice?.start??(sliceMap?.5:valueFor('locus')),field:sliceMap?1:valueFor('field'),target,locked:slice?slice.own:locked,markers});
+ sampleView.update({...source,materialWindow,sliceMap,slice,playingSlice,fileMarkers:frame.sampleMarkers?.[source.lane]?.file||[],markerEnabled:linked&&!workspaceExclusive&&!live&&!!source.asset?.frames,visible:!!source.asset||(!['table','scanned','fm','noise','reson','partials','lowform'].includes(engine)&&!live),enabled:linked&&!workspaceExclusive&&!!connection?.connected&&(available||!!slice)&&!live,reason:live?'Live Memory source — edit its memory window':!available&&!slice&&!sliceMap?'POS is unavailable for this engine or editing target':undefined,stamp:editStamp()+':'+(source.asset?.id||'')+':'+(source.asset?.frames||0),pos:slice?.start??(sliceMap?.5:valueFor('locus')),field:sliceMap?1:valueFor('field'),target,locked:slice?slice.own:locked,markers});
 }
 let timingTelemetry=null;
 const playbackValues=new Map();let watchSignature='';
@@ -58,7 +76,7 @@ const selectedTrig=()=>trigAt(clip(),frame.focus,selectedStep);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 function message(text,error=false){$('panel-message').textContent=text;$('panel-message').dataset.error=String(error);}
 function link(text,state='waiting'){$('connection-status').textContent=text;$('connection-status').dataset.state=state;}
-function enable(){const disabled=workspaceExclusive||projectBusy||!linked||!connection?.connected;for(const e of document.querySelectorAll('main input,main select,main button,#part,#patch,#mode,#play,#stop,#sample-open,#process-open'))e.disabled=e.dataset.offline==='true'?false:disabled||e.dataset.unavailable==='true';$('projects-open').disabled=workspaceExclusive||!connection?.connected;if(frame)updateSampleView();}
+function enable(){const disabled=workspaceExclusive||projectBusy||!linked||!connection?.connected;for(const e of document.querySelectorAll('main input,main select,main button,#part,#patch,#mode,#play,#stop,#sample-open,#process-open'))e.disabled=e.dataset.offline==='true'?false:disabled||e.dataset.unavailable==='true';$('projects-open').disabled=workspaceExclusive||!connection?.connected;updateSampleView();}
 function fail(text){linked=false;version='';link('Not linked','error');message(text,true);enable();}
 function supported(key){return sound.has(key)||extras.has(key)||!!frame?.settings[frame.focus]&&Object.hasOwn(frame.settings[frame.focus],key)||(frame?.document.clips[0].sequence&&Object.hasOwn(panelSequenceValues(clip(),frame.focus),key))||(hasStep()&&(key in TRIG_FIELDS||key==='seq_child'||key==='seq_slice'))||key==='tempo_bpm';}
 function baseValue(key){const c=clip(),part=c.parts[frame.focus],p=meta.get(key);
@@ -264,6 +282,13 @@ function onStatus(s){if(s.ok===false){fail(s.message);return;}lastStatus=Date.no
   if(changed)resetProjectContext();
  }
  projectsView.status(s);
+ if(!linked&&connection?.connected&&projectBusy){
+  if(s.projects?.reopen){link('Reopen Thru','waiting');message('Reopen Thru on Move to finish the project import.');}
+  else if(s.projects?.blocked){link('Recovery needed','waiting');message('Open Projects to recover a saved version or choose another project.');}
+  else {link('Opening project…','waiting');message('Waiting for the project operation on Move.');}
+ }else if(!linked&&!frame&&connection?.connected){
+  link('Reading live clip…','waiting');message('Thru answered. Waiting for the active clip.');
+ }
  if(Number.isInteger(s.activeClip)){
   if(observedClip!==null&&observedClip!==s.activeClip){edits?.invalidate();clearSelection();pendingValues.clear();version='';linked=false;enable();link('Reading clip…');}
   observedClip=s.activeClip;
@@ -276,17 +301,24 @@ function onStatus(s){if(s.ok===false){fail(s.message);return;}lastStatus=Date.no
  playbackValues.clear();if(s.playing&&s.readout&&s.readout.clip===frame?.activeClip&&s.readout.part===frame.focus&&s.readout.patch===frame.patches[frame.focus]&&!hasStep()){for(const[id,value]of s.readout.values||[]){const p=PANEL_PARAMETERS.find(p=>p.id===id);if(p)playbackValues.set(p.key,value);}for(const c of controls.values())updateControl(c,valueFor(c.key));}
  if(hasStep()&&s.readout?.clip===frame?.activeClip&&s.readout.part===frame.focus&&s.readout.step===selectedStep&&s.readout.child===selectedChild){for(const[id,value]of s.readout.values||[]){const p=meta.size&&PANEL_PARAMETERS.find(p=>p.id===id);if(p&&sequenceLfoKeys.has(p.key))playbackValues.set(p.key,value);} }
  if(frame)for(const c of controls.values())if(c.key==='tempo_bpm'||sequenceLfoKeys.has(c.key))updateControl(c,valueFor(c.key));
- sequenceHitReadout=s.readout;stepClock.ingest(s);layersTelemetry=s.layers;workspace.status(s);samplePicker.status(s);waveMarkers.status(s);processView.status(s);updateSampleView();
+ sequenceHitReadout=s.readout;stepClock.ingest(s);layersTelemetry=s.layers;materialPlayback={clip:s.activeClip,masks:s.materialPlaying||[]};workspace.status(s);samplePicker.status(s);waveMarkers.status(s);processView.status(s);updateSampleView();
  if(linked){const pending=edits?.pending||frame.editSequence<edits.acknowledged;link(pending?'Sending…':'Linked',pending?'pending':'linked');}refresh(s);
 }
-async function connect(){editNotice='';observedProject=observedOwner=null;projectBusy=false;const mine=++generation;linked=false;loading=false;frame=undefined;version=signature=watchSignature='';playbackValues.clear();observedClip=null;layersTelemetry=null;sequenceHitReadout=null;pendingValues.clear();clearSelection();minimumRevision=0n;edits?.close();connection?.close();enable();link('Connecting…');message('Waiting for Thru live state…');
+async function connect(){editNotice='';observedProject=observedOwner=null;projectBusy=false;const mine=++generation;linked=false;loading=false;frame=undefined;version=signature=watchSignature='';playbackValues.clear();observedClip=null;layersTelemetry=null;sequenceHitReadout=null;pendingValues.clear();clearSelection();minimumRevision=0n;edits?.close();edits=undefined;connection?.close();enable();link('Connecting to Move…');message('Opening the connection to Schwung Manager.');
  connection=new MoveConnection(s=>{if(mine===generation)onStatus(s);});
- try{await connection.connect();if(mine!==generation)return;connection.live=true;edits=new LiveEdits(connection,(text,kind)=>{if(kind==='parameter-rejected'){editNotice=text;pendingValues.clear();version='';signature='';workspace.version='';editing.clear();message(text,true);return;}if(["note","point","points","at","phrase","cliptool","loop","name","arm","armall","touch","record","key","keyboardoff","keysalive","gestureoff","watch","watchtrig"].includes(kind)){workspace.version="";message(["note","phrase","loop"].includes(kind)?"Edit was not applied. Check the eight-note overlap limit, clip range, and recording state.":text,true);}else fail(text);});await refresh(await connection.poll());}catch(e){if(mine===generation)fail(e.message);}
+ try{await connection.connect(()=>{
+  if(mine!==generation)return;
+  link('Waiting for Thru…');message('Schwung Manager connected. Waiting for Thru on Move to answer.');
+ });if(mine!==generation)return;connection.live=true;edits=new LiveEdits(connection,(text,kind)=>{if(kind==='parameter-rejected'){editNotice=text;pendingValues.clear();version='';signature='';workspace.version='';editing.clear();message(text,true);return;}if(["note","materialnote","materialpad","point","points","at","phrase","cliptool","loop","name","arm","armall","touch","record","recordmode","key","keyboardoff","keysalive","gestureoff","watch","watchtrig"].includes(kind)){workspace.version="";message(["note","phrase","loop"].includes(kind)?"Edit was not applied. Check the eight-note overlap limit, clip range, and recording state.":text,true);}else fail(text);});await connection.poll();}catch(e){if(mine===generation)fail(e.message);}
 }
 $('mode').onchange=e=>{if(!linked||!frame)return;const wanted=MODE_OPTIONS.find(m=>m.value===e.target.value),current=MODE_OPTIONS.find(m=>m.value===clip().mode);if(!wanted||!current||wanted.index===current.index)return;
  clearSelection();workspace.setCursorWriting(false);pendingValues.clear();editNotice='';watchSignature='';edits.push('mode',[0,wanted.index,current.index],'mode');linked=false;enable();link('Changing mode…','pending');};
 $('part').onchange=e=>{if(linked){clearSelection();edits.push('f',[Number(e.target.value),0],'focus');linked=false;enable();link('Selecting part…','pending');}};
-$('patch').onchange=e=>{if(linked){edits.push('v',[frame.focus,Number(e.target.value)],'patch');linked=false;enable();link('Selecting lane…','pending');}};
+function selectPatch(lane){if(linked){
+ if(clip().mode==='material')workspace.releaseKeys();
+ edits.push('v',[frame.focus,lane],'patch');linked=false;enable();link('Selecting lane…','pending');
+}}
+$('patch').onchange=e=>selectPatch(Number(e.target.value));
 $('play').onclick=()=>{if(linked)edits.push('play',[frame.focus,1],'transport');};$('stop').onclick=()=>{if(linked)edits.push('play',[frame.focus,0],'transport');};$('reconnect').onclick=connect;
 $('lane-defaults').onclick=()=>{clearSelection();draw();};
 $('trig-clear').onclick=()=>{coreEdit(12,0);draw();};$('trig-audition').onclick=()=>{if(linked&&hasStep())edits.push('a',[frame.focus,selectedStep,selectedChild],'audition');};

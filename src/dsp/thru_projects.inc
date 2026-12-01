@@ -240,7 +240,7 @@
         const std::string temporary=stage+"/archive.tmp";mz_zip_archive zip{};
         s3g_thru_project::ZipBudget zipBudget;s3g_thru_project::setupZip(zip,zipBudget);
         if(!mz_zip_writer_init_file_v2(&zip,temporary.c_str(),0,MZ_ZIP_FLAG_WRITE_ZIP64))return false;
-        const std::string manifest="{\"format\":\"s3g-thru-project\",\"version\":1,\"clip_format\":"+std::string("65")+",\"assets\":"+std::to_string(assets.size())+"}";
+        const std::string manifest="{\"format\":\"s3g-thru-project\",\"version\":1,\"clip_format\":"+std::to_string(kClipBankVersion)+",\"assets\":"+std::to_string(assets.size())+"}";
         bool ok=mz_zip_writer_add_mem(&zip,"manifest.json",manifest.data(),manifest.size(),0)!=0
             &&addProjectFile(zip,"thru-state.json",stage+"/thru-state.json")&&addProjectFile(zip,"thru-clips.bin",stage+"/thru-clips.bin");
         for(const auto& asset:assets)if(ok)ok=addProjectFile(zip,asset.second,asset.first);
@@ -271,7 +271,8 @@
         std::array<char,4097> manifest{};float version=0,format=0,assetCount=0;
         if(!mz_zip_reader_extract_to_mem(&zip,manifestIndex,manifest.data(),4096,0)
             ||!std::strstr(manifest.data(),"\"format\":\"s3g-thru-project\"")||!jsonNumber(manifest.data(),"version",version)||version!=1
-            ||!jsonNumber(manifest.data(),"clip_format",format)||(format!=36 && format!=37 && format!=38 && format!=39 && format!=40 && format!=41 && format!=42 && format!=43 && format!=44 && format!=45 && format!=46 && format!=47 && format!=48 && format!=49 && format!=50 && format!=51 && format!=52 && format!=53 && format!=54 && format!=55 && format!=56 && format!=57 && format!=58 && format!=59 && format!=60 && format!=61 && format!=62 && format!=63 && format!=64 && format!=65)
+            ||!jsonNumber(manifest.data(),"clip_format",format)
+            ||!(format>=36.f&&format<=kClipBankVersion)||std::trunc(format)!=format
             ||!jsonNumber(manifest.data(),"assets",assetCount)||assetCount!=count-3){projectNote("UNSUPPORTED PROJECT");return false;}
         std::array<char,kPersistencePathSize> dataRoot{},stageName{};
         if(!rootDataPath("project-data",dataRoot.data(),dataRoot.size())||!projectMakeDirectory(dataRoot.data()))return false;
@@ -392,7 +393,7 @@
             if(std::string(projectEntryIds[index].data())==activeProjectId()){projectNote("OPEN ANOTHER PROJECT");return true;}
             const int next=!std::strcmp(key,"project_delete")?10:!std::strcmp(key,"project_restore")?13:!std::strcmp(key,"project_purge")?14:15;
             if(next==14){
-                if(clipPlaying||audioRecording()||clipRecording||bankJob.load()!=0||patternBusy()||clipPreparationInFlight()||pendingClipSourceMask||namingLoading()||namingBusy()||namingOpen||(synthWorker&&synthWorker->state.load()!=s3g_thru_synth::Worker::idle)||synthLoadPath[0]||composerOwned.load()||partCapturePublishing||partCaptureRecording||saveFailed||bankSaveFailed||customSaveFailed){projectNote("STOP / FINISH SAVE");return true;}
+                if(clipPlaying||audioRecording()||clipRecording||bankJob.load()!=0||patternBusy()||clipPreparationInFlight()||materialFolderLoadPending()||pendingClipSourceMask||namingLoading()||namingBusy()||namingOpen||(synthWorker&&synthWorker->state.load()!=s3g_thru_synth::Worker::idle)||synthLoadPath[0]||composerOwned.load()||partCapturePublishing||partCaptureRecording||saveFailed||bankSaveFailed||customSaveFailed){projectNote("STOP / FINISH SAVE");return true;}
                 allNotesOff();stopPreviewWithFade();synthPreviewWanted=false;
                 if(!projectLoadBlocked){captureActiveClip(false);if(persistentStateDirty)maintenanceRequested=true;}
             }
@@ -402,7 +403,7 @@
         int action=!std::strcmp(key,"project_export")?1:(!std::strcmp(key,"project_import")||!std::strcmp(key,"project_import_path"))?2:!std::strcmp(key,"project_open")?6:!std::strcmp(key,"project_new")?7:!std::strcmp(key,"project_save_as")?8:!std::strcmp(key,"project_recover")?9:0;
         if(!action)return true;
         if(projectLoadBlocked&&(action==1||action==2||action==8)){projectNote("OPEN / RECOVER FIRST");return true;}
-        if(audioRecording()||clipRecording||bankJob.load()!=0||patternBusy()||clipPreparationInFlight()||pendingClipSourceMask||namingLoading()||namingBusy()||namingOpen||(synthWorker&&synthWorker->state.load()!=s3g_thru_synth::Worker::idle)||synthLoadPath[0]||composerOwned.load()||partCapturePublishing||partCaptureRecording||saveFailed||customSaveFailed){projectNote("FINISH RECORD / SAVE");return true;}
+        if(audioRecording()||clipRecording||bankJob.load()!=0||patternBusy()||clipPreparationInFlight()||materialFolderLoadPending()||pendingClipSourceMask||namingLoading()||namingBusy()||namingOpen||(synthWorker&&synthWorker->state.load()!=s3g_thru_synth::Worker::idle)||synthLoadPath[0]||composerOwned.load()||partCapturePublishing||partCaptureRecording||saveFailed||customSaveFailed){projectNote("FINISH RECORD / SAVE");return true;}
         const bool archivePath=!std::strcmp(key,"project_import_path");
         if(archivePath){std::array<char,kPersistencePathSize> root{};const std::string path=value;if(!projectDirectory(root.data(),root.size())||path.rfind(std::string(root.data())+"/",0)!=0||path.find('/',std::strlen(root.data())+1)!=std::string::npos||path.size()<6||path.substr(path.size()-5)!=".thru"||path.size()>=projectArchivePath.size()){projectNote("INVALID PROJECT FILE");return true;}std::snprintf(projectArchivePath.data(),projectArchivePath.size(),"%s",value);}
         if((action==2&&!archivePath)||action==6||action==9){const int index=parseInteger(value,-1);if(index<0||index>=projectListed||(action==6&&projectAction!=4)||(action==9&&projectAction!=5)){projectNote("CHOOSE A PROJECT");return true;}

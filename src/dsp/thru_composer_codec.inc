@@ -418,7 +418,12 @@ static ComposerJson composerClip(const ClipSlot &c, int index) {
         values[p.key] = std::clamp(double(program.values[p.lock]), composerBoundary(p.minimum), composerBoundary(p.maximum));
       }
       const int engine = int(program.values[int(LockParameter::algorithm)]);
-      lanes.push(composerObject({{"engine",engines[engine]},{"spread",program.spread},{"pan",program.pan},{"parameters",std::move(values)}}));
+      auto lane = composerObject({{"engine",engines[engine]},{"spread",program.spread},{"pan",program.pan},{"parameters",std::move(values)}});
+      if (program.layout.order != s3g_thru_material::Order::timbre)
+        lane["order"] = int(program.layout.order);
+      if (program.layout.fill != s3g_thru_material::Fill::empty)
+        lane["fill"] = int(program.layout.fill);
+      lanes.push(std::move(lane));
     }
     j["material"] = composerObject({{"play",m.play},{"rate",m.rate},{"spread",m.spread},{"join",m.join},{"lanes",std::move(lanes)}});
   }
@@ -624,6 +629,8 @@ static void composerReadClip(ClipSlot &c, const ComposerJson &j, float tempo) {
       program.initialized = true;
       program.spread = int(input.at("spread").number());
       program.pan = float(composerNumber(input,"pan",0));
+      program.layout = {s3g_thru_material::Order(int(composerNumber(input,"order",0))),
+                        s3g_thru_material::Fill(int(composerNumber(input,"fill",0)))};
       if (const auto* params = input.find("parameters")) for (const auto& [key, value] : params->objectValue()) {
         const auto* p = s3g_thru_pack::parameter(key);
         s3g_thru_pack::need(p && p->lock >= 0 && p->lock != int(LockParameter::algorithm)

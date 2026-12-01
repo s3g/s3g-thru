@@ -84,3 +84,14 @@ console.log('Engine LIST menu exposure, entry tokens and discarded stale-clip wr
  c.parts[0].engine='sample';describeMovePages(c,0);assert.equal(modulationInfo('locus',0)?.dest,127);
  console.log('Slices LFO browser menus: real Sequence-only destinations, TIME/STEP choices and no unsupported POS/FIELD assignment: PASS');
 }
+
+const {materialCellIndex,materialPadLabel,materialPadLayout,materialNotePayload,validateMaterialMaps}=await import('../src/assets/composer/material-view.mjs');
+const materialCells=Array(32).fill(null);materialCells[0]=[.1,.2,0];materialCells[31]=[.4,.7,7];
+const materialMap={token:42,filled:2**31,cells:materialCells},materialLayout=materialPadLayout(materialMap);
+assert.equal(materialCellIndex(24),0);assert.equal(materialPadLabel(7),'P32');
+assert.equal(materialLayout.at(0),24);assert.equal(materialLayout.at(31*14),7);
+assert.deepEqual([...materialLayout.allowed],[24,7]);
+assert(validateMaterialMaps(Array(4).fill(materialMap)));
+assert(!validateMaterialMaps(Array(4).fill({...materialMap,token:0})));
+assert.deepEqual(materialNotePayload({materialLane:2,pad:24,timeMs:250,durationMs:80,velocity:100},0,false,42),[0,0,250,80,100,24,0,2,42]);
+console.log('Material roll: display order, mapped rows, snapshot bounds and lane/pad event encoding PASS');

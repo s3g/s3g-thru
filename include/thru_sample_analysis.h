@@ -16,9 +16,10 @@ using Cancel = std::function<bool()>;
 using Progress = std::function<void(unsigned)>;
 std::vector<Segment> analyse(const s3g_thru_synth::SourceAudio &,
                              const AnalysisOptions &, const Cancel &,
-                             const Progress &);
+                             const Progress &, bool describe = true);
 // Called on the worker with a copied lane. The audio thread consumes only
 // the fixed-size boundaries and neighbor indices.
 s3g_thru_material::Arrangement arrangeMaterial(const s3g_thru_synth::SourceAudio &,
-                                       const Cancel &);
+                                       const Cancel &,
+                                       s3g_thru_material::Layout = {});
 } // namespace s3g_thru_build

@@ -10,7 +10,7 @@
   <body>
     <header class="site-header">
       <a class="brand" href="index.html">s3g Thru <span>manual</span></a>
-      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="material.html">Material</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
     </header>
 
     <div class="page-shell">
@@ -19,7 +19,7 @@
         <h1>Interface tour</h1>
         <p class="lead">The waveform page is for playing and seeing motion. Parameter pages assign the eight encoders to the names and values shown on screen. Dedicated overview screens provide access to clips, chains, samples, the System Report, and shortcuts.</p>
 
-        <div class="callout"><p><strong>Instrument modes:</strong> Single, Split, Shared Dual, Quad, and Bank use different lane layouts and voice budgets. <a href="modes.html">Compare the modes and choose a layout</a> before following the controls below.</p></div>
+        <div class="callout"><p><strong>Instrument modes:</strong> The eight modes use different lane layouts and voice budgets. <a href="modes.html">Compare the modes and choose a layout</a> before following the controls below.</p></div>
 
         <h2 id="hardware">Move panel layout</h2>
 
@@ -67,7 +67,7 @@
         <table class="readout-table">
           <thead><tr><th>Display element</th><th>Meaning</th></tr></thead>
           <tbody>
-            <tr><td>Header</td><td>The clip address and mode label identify the recalled setup on every play screen. A brief clip-launch banner gives the full mode name. Single shows its engine and voice count or recording state; dual modes identify both engines and voice counts; Quad shows four counts and the focused engine. MUT identifies a muted part. The rail below the dual-mode waveforms shows Blend.</td></tr>
+            <tr><td>Header</td><td>The clip address and mode label identify the recalled setup on most play screens. <a href="material.html#grid">Material</a> shows the current lane and engine. A brief clip-launch banner gives the full mode name. Single shows its engine and voice count or recording state; dual modes identify both engines and voice counts; Quad shows four counts and the focused engine. MUT identifies a muted part. The rail below the dual-mode waveforms shows Blend.</td></tr>
             <tr><td>Part activity bars</td><td>The thin bars under part letters show post-insert, post-level audio activity; dual-mode bars also follow Blend. Shared effect tails and browser preview are excluded. Use A/B or Quad Mix Status for larger meters and reasons for silence.</td></tr>
             <tr><td>Rows 1–4</td><td>The four stereo lane waveforms. The thin mark at far left selects the recording/loading/editing destination. In Split, black lane numbers on white backgrounds identify the focused pair independently of that destination. Shared Dual uses plain lane numbers and marks focus on the A/B header letter. Quad highlights the focused part’s one lane and header letter.</td></tr>
             <tr><td>Small lane bar</td><td>The lane’s contribution to the displayed voice. Cutups and all multi-instrument modes combine sounding voices and outgoing readers, including release tails.</td></tr>
@@ -87,7 +87,7 @@
         <figure><div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/waveform-zoom.svg" aria-label="Open a narrower Single waveform zoom"><img src="assets/screens/waveform-zoom.svg" alt="Four lanes enlarged to Position 0.55 and Field 0.22 with three playheads inside the window"></button></div><figcaption>A narrower Single window: POS 0.55 and FLD 0.22 show source positions 0.44–0.66 across all four rows. Cursors and hollow stack markers use that same horizontal scale.</figcaption></figure>
         <h3>Waveform encoder layout</h3>
 
-        <p>The waveform page keeps Position, Field, Speed, smoothing, and level in consistent positions. The lane and mode controls adapt to the engine, and both dual modes use knob 8 for Blend.</p>
+        <p>The waveform page keeps Position, Field, Speed, smoothing, and level in consistent positions. The lane and mode controls adapt to the engine, and both dual modes use knob 8 for Blend. <a href="material.html#waveform">Material’s play screen</a> uses knob 4 for Spread, reserves knob 5, and puts the selected lane’s level on knob 8.</p>
 
         <table class="readout-table parameter-table">
           <thead><tr><th>Knob</th><th>Display</th><th>What it controls</th></tr></thead>
@@ -246,7 +246,7 @@
 
       <aside class="toc" aria-label="Page navigation">
         <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a></div>
-        <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a></div>
+        <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html">Material</a></div>
         <div class="toc-section"><h2>On this page</h2><a href="#hardware">Panel layout</a><a href="#split-buttons">Control key</a><a href="#waveform">Waveform</a><a href="#zoom">Waveform zoom</a><a href="#parameters">Parameters</a><a href="#page-picker">Page picker</a><a href="#page-actions">Page Actions</a><a href="#naming">Naming</a><a href="#secondary">Secondary screens</a><a href="#navigation">Navigation</a><a href="#leds">LED language</a></div>
       </aside>
     </div>

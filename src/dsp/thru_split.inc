@@ -189,6 +189,7 @@
     {
         const bool enabled=(mode>=1&&mode<=4)||mode==6,shared=mode==2||mode==4,quad=mode==3||mode==6;
         if (mode == performanceMode()) return;
+        if (materialFolderLoadPending()) { setError("Wait for the Material folder"); return; }
         if(audioRecording()||clipRecording){setError("Stop recording before changing mode");return;}
         if(partCapturePublishing){setError("Wait for capture publication");return;}
         if(liveCaptureJob.load(std::memory_order_acquire)){setError("Wait for Live Memory save");return;}

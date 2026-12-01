@@ -1943,6 +1943,9 @@
             "",
             "Shift + Track loads",
             "a WAV into a lane.",
+            "Open a WAV folder",
+            "and press Capture",
+            "to load its slices.",
             "Track 1-4 selects",
             "a lane and recalls",
             "its engine sound.",
@@ -1959,6 +1962,25 @@
             "Knob 8: Lane level.",
             "Mixer: four lane",
             "levels and pans."
+          ]
+        },
+        {
+          "title": "Sort and fill pads",
+          "lines": [
+            "Stop playback.",
+            "Open Sample >",
+            "Material Map.",
+            "Knob 1: SORT.",
+            "TIMB, LEVL,",
+            "LNGT or SRC.",
+            "Knob 2: FILL.",
+            "EMPT leaves gaps.",
+            "NEAR varies the",
+            "nearest pad.",
+            "CYCL repeats in",
+            "grid order.",
+            "Fills shift pitch.",
+            "They glow green."
           ]
         },
         {

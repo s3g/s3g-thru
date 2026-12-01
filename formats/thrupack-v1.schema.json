@@ -881,6 +881,16 @@
                         "minimum": -1,
                         "maximum": 1
                       },
+                      "order": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3
+                      },
+                      "fill": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2
+                      },
                       "parameters": {
                         "$ref": "#/$defs/parameters"
                       }

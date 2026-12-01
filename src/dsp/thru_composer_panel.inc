@@ -28,6 +28,28 @@ std::array<float,4> composerPanelRates{};
 std::atomic<std::uint64_t> composerPanelWaveVersion{0};
 std::uint64_t composerPanelCapturedWaveVersion=0;
 std::array<s3g_thru::SliceMap,4> composerPanelDetected;
+struct ComposerMaterialMap {
+  std::uint32_t token = 0, filled = 0;
+  s3g_thru_material::Grid cells{};
+  std::array<float, s3g_thru_material::cellCount> pitchOffsets{};
+};
+std::array<ComposerMaterialMap,kLaneCount> composerPanelMaterial;
+std::array<std::uint32_t,kLaneCount> composerMaterialTokens{};
+std::atomic<std::uint64_t> composerMaterialVersion{0};
+std::uint64_t composerPanelMaterialVersion=0;
+std::array<std::atomic<std::uint64_t>,kLaneCount> composerMaterialPlaying{};
+void captureComposerMaterialLive(){
+  if(!composerPanelWatching.load()||composerLease.load()<=composerClock())return;
+  const auto tokens=materialMapTokens();
+  if(tokens!=composerMaterialTokens){
+    composerMaterialTokens=tokens;
+    composerMaterialVersion.fetch_add(1,std::memory_order_release);
+  }
+  for(std::size_t lane=0;lane<kLaneCount;++lane){
+    const auto mask=materialMode&&clipPlaying&&!clipNeedsStart?materialClipPads[lane]:0u;
+    composerMaterialPlaying[lane].store((std::uint64_t(activeClip+1)<<32)|mask,std::memory_order_relaxed);
+  }
+}
 void captureComposerPanel() {
   if(composerPanelJob.load(std::memory_order_acquire)!=1||!composerPanelClip)return;
   auto& c=*composerPanelClip;
@@ -35,6 +57,14 @@ void captureComposerPanel() {
   composerPanelEditVersion=composerEditVersion.load(std::memory_order_acquire);
   composerPanelSelectedLane=int(selectedLane);composerPanelFocus=splitEnabled?splitFocus:0;
   composerPanelSnapshotOwner=composerPanelOwner;composerPanelCapturedGeneration=composerPanelOwnerGeneration.load();
+  composerPanelMaterialVersion=composerMaterialVersion.load(std::memory_order_acquire);
+  if(materialMode)for(std::size_t lane=0;lane<kLaneCount;++lane){
+    auto& view=composerPanelMaterial[lane];
+    view.token=composerMaterialTokens[lane];
+    if(!view.token){view={};continue;}
+    const auto& map=materialMaps[lane].arrangement;
+    view.filled=map.filled;view.cells=map.grid;view.pitchOffsets=map.pitchOffsets;
+  }
   for(int i=0;i<64;++i){composerPanelOccupied[i]=clipSlots[i].occupied;composerPanelNames[i]=clipSlots[i].name;composerPanelModes[i]=composerMode(clipSlots[i]);}
   captureSplitClip(c);c.layers=layersLive;composerPanelFxCorner=layersSelectedCorner[1];
   composerPanelMinimum=waveMinimum;composerPanelMaximum=waveMaximum;composerPanelCapturedWaveVersion=composerPanelWaveVersion.load();
@@ -108,13 +138,36 @@ void publishComposerPanel() {
       core["parts"].arrayValue()[part]["parameters"][p.key]=std::clamp(double(*value),composerBoundary(p.minimum),composerBoundary(p.maximum));
   }
   s3g_thru_pack::validate(doc);
-  auto frame=composerObject({{"project",std::to_string(composerPanelCapturedProject)},{"owner",std::to_string(composerPanelCapturedGeneration)},{"editSequence",double(composerPanelEditVersion)},{"protocol",2},{"build","0.35.0-test.27"},{"focus",composerPanelFocus},{"epoch",composerEpoch},{"client",composerPanelSnapshotOwner.data()},{"revision",std::to_string(composerPanelRevision)},
+  auto frame=composerObject({{"project",std::to_string(composerPanelCapturedProject)},{"owner",std::to_string(composerPanelCapturedGeneration)},{"editSequence",double(composerPanelEditVersion)},{"protocol",2},{"build","0.35.0"},{"focus",composerPanelFocus},{"epoch",composerEpoch},{"client",composerPanelSnapshotOwner.data()},{"revision",std::to_string(composerPanelRevision)},
       {"activeClip",composerPanelActive},{"settings",std::move(settings)},{"waveVersion",double(composerPanelCapturedWaveVersion)},{"patch",composerPanelSelectedLane},{"patches",std::move(patches)},{"document",std::move(doc)}});
   const auto markerRows=[&](const s3g_thru::SliceMap& map){auto rows=ComposerJson::array();if(!s3g_thru::validSliceMap(map))return rows;for(std::size_t i=0;i<map.count;++i)if(map.points[i]<1)rows.push(composerObject({{"position",map.points[i]},{"label",i<map.count?map.labels[i].data():""}}));return rows;};
   auto markerMaps=ComposerJson::array();for(int l=0;l<4;++l)markerMaps.push(composerObject({{"file",markerRows(c.sliceLanes[l].file)},{"fileEnd",c.sliceLanes[l].file.points[c.sliceLanes[l].file.count]},{"edited",markerRows(c.sliceLanes[l].edited)},{"editedEnd",c.sliceLanes[l].edited.points[c.sliceLanes[l].edited.count]},{"transients",markerRows(composerPanelDetected[l])},{"transientsEnd",composerPanelDetected[l].points[composerPanelDetected[l].count]}}));frame["sampleMarkers"]=std::move(markerMaps);
+  if(c.materialMode){
+    ComposerJson::Array maps;
+    maps.reserve(kLaneCount);
+    for(const auto& map:composerPanelMaterial){
+      ComposerJson::Array cells;
+      cells.reserve(map.cells.size());
+      for(std::size_t cell=0;cell<map.cells.size();++cell){
+        const auto& region=map.cells[cell];
+        if(!region.occupied()){cells.emplace_back();continue;}
+        ComposerJson::Array values;
+        values.reserve(3);
+        values.emplace_back(region.start);
+        values.emplace_back(region.end);
+        values.emplace_back(std::round(12.*std::log2(1.+map.pitchOffsets[cell])));
+        cells.emplace_back(std::move(values));
+      }
+      auto& value=maps.emplace_back(ComposerJson::Object{});
+      value["token"]=double(map.token);
+      value["filled"]=double(map.filled);
+      value["cells"]=std::move(cells);
+    }
+    frame["materialPads"]=std::move(maps);
+  }
   auto occupied=ComposerJson::array();for(bool yes:composerPanelOccupied)occupied.push(yes);frame["occupied"]=std::move(occupied);
   auto clips=ComposerJson::array();for(int i=0;i<64;++i)clips.push(composerObject({{"slot",i},{"name",composerPanelNames[i].data()},{"mode",s3g_thru_pack::modes[composerPanelModes[i]]},{"occupied",composerPanelOccupied[i]}}));frame["clips"]=std::move(clips);
   composerPanelPath=composerRoot+"/panel-"+composerPanelSnapshotOwner.data()+".json";
   atomicFile(composerPanelPath,s3g_thru_json::stringify(frame));
-  composerPanelPublishedVersion=std::to_string(composerPanelCapturedProject)+":"+std::to_string(composerPanelCapturedGeneration)+":"+std::to_string(composerPanelActive)+":"+std::to_string(composerPanelRevision)+":"+std::to_string(composerPanelSelectedLane)+":"+std::to_string(composerPanelCapturedWaveVersion)+":"+std::to_string(composerPanelFocus)+":"+std::to_string(composerPanelEditVersion);
+  composerPanelPublishedVersion=std::to_string(composerPanelCapturedProject)+":"+std::to_string(composerPanelCapturedGeneration)+":"+std::to_string(composerPanelActive)+":"+std::to_string(composerPanelRevision)+":"+std::to_string(composerPanelSelectedLane)+":"+std::to_string(composerPanelCapturedWaveVersion)+":"+std::to_string(composerPanelFocus)+":"+std::to_string(composerPanelEditVersion)+":"+std::to_string(composerPanelMaterialVersion);
 }

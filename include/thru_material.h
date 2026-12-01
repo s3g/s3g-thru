@@ -15,11 +15,26 @@ struct Cell {
 };
 using Grid = std::array<Cell, cellCount>;
 inline constexpr std::size_t corpusCapacity = 128;
+inline constexpr std::size_t waveformBins = 63;
+enum class Order : std::uint8_t { timbre, level, length, source };
+enum class Fill : std::uint8_t { empty, nearest, cycle };
+struct Layout {
+    Order order = Order::timbre;
+    Fill fill = Fill::empty;
+    bool operator==(Layout other) const { return order == other.order && fill == other.fill; }
+    bool operator!=(Layout other) const { return !(*this == other); }
+};
+inline bool validLayout(unsigned order, unsigned fill) {
+    return order <= unsigned(Order::source) && fill <= unsigned(Fill::cycle);
+}
 struct Arrangement {
     Grid grid{};
+    std::array<float, cellCount> pitchOffsets{}; // Ratio delta from unity, zero for anchors.
     std::array<Cell, corpusCapacity> slices{};
+    std::array<std::array<std::uint8_t, waveformBins>, corpusCapacity> waveforms{};
     // Ordered by increasing descriptor distance, with the anchor first.
     std::array<std::array<std::uint8_t, corpusCapacity>, cellCount> neighbors{};
+    std::uint32_t filled = 0; // Grid coordinates, top row first.
     std::uint16_t count = 0;
 };
 
@@ -35,6 +50,7 @@ inline bool valid(Settings s) {
 struct Cursor {
     int focus = -1, selectedFocus = -1, slice = -1, prior = -1;
     float pressure = 0;
+    float pitchRatio = 1.0f;
     std::uint32_t random = 1;
     std::uint64_t nextPulse = 0;
 
@@ -59,6 +75,7 @@ struct Cursor {
         }
         prior = slice;
         slice = next;
+        pitchRatio = 1.0f + map.pitchOffsets[focus];
         selectedFocus = focus;
     }
 };
@@ -76,6 +93,7 @@ struct SourceView {
     int spread = 0;
     bool advance = false;
     explicit operator bool() const { return map && cursor; }
+    float pitch() const { return cursor ? cursor->pitchRatio : 1.0f; }
     Cell current() const { return map->slices[cursor->slice]; }
     void select(bool next = true) const {
         if (cursor->slice < 0 || (advance && next))

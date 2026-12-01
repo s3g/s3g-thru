@@ -9,7 +9,7 @@
 namespace s3g_thru_build {
 std::vector<Segment> analyse(const s3g_thru_synth::SourceAudio &audio,
                              const AnalysisOptions &opts, const Cancel &cancel,
-                             const Progress &progress) {
+                             const Progress &progress, bool describe) {
   using Plan = s3g_daisy::ThruSpectralPlan;
   const auto n = audio.left.size();
   if (!n || n != audio.right.size() || !std::isfinite(audio.rate) ||
@@ -39,27 +39,35 @@ std::vector<Segment> analyse(const s3g_thru_synth::SourceAudio &audio,
       magnitude(j) = .5 * (std::hypot(left[j].real, left[j].imag) +
                            std::hypot(right[j].real, right[j].imag));
   };
-  std::vector<float> flux((n + hop - 1) / hop), energy(flux.size());
+  const bool marked = audio.slices.count && s3g_thru::validSliceMap(audio.slices);
+  const auto hops = (n + hop - 1) / hop;
+  std::vector<float> flux(marked ? 0 : hops), energy(marked ? 0 : hops);
   std::array<double, Plan::bins> previous{};
-  for (std::size_t f = 0; f < flux.size(); ++f) {
+  float peak = 0;
+  for (std::size_t f = 0; f < hops; ++f) {
     if ((f & 31) == 0) {
       if (cancel())
         return {};
-      progress(unsigned(f * 35 / std::max<std::size_t>(1, flux.size())));
+      progress(unsigned(f * 35 / hops));
     }
-    spectrum(f * hop, n);
-    double positive = 0, sum = 0, squares = 0;
-    for (std::size_t j = 0; j < Plan::bins; ++j) {
-      const double x = magnitude(j);
-      positive += std::max(0., x - previous[j]);
-      sum += x;
-      previous[j] = x;
+    if (!marked) {
+      spectrum(f * hop, n);
+      double positive = 0, sum = 0;
+      for (std::size_t j = 0; j < Plan::bins; ++j) {
+        const double x = magnitude(j);
+        positive += std::max(0., x - previous[j]);
+        sum += x;
+        previous[j] = x;
+      }
+      flux[f] = float(positive / std::max(1e-8, sum));
     }
+    double squares = 0;
     for (std::size_t j = f * hop; j < std::min(n, (f + 1) * hop); ++j)
       squares += .5 * (double(audio.left[j]) * audio.left[j] +
                        double(audio.right[j]) * audio.right[j]);
-    flux[f] = float(positive / std::max(1e-8, sum));
-    energy[f] = float(std::sqrt(squares / hop));
+    const float rms = float(std::sqrt(squares / hop));
+    peak = std::max(peak, rms);
+    if (!marked) energy[f] = rms;
   }
   const auto minFrames = std::max<std::size_t>(
       2, std::size_t(std::max(1.f, opts.minimumMs) * .001f * audio.rate));
@@ -69,9 +77,6 @@ std::vector<Segment> analyse(const s3g_thru_synth::SourceAudio &audio,
   const auto lead =
       std::size_t(std::clamp(opts.preRollMs, 0.f, 30.f) * .001f * audio.rate);
   std::vector<std::size_t> bounds{0};
-  float peak = 0;
-  for (float e : energy)
-    peak = std::max(peak, e);
   for (std::size_t f = 1; f + 1 < flux.size(); ++f) {
     const auto at = f * hop;
     const auto since = at - bounds.back();
@@ -88,13 +93,13 @@ std::vector<Segment> analyse(const s3g_thru_synth::SourceAudio &audio,
     if (bounds.size() >= 2048)
       throw std::runtime_error("Too many detected events; raise MIN duration");
   }
-  if (s3g_thru::validSliceMap(audio.slices) && audio.slices.count) {
+  if (marked) {
     bounds.clear();
     for (std::size_t i = 0; i < audio.slices.count; ++i)
       bounds.push_back(std::min(
           n - 1, std::size_t(std::llround(audio.slices.points[i] * n))));
   }
-  if (!audio.slices.count && n - bounds.back() < minFrames && bounds.size() > 1)
+  if (!marked && n - bounds.back() < minFrames && bounds.size() > 1)
     bounds.pop_back();
   bounds.push_back(n);
   std::vector<Segment> result;
@@ -113,7 +118,7 @@ std::vector<Segment> analyse(const s3g_thru_synth::SourceAudio &audio,
         float(std::sqrt(squares / std::max<std::size_t>(1, s.end - s.begin)));
     if (rms < std::max(1e-4f, peak * .001f))
       continue; // Do not turn silence into gain-normalised material.
-    const auto frames = std::min<std::size_t>(16, 1 + (s.end - s.begin) / hop);
+    const auto frames = describe ? std::min<std::size_t>(16, 1 + (s.end - s.begin) / hop) : 0u;
     for (std::size_t f = 0; f < frames; ++f) {
       const auto at = s.begin + (s.end - s.begin - 1) * f / frames;
       spectrum(at, s.end);
@@ -140,7 +145,7 @@ std::vector<Segment> analyse(const s3g_thru_synth::SourceAudio &audio,
 }
 
 s3g_thru_material::Arrangement arrangeMaterial(
-    const s3g_thru_synth::SourceAudio &audio, const Cancel &cancel) {
+    const s3g_thru_synth::SourceAudio &audio, const Cancel &cancel, s3g_thru_material::Layout layout) {
   using namespace s3g_thru_material;
   Arrangement map{};
   auto segments = analyse(audio, {}, cancel, [](unsigned) {});
@@ -156,6 +161,26 @@ s3g_thru_material::Arrangement arrangeMaterial(
     const auto &segment = segments[(2 * i + 1) * segments.size() / (2 * map.count)];
     corpus[i] = &segment;
     map.slices[i] = {float(segment.begin / frames), float(segment.end / frames)};
+    auto& wave = map.waveforms[i];
+    const auto length = segment.end - segment.begin;
+    std::array<float, waveformBins> minimum{}, maximum{};
+    float peak = 0.f;
+    for (std::size_t bin = 0; bin < wave.size(); ++bin) {
+      const auto start = segment.begin + bin * length / wave.size();
+      const auto end = segment.begin + (bin + 1) * length / wave.size();
+      for (auto frame = start; frame < std::max(start + 1, end); ++frame) {
+        const auto left = audio.left[frame], right = audio.right[frame];
+        minimum[bin] = std::min({minimum[bin], left, right});
+        maximum[bin] = std::max({maximum[bin], left, right});
+      }
+      peak = std::max({peak, -minimum[bin], maximum[bin]});
+    }
+    const float scale = 7.f / std::max(peak, 1.e-5f);
+    for (std::size_t bin = 0; bin < wave.size(); ++bin) {
+      const int low = std::clamp(int(std::lround(minimum[bin] * scale)), -7, 0);
+      const int high = std::clamp(int(std::lround(maximum[bin] * scale)), 0, 7);
+      wave[bin] = std::uint8_t((low + 7) * 16 + high + 7);
+    }
   }
 
   // Standardize the corpus descriptors so units like Hz do not swamp MFCCs.
@@ -185,29 +210,68 @@ s3g_thru_material::Arrangement arrangeMaterial(
       return a < b;
     };
   };
-  std::sort(anchors.begin(), anchors.begin() + count, comparing(12));
-  for (std::size_t row = 0; row < 4; ++row) {
-    const auto first = (3 - row) * count / 4;
-    const auto last = (4 - row) * count / 4;
-    std::sort(anchors.begin() + first, anchors.begin() + last, comparing(13));
-    const auto width = last - first;
-    for (std::size_t i = 0; i < width; ++i) {
-      const auto column = width == 1 ? 3 : i * 7 / (width - 1);
-      const auto cell = row * 8 + column;
-      const auto anchor = anchors[first + i];
-      map.grid[cell] = map.slices[anchor];
-      auto& neighbors = map.neighbors[cell];
-      std::iota(neighbors.begin(), neighbors.begin() + map.count, std::uint8_t{0});
-      std::array<double,corpusCapacity> distance{};
-      for (std::size_t j = 0; j < map.count; ++j)
-        for (std::size_t f = 0; f < mean.size(); ++f) {
-          const auto d = double(corpus[j]->feature[f]) - corpus[anchor]->feature[f];
-          distance[j] += scale[f] * d * d;
-        }
-      distance[anchor] = -1;
-      std::sort(neighbors.begin(), neighbors.begin() + map.count, [&](auto a, auto b) {
-        return distance[a] == distance[b] ? a < b : distance[a] < distance[b];
+  const auto place = [&](std::size_t cell, std::uint8_t anchor) {
+    map.grid[cell] = map.slices[anchor];
+    auto &neighbors = map.neighbors[cell];
+    std::iota(neighbors.begin(), neighbors.begin() + map.count, std::uint8_t{0});
+    std::array<double, corpusCapacity> distance{};
+    for (std::size_t j = 0; j < map.count; ++j)
+      for (std::size_t f = 0; f < mean.size(); ++f) {
+        const auto d = double(corpus[j]->feature[f]) - corpus[anchor]->feature[f];
+        distance[j] += scale[f] * d * d;
+      }
+    distance[anchor] = -1;
+    std::sort(neighbors.begin(), neighbors.begin() + map.count, [&](auto a, auto b) {
+      return distance[a] == distance[b] ? a < b : distance[a] < distance[b];
+    });
+  };
+  if (layout.order == Order::timbre) {
+    std::sort(anchors.begin(), anchors.begin() + count, comparing(12));
+    for (std::size_t row = 0; row < 4; ++row) {
+      const auto first = (3 - row) * count / 4;
+      const auto last = (4 - row) * count / 4;
+      std::sort(anchors.begin() + first, anchors.begin() + last, comparing(13));
+      const auto width = last - first;
+      for (std::size_t i = 0; i < width; ++i) {
+        const auto column = width == 1 ? 3 : i * 7 / (width - 1);
+        place(row * 8 + column, anchors[first + i]);
+      }
+    }
+  } else {
+    if (layout.order == Order::level)
+      std::sort(anchors.begin(), anchors.begin() + count, comparing(14));
+    if (layout.order == Order::length)
+      std::sort(anchors.begin(), anchors.begin() + count, [&](auto a, auto b) {
+        const auto lengthA = corpus[a]->end - corpus[a]->begin;
+        const auto lengthB = corpus[b]->end - corpus[b]->begin;
+        return lengthA == lengthB ? a < b : lengthA < lengthB;
       });
+    for (std::size_t i = 0; i < count; ++i) place(i, anchors[i]);
+  }
+
+  if (layout.fill != Fill::empty && count < cellCount) {
+    constexpr std::array<float, 8> semitones{3, -3, 5, -5, 7, -7, 12, -12};
+    std::array<std::size_t, cellCount> cells{}, copies{};
+    std::size_t n = 0, repeated = 0;
+    for (std::size_t i = 0; i < cellCount; ++i)
+      if (map.grid[i].occupied()) cells[n++] = i;
+    for (std::size_t i = 0; i < cellCount; ++i) {
+      if (map.grid[i].occupied()) continue;
+      std::size_t from = cells[repeated++ % n];
+      if (layout.fill == Fill::nearest) {
+        const auto distance = [i](std::size_t cell) {
+          const int x = int(i % 8) - int(cell % 8), y = int(i / 8) - int(cell / 8);
+          return x * x + y * y;
+        };
+        from = *std::min_element(cells.begin(), cells.begin() + n, [&](auto a, auto b) {
+          return distance(a) < distance(b);
+        });
+      }
+      map.grid[i] = map.grid[from];
+      map.neighbors[i] = map.neighbors[from];
+      const auto interval = semitones[copies[from]++ % semitones.size()];
+      map.pitchOffsets[i] = std::exp2(interval / 12.0f) - 1.0f;
+      map.filled |= std::uint32_t{1} << i;
     }
   }
   return map;

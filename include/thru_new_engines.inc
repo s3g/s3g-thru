@@ -164,7 +164,8 @@ void renderTextureFrame(const Controls &controls, float *wet) {
                 position = low;
             }
             const float pitch =
-                clamp(controls.notePitch, .001f, 512.0f) * std::pow(2.0f, interval / 12.0f);
+                clamp(controls.notePitch, .001f, 512.0f) * controls.materialSource.pitch()
+                * std::pow(2.0f, interval / 12.0f);
             event->increment = controls.materialSource
                 ? laneSampleRates_[lane] / outputSampleRate_
                     / std::max(1.0e-12, lanePositionScales_[lane]) * pitch

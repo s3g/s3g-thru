@@ -90,7 +90,7 @@ const setButtonLED = typeof moveInputFilter.setButtonLED === 'function'
         }
     };
 
-const UI_VERSION = '0.35.0-test.27';
+const UI_VERSION = '0.35.0';
 const HELP_PAGE_COUNT=9;
 const WAVE_BINS = 112;
 const ALGORITHMS = ['MOTION', 'LANES', 'GRAINS', 'CUTUPS', 'SAMPLE', 'SLICES',
@@ -1198,6 +1198,7 @@ const state = {
     clipMaskLow: 0,
     clipMaskHigh: 0,
     libraryLane: 1,
+    libraryClip: -1,
     libraryDir: LIBRARY_HOME,
     capturesDirectory: '',
     libraryItems: [],
@@ -3039,13 +3040,44 @@ const MATERIAL_MODE = 7;
 const MATERIAL_ENGINE_IDS = [4,2,7,14,11,3,6,8];
 // From the brightest anchors to the dimmest: magenta, violet, blue-violet and deep blue.
 const MATERIAL_COLORS = [LightMagenta, constant('NeonPink',23), BlueViolet, constant('DarkRoyalBlue',97)];
-const materialUi = {data:null, raw:'', rendered:'', edit:null, pads:null};
+// These lane-scoped controls come from material_layout, separate from the editor chunks.
+const MATERIAL_LAYOUT_CONTROLS={
+    material_order: {key:'material_order',label:'SORT',min:0,max:3,step:1,value:0,integer:true,labels:['TIMB','LEVL','LNGT','SRC']},
+    material_fill: {key:'material_fill',label:'FILL',min:0,max:2,step:1,value:0,integer:true,labels:['EMPT','NEAR','CYCL']},
+};
+const MATERIAL_LAYOUT_PAGE={title:'MATERIAL MAP',materialLayout:true,keys:['material_order','material_fill',null,null,null,null,null,null]};
+const MATERIAL_FILL_COLOR=DarkGrass;
+const materialUi = {data:null, raw:'', rendered:'', edit:null, pads:null, layout:null, folder:null};
 
 function materialActive(){return currentPerformanceMode()===MATERIAL_MODE;}
 function materialGridIndex(pad){return (3-Math.floor(pad/8))*8+pad%8;}
 function materialMap(){
     const data=materialUi.data;
     return data?.clip===state.activeClip&&data.lane===state.lane?data:null;
+}
+function readMaterialLayout(){
+    const raw=String(getParam('material_layout',''));
+    if(!/^\d+,\d+,\d+,\d+$/.test(raw))return null;
+    const [clip,lane,order,fill]=raw.split(',').map(Number);
+    if(clip!==state.activeClip||lane!==state.lane||order>3||fill>2)return null;
+    return materialUi.layout={clip,lane,order,fill};
+}
+function materialLayout(){
+    const value=materialUi.layout;
+    return value?.clip===state.activeClip&&value.lane===state.lane?value:null;
+}
+function adjustMaterialLayout(index,delta){
+    if(!delta||index>1)return;
+    if(state.clipPlaying||state.clipRecording||state.recording){showActionMessage('STOP TO CHANGE MAP');return;}
+    const current=readMaterialLayout();
+    if(!current)return;
+    const key=index===0?'material_order':'material_fill';
+    const field=index===0?'order':'fill';
+    const value=clamp(current[field]+Math.sign(delta),0,MATERIAL_LAYOUT_CONTROLS[key].max);
+    if(value===current[field])return;
+    const next={...current,[field]:value};
+    if(setParamBlocking('material_layout',[current.clip,current.lane,next.order,next.fill].join(','))===false
+        || readMaterialLayout()?.[field]!==value)showActionMessage('MAP CHANGE BLOCKED');
 }
 function materialSpread(){
     const edit=materialUi.edit;
@@ -3098,33 +3130,72 @@ function readMaterialState(){
         ||(data.selected>=0&&!data.cells[data.selected]))return;
     if(data.spread!==undefined&&(!Number.isInteger(data.spread)||data.spread<0||data.spread>100))return;
     if(data.algorithm!==undefined&&!MATERIAL_ENGINE_IDS.includes(data.algorithm))return;
-    if(data.corpus!==undefined&&(!Number.isInteger(data.corpus)||data.corpus<data.count||data.corpus>128))return;
+    if(data.wave!==undefined&&!/^(?:[0-7][7-9a-e]){63}$/.test(data.wave))return;
+    const filled=data.filled??0;
+    if(!Number.isInteger(filled)||filled<0||filled>0xffffffff
+        ||Array.from({length:32},(_,i)=>i).some(i=>((filled>>>i)&1)&&!data.cells[i]))return;
+    const anchors=data.cells.filter((cell,i)=>cell&&!((filled>>>i)&1)).length;
+    if(data.corpus!==undefined&&(!Number.isInteger(data.corpus)||data.corpus<anchors||data.corpus>128))return;
+    data.filled=filled;
     if(data.slice!=null&&(!validMaterialSlice(data.slice)||!Number.isInteger(data.focus)||!data.cells[data.focus]))return;
     if(materialUi.edit?.spread===data.spread)materialUi.edit=null;
     const previous=materialMap();
     materialUi.raw=raw;materialUi.data=data;
-    if(!previous||previous.state!==data.state||previous.count!==data.count
+    if(!previous||previous.state!==data.state||previous.count!==data.count||previous.filled!==data.filled
         ||data.cells.some((cell,index)=>Boolean(cell)!==Boolean(previous.cells[index])))rebuildLedQueue();
 }
 function readMaterialPads(){
     const raw=String(getParam('material_pad_state',''));
     if(!raw||materialUi.pads?.raw===raw)return;
     const fields=raw.split(',');
-    if(fields.length!==4||fields.some(value=>!/^\d+$/.test(value)))return;
-    const [clip,lane,held,playing]=fields.map(Number);
-    if(clip!==state.activeClip||lane!==state.lane||held>0xffffffff||playing>0xffffffff)return;
-    materialUi.pads={raw,clip,lane,held,playing};
+    if(![4,6].includes(fields.length)||fields.some(value=>!/^\d+$/.test(value)))return;
+    const [clip,lane,...masks]=fields.map(Number);
+    if(clip!==state.activeClip||lane!==state.lane||masks.some(value=>value>0xffffffff))return;
+    const [held,playing,occupied,filled]=masks;
+    materialUi.pads={raw,clip,lane,held,playing,occupied,filled};
     rebuildLedQueue();
 }
-function materialPadColor(pad){
-    const index=materialGridIndex(pad);
-    const data=materialMap();
-    if(!data?.cells[index])return Black;
+function materialPadMasks(){
     const masks=materialUi.pads;
-    const current=masks?.clip===state.activeClip&&masks.lane===state.lane;
-    if(state.activePads.has(MovePads[pad])||(current&&((masks.held>>>pad)&1)))return White;
-    if(current&&((masks.playing>>>pad)&1))return Cyan;
-    return MATERIAL_COLORS[Math.floor(index/8)];
+    return masks?.clip===state.activeClip&&masks.lane===state.lane?masks:null;
+}
+function materialCellAvailable(index,masks=materialPadMasks()){
+    return masks?.occupied===undefined?Boolean(materialMap()?.cells[index])
+        : Boolean((masks.occupied>>>index)&1);
+}
+function materialPadColor(pad){
+    const index=materialGridIndex(pad),masks=materialPadMasks();
+    if(!materialCellAvailable(index,masks))return Black;
+    if(state.activePads.has(MovePads[pad])||((masks?.held>>>pad)&1))return White;
+    if((masks?.playing>>>pad)&1)return Cyan;
+    const filled=masks?.filled??materialMap()?.filled??0;
+    return ((filled>>>index)&1)?MATERIAL_FILL_COLOR:MATERIAL_COLORS[Math.floor(index/8)];
+}
+function drawMaterialWaveform(lane,window,packed){
+    const left=63,width=63,center=28,amplitude=10;
+    if(!(state.mask&(1<<lane))&&!packed){drawRect(left,center,width,1,1);return;}
+    const bins=state.waves[lane];
+    let minimum=0,maximum=0;
+    for(let x=0;x<width;++x){
+        let low,high;
+        if(packed){
+            low=parseInt(packed[2*x],16)-7;
+            high=parseInt(packed[2*x+1],16)-7;
+        }else{
+            const at=(window[0]+x/(width-1)*(window[1]-window[0]))*(WAVE_BINS-1);
+            const first=Math.floor(at),second=Math.min(WAVE_BINS-1,first+1),mix=at-first;
+            low=bins[first][0]+(bins[second][0]-bins[first][0])*mix;
+            high=bins[first][1]+(bins[second][1]-bins[first][1])*mix;
+        }
+        minimum=Math.min(minimum,low);
+        maximum=Math.max(maximum,high);
+        // Combine each pair of bins so the gaps between bars retain short peaks.
+        if(x%2===0&&x+1<width)continue;
+        const top=center-Math.round(maximum*amplitude/7);
+        const bottom=center-Math.round(minimum*amplitude/7);
+        drawRect(left+x-x%2,top,1,bottom-top+1,1);
+        minimum=maximum=0;
+    }
 }
 function drawMaterial(){
     const data=materialMap(),lane=state.lane-1;
@@ -3146,9 +3217,10 @@ function drawMaterial(){
         drawRect(x,y,5,5,1);
         if(!data?.cells[i])drawRect(x+1,y+1,3,3,0);
         else if(i===selected)drawRect(x+1,y+1,3,3,0),drawRect(x+2,y+2,1,1,1);
+        else if((data.filled>>>i)&1){drawRect(x+1,y+1,3,3,0);drawRect(x+1,y+2,3,1,1);}
     }
     const cell=data?.slice??(selected>=0?data.cells[selected]:null);
-    if(cell)drawWaveformLane(lane,cell,27,63,63);
+    if(cell)drawMaterialWaveform(lane,cell,data?.wave);
     else if(data?.count)print(65,22,'PLAY PAD',1);
     else print(65,22,data?.state===3?'FAILED':data?.state===2?'NO SLICES':data?.state===1?'ANALYZING':'LOAD WAV',1);
     print(64,10,'SPRD '+spread+'%',1);
@@ -3455,6 +3527,7 @@ function parseClipState(text) {
     }
     state.timingBpm=values.length>=14?clamp(values[12],1,999):PARAMS.tempo_bpm.value;
     state.timingFlags=values.length>=14?values[13]|0:0;
+    if(values[14]===0||values[14]===1)PARAMS.clip_record_mode.value=values[14];
     if(tempoEncoderFeedbackActive()){
         if(Math.abs(state.timingBpm-tempoEncoderFeedback.value)<.001&&!(state.timingFlags&1))tempoEncoderFeedback.until=0;
         else{state.timingBpm=tempoEncoderFeedback.value;state.timingFlags&=~1;}
@@ -4678,7 +4751,7 @@ function parameterPagesBase() {
         const materialEngine={...engine,keys:ENGINE_PAGE.keys.map(k=>
             k==='manual_lane'?null:k==='lane_cycles'?'hold_release_ms':k)};
         const pages=enginePages.filter(p=>p.title!==STACK_PATH_PAGE.title&&!p.sourceMotion);
-        return [materialEngine,AMP_ENVELOPE_PAGE,PLAY_GAIN_PAGE,...pages,MIX_REC_PAGE,
+        return [materialEngine,MATERIAL_LAYOUT_PAGE,AMP_ENVELOPE_PAGE,PLAY_GAIN_PAGE,...pages,MIX_REC_PAGE,
             EFFECTS_PAGE,STEREO_ROTARY_PAGE,TAPE_PAGE,REVERB_PAGE,FX_ORDER_PAGE,SAMPLE_PAGE,
             LOOP_PAGE,PATTERN_FADE_PAGE,TAKE_PAGE,CHAIN_PAGE,CHAIN_FADE_PAGE,ENTRY_FADE_PAGE,CHAIN_TOOLS_PAGE];
     }
@@ -4811,6 +4884,10 @@ function controlForKeyBase(key) {
     if(!key)return null;
     if(PARAMS[key]?.lfoField)return controlLfoForKey(key);
     if(key.startsWith('seq_recipe_'))return recipeControl(key);
+    if(key==='material_order'||key==='material_fill'){
+        const layout=materialLayout();
+        return layout?{...MATERIAL_LAYOUT_CONTROLS[key],value:layout[key==='material_order'?'order':'fill']}:null;
+    }
     if(materialActive()&&/^lane_[1-4]_gain$/.test(key))return {...PARAMS[key],shortLabel:'LVL'+key[5]};
     if(materialActive()&&key==='output_gain')return {...PARAMS[key],shortLabel:'OUT'};
     if(/^seq_pan_[1-4]$/.test(key))return {...PARAMS[key],shortLabel:sequenceUi.active||materialActive()?'PAN'+key.slice(-1):state.splitEnabled?'PAN'+'ABCD'[Number(key.slice(-1))-1]:'PAN'};
@@ -5509,6 +5586,7 @@ function renderSettings() {
     if(!currentSettingsPage()?.lfoScope){lfoScopeUi.renderKey='';lfoScopeUi.layoutKey='';}
     if(enginePicker.open){drawEnginePicker();return;}
     const page = currentSettingsPage();
+    if(page.materialLayout)readMaterialLayout();
     warpDisplayCache.visible=Boolean(page.warpOverview||page.warpPass!==undefined||page.timing);
     if(page.lowform&&lowformUi.startsOpen){drawLowformStarts();return;}
     if(page.reson&&resonUi.startsOpen){drawResonStarts();return;}
@@ -5523,7 +5601,7 @@ function renderSettings() {
     // readouts are static between edits, so avoid a full OLED clear and text
     // transfer on every UI tick. The main Sequence view owns the playheads.
     let laneSignature='';
-    const staticPage=page===SEQUENCE_LANE_PAGE||page.sequenceMix||page.sequenceRecipe||page.timing||page.warpPass!==undefined||page.warpOverview;
+    const staticPage=page===SEQUENCE_LANE_PAGE||page.sequenceMix||page.sequenceRecipe||page.timing||page.warpPass!==undefined||page.warpOverview||page.materialLayout;
     if(staticPage&&state.editorReady){
         laneSignature=JSON.stringify([
             state.settingsPage,page.title,state.algorithm,state.splitFocus,
@@ -5562,7 +5640,7 @@ function renderSettings() {
     const engineTitle=voiceEngineListEnabled()&&(page.title==='ENGINE'||playbackPagesForAlgorithm(state.algorithm,Math.round(PARAMS.motion_sound.value)).some(p=>p.title===page.title)||page.pathEditor||page.voiceSetup)?'E'+Math.round(PARAMS.voice_engine_edit.value)+' ':'';
     rememberLayersPage(page);
     const layerTitle=layersUi.active?((page.title==='FX CORNER'||page.layerFxDetail)?'C'+(Number(PARAMS.layers_corner.value)+1)+' ':layersPageSide(page)===0?'A ':''):'';
-    const pageTitle = (sequenceSoundActive()?'T'+String(sequenceSoundUi.data.step+1).padStart(2,'0')+' ':'') + target + lockTarget + scope + engineTitle + layerTitle+page.title + (page.sequenceEnvelope?' T'+String((sequenceUi.data?.step??0)+1).padStart(2,'0'):takeSuffix);
+    const pageTitle = (sequenceSoundActive()?'T'+String(sequenceSoundUi.data.step+1).padStart(2,'0')+' ':'') + target + lockTarget + scope + engineTitle + layerTitle+page.title+(page.materialLayout?' L'+state.lane:'') + (page.sequenceEnvelope?' T'+String((sequenceUi.data?.step??0)+1).padStart(2,'0'):takeSuffix);
     const title = state.actionMessageTicks > 0
         ? state.actionMessage : pageTitle;
     drawSettingsTitle(title,pages);
@@ -5749,7 +5827,7 @@ function pageEntries() {
 }
 
 const PAGE_CATEGORY_NAMES=['PLAY','SAMPLE','MIX / FX','PERFORMANCE'];
-const SAMPLE_PAGE_TITLES=new Set(['MIX / REC','SAMPLE EDIT']);
+const SAMPLE_PAGE_TITLES=new Set(['MIX / REC','SAMPLE EDIT','MATERIAL MAP']);
 const MIX_PAGE_TITLES=new Set(['FX SENDS','PRIORITY DUCK','PART COLOR',
     'EFFECTS','STEREO / ROTARY','DELAY RETURN','TAPE','REVERB','FX ORDER']);
 const PERF_PAGE_TITLES=new Set(['LFO','LFO SETUP','LFO SCOPE','TIMING','WARP VIEW',...WARP_PAGES.map(p=>p.title),'PERF LOOP','PATTERN FADE','OVERDUB TAKES',
@@ -6220,6 +6298,20 @@ function libraryLeaf(path) {
 
 function drawLibrary() {
     clearDisplay();
+    const folder=materialUi.folder;
+    if(folder){
+        print(1,0,folder.error?'FOLDER LOAD FAILED':'BUILDING FOLDER',1);
+        drawRect(0,8,128,1,1);
+        if(folder.error){
+            const lines=folder.error.match(/.{1,21}(?=\s|$)|.{1,21}/g)||[];
+            lines.slice(0,4).forEach((line,i)=>print(1,12+i*10,line.trim(),1));
+        }else {
+            print(1,19,libraryLeaf(state.libraryDir).slice(0,21),1);
+            print(1,33,'PREPARING LANE '+folder.lane,1);
+        }
+        print(1,57,folder.error?'BACK: BROWSE':'BACK: LEAVE BROWSER',1);
+        return;
+    }
     const leaf = libraryLeaf(state.libraryDir);
     const heading=synthUi.browserTarget?'PICK '+(synthUi.browserTarget.startsWith('hybrid')?'SOURCE '+String.fromCharCode(65+Number(synthUi.browserTarget.slice(6))):synthUi.browserTarget==='build_input'?'SOURCE':synthUi.browserTarget==='build_target'?(synthType()===16?'TARGET':'IMPULSE'):synthUi.browserTarget.toUpperCase()):'L'+state.libraryLane+' '+PARAMS.preview_route.labels[Math.round(PARAMS.preview_route.value)]+(state.splitEnabled&&state.sharedDual&&PARAMS.preview_route.value===0?' '+partName():'')+' '+leaf;
     print(1, 0, heading.slice(0, 21), 1);
@@ -6244,9 +6336,12 @@ function drawLibrary() {
     } else if (state.sampleLoadState === 8) {
         footer='7:'+PARAMS.preview_route.labels[Math.round(PARAMS.preview_route.value)]+' 8:'+Math.round(PARAMS.preview_level.value*100)+'% CLICK';
     }
-    if(synthUi.browserTarget==='build_input'&&[15,16].includes(synthType()))footer='CAPTURE: USE FOLDER';
+    if((synthUi.browserTarget==='build_input'&&[15,16].includes(synthType()))
+        || (materialActive()&&!synthUi.browserTarget&&state.libraryDir!==LIBRARY_HOME))
+        footer='CAPTURE: USE FOLDER';
     if(state.saveStatus===4)footer=saveNotice();
     if(state.shiftHeld)footer='SHIFT+CLICK FILE TOOLS';
+    if(state.actionMessageTicks>0)footer=state.actionMessage;
     print(1, 57, footer.slice(0, 21), 1);
 }
 
@@ -6403,7 +6498,8 @@ function invalidateMaterialEditor(){
     state.editorReady=false;
     uiPolling.editorPending=true;
     uiPolling.cache.delete('material_state');
-    if(state.view==='settings')state.settingsPage=0;
+    uiPolling.cache.delete('material_layout');
+    if(state.view==='settings'&&!currentSettingsPage().materialLayout)state.settingsPage=0;
 }
 
 function selectLane(lane) {
@@ -6488,9 +6584,12 @@ function scanLibrary(path) {
 }
 
 function openLibrary(lane) {
+    if(materialUi.folder&&!materialUi.folder.error)return;
+    materialUi.folder=null;
     endPerformanceLayer();
     if (state.recording) return;
     state.libraryLane = clamp(lane | 0, 1, 4);
+    state.libraryClip = state.activeClip;
     state.lane = state.libraryLane;
     setParamBlocking('record_lane', state.lane);
     parseSplitState(getParam('split_state','{}'));
@@ -6503,6 +6602,7 @@ function openLibrary(lane) {
 }
 
 function moveLibrarySelection(delta) {
+    if(materialUi.folder)return;
     if (state.libraryItems.length === 0 || delta === 0) return;
     state.libraryIndex = clamp(state.libraryIndex + (delta > 0 ? 1 : -1),
         0, state.libraryItems.length - 1);
@@ -6524,6 +6624,14 @@ function previewLibraryItem() {
 }
 
 function libraryBack() {
+    if(materialUi.folder){
+        if(materialUi.folder.error)materialUi.folder=null;
+        else{
+            state.view='main';state.pageReturn=null;state.pageDestinationReturn=null;
+            rebuildLedQueue();
+        }
+        return;
+    }
     if (state.libraryDir === LIBRARY_HOME) {
         if(returnToPagePicker())return;
         setParam('preview_stop', 1);
@@ -6540,7 +6648,58 @@ function libraryBack() {
     scanLibrary(state.libraryDir.slice(0, slash));
 }
 
+function materialFolderResult(){
+    const [request,clip,lane,status,...message]=String(getParam('material_folder_result','')).split(',');
+    if(!/^\d+$/.test(request||'')||!/^\d+$/.test(status||''))return null;
+    return {request:Number(request),clip:Number(clip),lane:Number(lane),
+        status:Number(status),error:message.join(',')};
+}
+
+function updateMaterialFolder(result=materialFolderResult()){
+    const folder=materialUi.folder;
+    if(!folder||folder.error||!result
+        ||result.request!==folder.request||result.clip!==folder.clip||result.lane!==folder.lane)return;
+    if(result.status===7){
+        if(state.view==='library')folder.error=result.error||'Unable to load the folder';
+        else{
+            materialUi.folder=null;
+            showActionMessage(result.error||'FOLDER LOAD FAILED');
+        }
+        return;
+    }
+    if(result.status!==6)return;
+    materialUi.folder=null;
+    if(state.activeClip!==folder.clip)return;
+    state.activePads.clear();
+    if(state.view==='library'&&state.libraryClip===folder.clip&&state.libraryLane===folder.lane){
+        state.view='main';state.pageReturn=null;state.pageDestinationReturn=null;
+    }
+    showMessage('FOLDER LOADED L'+folder.lane,70);
+    rebuildLedQueue();
+}
+
+function loadMaterialLibraryFolder(){
+    if(materialUi.folder&&!materialUi.folder.error)return;
+    if(state.libraryDir===LIBRARY_HOME){showActionMessage('OPEN A FOLDER FIRST');return;}
+    if(state.libraryClip!==state.activeClip){showActionMessage('REOPEN FOR THIS CLIP');return;}
+    if(state.clipPlaying||state.clipRecording||state.recording){showActionMessage('STOP TO LOAD FOLDER');return;}
+    const before=materialFolderResult()?.request??0;
+    const lane=state.libraryLane,clip=state.libraryClip;
+    if(setParamBlocking('load_material_folder',lane+','+state.libraryDir)===false){
+        materialUi.folder={error:'No reply from the sample loader'};
+        return;
+    }
+    const result=materialFolderResult();
+    if(!result||result.request===before||result.clip!==clip||result.lane!==lane){
+        materialUi.folder={error:String(getParam('last_error',''))||'Folder load blocked'};
+        return;
+    }
+    materialUi.folder={lane,clip,request:result.request,error:''};
+    updateMaterialFolder(result);
+}
+
 function activateLibraryItem() {
+    if(materialUi.folder)return;
     const item = state.libraryItems[state.libraryIndex];
     if (!item) return;
     if (item.name === '..') {
@@ -6728,8 +6887,7 @@ function togglePerformanceRecording() {
     parseClipState(getParam('clip_state', ''));
     parseClipTakeState(getParam('clip_take_state', '0,0,0'));
     showMessage(state.clipRecording
-        ? ((PARAMS.clip_record_mode.value | 0) === 0
-            ? 'RECORD PERFORMANCE' : 'OVERDUB PERFORMANCE')
+        ? (state.clipOverdub ? 'OVERDUB PERFORMANCE' : 'RECORD PERFORMANCE')
         : 'LOOP CAPTURED');
     rebuildLedQueue();
 }
@@ -6963,6 +7121,10 @@ function adjustControl(index, delta) {
         if(!sequenceSoundActive()){showMessage('UPDATING TRIG');return;}
     }
     if(materialActive()&&!state.performanceVisible){
+        if(state.view==='settings'&&currentSettingsPage().materialLayout){
+            if(state.editorReady)adjustMaterialLayout(index,delta);
+            return;
+        }
         if(state.view==='main'&&index===3){
             if(state.editorReady)adjustMaterialSpread(index,delta);
             return;
@@ -7384,7 +7546,7 @@ function drawSliceEditor() {
 // MIDI and E16 integration is appended below; functions are initialized before init runs.
 globalThis.init = function() {
     uiModelCache.clear();
-    panelPaint.valid=false;panelPaint.active=null;Object.assign(materialUi,{data:null,raw:'',rendered:'',edit:null,pads:null});lfoDestCache.groups=null;lfoDestCache.rows.clear();
+    panelPaint.valid=false;panelPaint.active=null;Object.assign(materialUi,{data:null,raw:'',rendered:'',edit:null,pads:null,layout:null,folder:null});lfoDestCache.groups=null;lfoDestCache.rows.clear();
     initParameterPageCache();
     namingUi.open=false;namingUi.busy=false;setParamBlocking('naming_open',0);readNamingLabels();
     pageActions.open=false;pageActions.confirm=null;
@@ -7517,7 +7679,10 @@ globalThis.tick = function() {
         // turn one transient failure into permanent scalar-query sweeps.
         if(!ok)return; // Keep the last coherent frame and retry next frame.
         uiPolling.supported=true;
-        withUiPollCache(()=>parseClipBankState(getParam('clip_bank_state','')));
+        withUiPollCache(()=>{
+            parseClipBankState(getParam('clip_bank_state',''));
+            if(materialUi.folder&&!materialUi.folder.error)updateMaterialFolder();
+        });
     }
     restoreLfoScopePage(scopePageAnchor);
     if(sequenceUi.active)noteUiFrame();else uiTiming.last=null;
@@ -7543,6 +7708,7 @@ globalThis.tick = function() {
         else if(state.ticks%3===1&&customMidiContext())fetchUiPoll('custom');
         else if(state.ticks%3===1&&state.view==='settings'&&currentSettingsPage().pathEditor)fetchUiPoll('path');
         else if(warpDisplayCache.visible&&state.ticks%3===1)fetchUiPoll('warps');
+        else if(state.ticks%3===1&&materialActive()&&state.view==='settings'&&currentSettingsPage().materialLayout)fetchUiPoll('material_layout');
         else if(state.ticks%3===1&&materialActive()&&state.view==='main')fetchUiPoll('material');
         else if(state.ticks%3===1&&state.bankMode)fetchUiPoll('bank');
         else if(state.ticks%3!==0){const job=UI_POLL_JOBS[uiPolling.job++%UI_POLL_JOBS.length];fetchUiPoll(job==='sequence'?(layersUi.active?'layers':state.bankMode?'bank':job):job);}
@@ -7555,8 +7721,9 @@ globalThis.tick = function() {
         if(state.ticks%3===0&&!recoveringEditor)tickMidiFeedback();
     }else{
         markUiWork(1);
-        if (state.ticks % 3 === 0) {pollDsp();pollMidiControls();if(state.view==='projects'||projectUi.pending)readProject();if(materialActive())readMaterialPads();}
+        if (state.ticks % 3 === 0) {pollDsp();pollMidiControls();if(state.view==='projects'||projectUi.pending)readProject();if(materialActive()){readMaterialPads();if(state.view==='main')readMaterialState();}}
         if(sequenceUi.active)readSequenceCursor();
+        if(state.ticks%3===1&&materialUi.folder&&!materialUi.folder.error)updateMaterialFolder();
         if(state.view==='synth'&&state.ticks%6===1)readSynth();
         if(state.view==='seqGenerate'&&state.ticks%6===1)readSequenceGenerator();
         if(lfoScopeUi.requested&&state.ticks%3===1)readLfoScope();
@@ -7892,7 +8059,7 @@ globalThis.onMidiMessageInternal = function(data) {
                 readSliceEditor();rebuildLedQueue();draw();return;
             }
             if(materialActive()){
-                if(pressed&&materialMap()?.cells[materialGridIndex(pad)])state.activePads.add(number);
+                if(pressed&&materialCellAvailable(materialGridIndex(pad)))state.activePads.add(number);
                 else state.activePads.delete(number);
                 rebuildLedQueue();return;
             }
@@ -7982,6 +8149,10 @@ globalThis.onMidiMessageInternal = function(data) {
         else showMessage(state.splitEnabled?'SHIFT+COPY: PART':'COPY: PERF LOOP');return;
     }
     if(number===MoveCapture){
+        if(state.view==='library'&&materialActive()&&!synthUi.browserTarget&&!state.shiftHeld){
+            if(value>0)loadMaterialLibraryFolder();
+            return;
+        }
         if(value>0) {
             if(state.deleteHeld&&!state.shiftHeld){state.focusButtonUsed=true;clearPerformanceRecording();return;}
             if(state.shiftHeld) {state.focusButtonUsed=true;setParam('performance_capture',0);return;}

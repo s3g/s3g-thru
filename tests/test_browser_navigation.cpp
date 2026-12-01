@@ -14,7 +14,7 @@ int main(){
  assert(t->sequenceLive.soundLocks.set(0,4,0,3913,3));
  auto* clip=t->activeClipSlot();clip->occupied=clip->clipRecorded=true;clip->clipDurationMs=2000;clip->recordedBeats=4;clip->recordedTempoBpm=120;clip->takeCount=1;clip->clipNoteCount=1;clip->clipNotes[0].note=60;clip->clipNotes[0].durationMs=400;
  assert(t->engine.adoptLane(0,2048,44100));
- for(int mode:{1,2,3,4,5,6,0,6,2,5,0,3}){
+ for(int mode:{1,2,3,4,5,6,7,0,6,2,5,0,3}){
   t->clipPlaying=true;choose(mode);assert(!t->clipPlaying);
   assert(t->sequenceLive.tracks[0].length==9&&t->sequenceLive.tracks[0].trigs[4].locks.values[0]==.7f);
   assert(t->sequenceLive.soundLocks.find(0,4,0,3913)->value==3);
@@ -25,7 +25,7 @@ int main(){
  t->clipPlaying=true;choose(0);assert(t->clipPlaying);t->clipPlaying=false;
  choose(1);const auto repeated=lastPacket;choose(2);setParam(t.get(),"composer_edit",repeated.c_str());assert(t->performanceMode()==2);
  send("mode|0|0|5|0",false);assert(t->performanceMode()==2);
- send("mode|0|0|7|2",false);send("mode|0|0|5|-1",false);send("mode|1|0|5|2",false);assert(t->performanceMode()==2);
+ send("mode|0|0|8|2",false);send("mode|0|0|5|-1",false);send("mode|1|0|5|2",false);assert(t->performanceMode()==2);
  // Browser mode changes obey the same recording/publication protection as Move.
  t->clipRecording=true;send("mode|0|0|5|2",false);assert(t->performanceMode()==2&&t->clipRecording);t->clipRecording=false;
  t->partCapturePublishing=true;send("mode|0|0|5|2",false);assert(t->performanceMode()==2);t->partCapturePublishing=false;
@@ -39,5 +39,5 @@ int main(){
  assert(reopened->performanceMode()==6&&reopened->sequenceLive.tracks[0].length==9);
  assert(reopened->sequenceLive.tracks[0].trigs[4].enabled&&reopened->sequenceLive.soundLocks.find(0,4,0,3913)->value==3);
  t.reset();reopened.reset();std::filesystem::remove_all(folder);
- std::cout<<"Browser navigation: seven native modes, focus/transport/clip retention, stale and busy rejection, idempotent replies, non-destructive trig toggles and restart: PASS\n";
+ std::cout<<"Browser navigation: eight native modes, focus/transport/clip retention, stale and busy rejection, idempotent replies, non-destructive trig toggles and restart: PASS\n";
 }

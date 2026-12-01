@@ -10,7 +10,7 @@
   <body>
     <header class="site-header">
       <a class="brand" href="index.html">s3g Thru <span>manual</span></a>
-      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="material.html">Material</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
     </header>
 
     <div class="page-shell">
@@ -103,8 +103,8 @@
             <tr><td>Click main encoder on Pattern Fade</td><td>Toggle Hold or resume the pattern transition. While idle, toggle manual arming for the next destination.</td></tr>
             <tr><td>Pads</td><td>Play the current Keys, Slices, Cues, or Rolls layout. Keys and Slices use up to eight source voices; Rolls capture and stutter the combined stereo history of all active playheads at a pad-specific division without stealing those voices.</td></tr>
             <tr><td>Pad pressure</td><td>Move that voice's continuous stack offset when Pressure is Offset. Quad remains on its assigned lane.</td></tr>
-            <tr><td>Shift + pad</td><td>Latch that pad's note or captured roll; repeat to release it. In Cues, stores the displayed playhead instead.</td></tr>
-            <tr><td>Knobs 1–8</td><td>On the waveform page, control POS, FLD, SPD, STAK, RATE, JOIN, the engine’s MODE/PLAY/ORDR, and LEVL. Cutups replaces STAK/RATE with LANE/ADV. Quad reserves both positions. In either dual mode, knob 8 is BLND. On parameter pages, they edit the eight displayed positions.</td></tr>
+            <tr><td>Shift + pad</td><td>Latch that pad's note or captured roll; repeat to release it. In Cues, stores the displayed playhead instead. In <a href="material.html#grid">Material</a>, latches the slice pad.</td></tr>
+            <tr><td>Knobs 1–8</td><td>On the waveform page, control POS, FLD, SPD, STAK, RATE, JOIN, the engine’s MODE/PLAY/ORDR, and LEVL. Cutups replaces STAK/RATE with LANE/ADV. Quad reserves both positions. In either dual mode, knob 8 is BLND. In <a href="material.html#waveform">Material</a>, knob 4 is SPRD and knob 8 is the selected lane’s LVL. On parameter pages, they edit the eight displayed positions.</td></tr>
             <tr><td>Hold Capture + bottom-row pad</td><td>Lane rides on pads 1–4 and momentary effects on pads 5–8. Pressure changes strength; release restores the current path/settings.</td></tr>
             <tr><td>Main click on MIDI Maps</td><td>Open the Custom assignment list. Target selects a parameter, Source learns or enters a channel/CC, and Response sets its range and pickup. Click on Response to save; Back cancels. X removes a mapping after confirmation; curved Undo reverses the last profile edit.</td></tr>
             <tr><td>Main click on Slice Source</td><td>Choose <strong>Edit Slices</strong> in Actions to open <a href="engine-slices.html#slice-edit">Slice Edit</a>. Knobs 1–5 select a slice, move start/end, zoom and set pre-roll. Main turn positions the cursor; click adds a cut; X removes the highlighted interior cut; Loop repeats audition; Back returns.</td></tr>
@@ -120,7 +120,7 @@
             <tr><td>Shift + Capture</td><td><a href="#known-issues">Schwung Skipback</a>: saves recent host audio as a WAV.</td></tr>
             <tr><td>Shift + Copy</td><td>Outside the clip and chain editors, copy engine, pad, envelope, lane-gain, and private insert settings to the other part in dual modes, or the next A–D part in Quad. Keep its samples, cues, notes, and mute state; shared mixing stays in place.</td></tr>
             <tr><td>Mute in multi-instrument modes</td><td>Fade the focused part out/in, including Part-mode preview; playheads keep running. Mute persists across mode changes. See <a href="split.html#silent">silent-part recovery</a>.</td></tr>
-            <tr><td>Track 1–4</td><td>Select the lane used by audio record, load, clear, and sample edit. Split also focuses the owning A/B part. Shared Dual keeps focus unchanged. Quad focuses the corresponding A–D part.</td></tr>
+            <tr><td>Track 1–4</td><td>Select the lane used by audio record, load, clear, and sample edit. Split also focuses the owning A/B part. Shared Dual keeps focus unchanged. Quad focuses the corresponding A–D part. <a href="material.html#start">Material</a> recalls the lane’s grid and engine.</td></tr>
             <tr><td>Main encoder turn</td><td>Select the previous/next lane.</td></tr>
             <tr><td>Up / Down</td><td>Transpose the pad grid by octave on the waveform page. On parameter pages, move within the current Play, Sample, Mix/FX, or Performance bank.</td></tr>
             <tr><td>Left / Right</td><td>Select performance-clip bank A–D; a temporary OLED banner shows the bank, slot range and page. In the Chain grid or Chain parameter pages, select entry pages 1–4 instead.</td></tr>
@@ -230,7 +230,7 @@
 
       <aside class="toc" aria-label="Page navigation">
         <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a></div>
-        <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a></div>
+        <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html">Material</a></div>
         <div class="toc-section"><h2>On this page</h2><a href="#known-issues">Schwung Skipback</a><a href="#global">Global</a><a href="#editing">Editing</a><a href="#context">By view</a><a href="#leds">LEDs</a><a href="#midi">External MIDI</a><a href="#oxi-e16">OXI E16</a><a href="#nrpn">High-resolution MIDI</a></div>
       </aside>
     </div>

@@ -1507,6 +1507,13 @@ public:
     {
         return recordTransitionRemaining_ != 0u;
     }
+    void advanceSilentLaneTransition(std::size_t frames)
+    {
+        for (std::size_t i = 0; i < frames && laneTransitionActive(); ++i) {
+            recordTransitionGain();
+            advanceRecordTransition();
+        }
+    }
     std::size_t sourceFrames() const { return sourceFrames_; }
     std::size_t sourceChannels() const { return sourceChannels_; }
     float sourceSampleRate() const { return sourceSampleRate_; }
@@ -2089,6 +2096,7 @@ private:
         bool overrideRegion = false, absoluteRegion = false;
         float low = 0, high = 1, lead = 0;
         bool modulatedWindow = false;
+        float materialPitch = 1.0f;
         Window window {};
     };
 
@@ -2150,6 +2158,7 @@ private:
         std::size_t baseUnit = 0u, lowUnit = 0u, highUnit = 0u;
         double windowLow = -1.0, windowHigh = -1.0;
         double phaseIncrement = 0.0;
+        float materialPitch = 1.0f;
         double availableCycleSpan = 1.0;
         float endpointJoinFloor = 0.0f, processJoinFloor = 0.0f;
     };
@@ -4702,6 +4711,7 @@ private:
             * pitchSpray;
         float eventPitch = grainPitch_
             * clamp(controls.notePitch, 0.001f, 512.0f)
+            * controls.materialSource.pitch()
             * std::pow(2.0f, randomSemitones / 12.0f);
         if (randomUnit() < clamp01(controls.grainReverseChance)) {
             eventPitch = -eventPitch;
@@ -4938,6 +4948,7 @@ private:
             * clamp(controls.longGrainPitchSpray, 0.0f, 24.0f);
         float eventPitch = longGrainPitch_
             * clamp(controls.notePitch, 0.001f, 512.0f)
+            * controls.materialSource.pitch()
             * std::pow(2.0f, randomSemitones / 12.0f);
         if (randomUnit() < clamp01(controls.longGrainReverseChance)) {
             eventPitch = -eventPitch;
@@ -5272,6 +5283,7 @@ private:
             * pitchVariation;
         const double pitch = static_cast<double>(clamp(
             controls.cutPitch, 0.0625f, 16.0f))
+            * controls.materialSource.pitch()
             * std::pow(2.0, static_cast<double>(semitones) / 12.0);
         const float laneRate = cutCurrent_.lane < kStackLanes
             ? laneSampleRates_[cutCurrent_.lane] : sourceSampleRate_;
@@ -5311,7 +5323,7 @@ private:
     static bool sameSampleConfig(const SampleReaderConfig& a,
                                  const SampleReaderConfig& b, bool includeWindow = true)
     {
-        if(includeWindow && a.modulatedWindow!=b.modulatedWindow)return false;
+        if(includeWindow && (a.modulatedWindow!=b.modulatedWindow || a.materialPitch!=b.materialPitch))return false;
         if(includeWindow && a.modulatedWindow&&(std::abs(a.window.low-b.window.low)>=1.0||std::abs(a.window.high-b.window.high)>=1.0))return false;
         if(a.mode!=b.mode||a.lane!=b.lane||a.sliced!=b.sliced||a.overrideRegion!=b.overrideRegion)return false;
         if(a.overrideRegion)return a.absoluteRegion==b.absoluteRegion&&a.low==b.low&&a.high==b.high&&a.lead==b.lead;
@@ -5332,8 +5344,10 @@ private:
         config.lane = requestedSampleLane(controls);
         config.sliced = sliced;
         config.modulatedWindow = !sliced && (controls.sampleWindowModulation || controls.materialSource);
-        if (controls.materialSource) config.window = materialWindow(controls);
-        else if(config.modulatedWindow)config.window=eventWindowInitialized_?eventWindow_:controlWindow(controls);
+        if (controls.materialSource) {
+            config.window = materialWindow(controls);
+            config.materialPitch = controls.materialSource.pitch();
+        } else if(config.modulatedWindow)config.window=eventWindowInitialized_?eventWindow_:controlWindow(controls);
         if (sliced && controls.sampleRegionOverride) {
             config.overrideRegion = true; config.absoluteRegion = controls.sampleRegionAbsolute;
             config.low = clamp01(controls.sampleRegionLow);
@@ -5439,7 +5453,7 @@ private:
             ? std::max(1.0e-12, lanePositionScales_[lane]) : 1.0;
         const float laneRate = lane < kStackLanes
             ? laneSampleRates_[lane] : sourceSampleRate_;
-        double increment = static_cast<double>(speed_)
+        double increment = static_cast<double>(speed_) * config.materialPitch
             * static_cast<double>(laneRate)
             / static_cast<double>(outputSampleRate_) / laneScale / width;
         // A ping-pong cycle contains both a forward and reverse traversal.
@@ -6358,7 +6372,7 @@ private:
         }
         const double requested = static_cast<double>(reader.sampleRate)
             / static_cast<double>(outputSampleRate_)
-            * static_cast<double>(speed_) * wavesetNotePitch_ / length;
+            * static_cast<double>(speed_) * wavesetNotePitch_ * reader.materialPitch / length;
         // A physical near-Nyquist ceiling also bounds cycle advancement to
         // at most one boundary per output sample, even at extreme MIDI notes.
         return std::min(0.45, requested);
@@ -6371,7 +6385,7 @@ private:
         // individual repeated cycle becomes short. Neither activation nor
         // deactivation may hard-switch the waveform during a Speed glide.
         const double sourceRate = static_cast<double>(reader.sampleRate)
-            / outputSampleRate_ * speed_ * wavesetNotePitch_;
+            / outputSampleRate_ * speed_ * wavesetNotePitch_ * reader.materialPitch;
         const double duration = 1.0 / std::max(1.0e-12, reader.phaseIncrement);
         const auto protection = [&](double frames) {
             return smoothStep(static_cast<float>((2.0 * wavesetMinimumOverlapFrames_ - frames)
@@ -6609,13 +6623,17 @@ private:
         const auto window = materialWindow(controls, source.map->slices[candidate.slice]);
         auto& reader = state.current;
         if (reader.initialized && candidate.slice == source.cursor->slice
-            && state.materialWindow.low == window.low && state.materialWindow.high == window.high) {
+            && reader.materialPitch == candidate.pitchRatio && state.materialWindow.low == window.low && state.materialWindow.high == window.high) {
             *source.cursor = candidate;
             return;
         }
         const auto previous = reader;
         if (!buildPreparedWavesetGroup(reader, wavesetRequestedControls_, window, lane, 0.0,
                                       kNoWavesetUnit, true)) return;
+        if (reader.materialPitch != candidate.pitchRatio) {
+            reader.materialPitch = candidate.pitchRatio;
+            updateWavesetRate(reader);
+        }
         reader.oscillatorPhase = 0.0;
         beginWavesetOverlap(state, previous);
         state.materialWindow = window;
@@ -6821,7 +6839,8 @@ private:
         const auto lane = static_cast<std::size_t>(controls.sampleLane);
         const double width = window.high - window.low;
         const double normalStep = laneSampleRates_[lane] / outputSampleRate_
-            / std::max(1.0e-12, lanePositionScales_[lane]) * std::max(0.05f, speed_);
+            / std::max(1.0e-12, lanePositionScales_[lane]) * std::max(0.05f, speed_)
+            * controls.materialSource.pitch();
         glitchSliceFrames_ = std::max<std::size_t>(8u,
             std::min(requested, static_cast<std::size_t>(width / normalStep)));
         const double step = std::min(normalStep, width / glitchSliceFrames_);
@@ -6870,9 +6889,11 @@ private:
         const float randomC = hashUnit(hash ^ 0x02e5be93u);
         if (material) {
             if (!glitchActive_ && !controls.glitchBufferLocked && materialGlitchStarted_) {
-                const int previous = controls.materialSource.cursor->slice;
+                const auto previous = *controls.materialSource.cursor;
                 controls.materialSource.select();
-                if (controls.materialSource.cursor->slice != previous) glitchSourceCountdown_ = 0u;
+                const auto& next = *controls.materialSource.cursor;
+                if (next.slice != previous.slice || next.pitchRatio != previous.pitchRatio)
+                    glitchSourceCountdown_ = 0u;
             }
             prepareMaterialGlitchSlice(controls, requested, randomA);
             materialGlitchStarted_ = true;
@@ -6983,7 +7004,7 @@ private:
                     const auto lane = static_cast<std::size_t>(controls.sampleLane);
                     h.lanes.first = h.lanes.second = lane;
                     h.increment *= laneSampleRates_[lane] / outputSampleRate_
-                        / std::max(1.0e-12, lanePositionScales_[lane]);
+                        / std::max(1.0e-12, lanePositionScales_[lane]) * controls.materialSource.pitch();
                     limit = double(outputSampleRate_) * .128;
                 }
                 const double duration=std::min({double(outputSampleRate_)*.128,

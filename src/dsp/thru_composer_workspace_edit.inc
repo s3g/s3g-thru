@@ -71,7 +71,26 @@ bool composerWorkspaceEdit(ThruInstance& t,char** fields,int n,const std::array<
         for(int i=first;i<n-3;++i){t.composerWatchIds[t.composerWatchCount++]=int(a[i]);}
         return done(true);
     }
-    if(kind=="record"&&n==7){if(!integer(a[2],0,1)||!integer(a[3],1,3))return done(false);if(a[2]>0){if(t.clipRecording)return done(true);t.composerRecordConfigured=true;t.composerRecordMask=int(a[3]);t.composerPrepareEmptyClip();t.clipRecordMode=ClipRecordMode::overdub;t.beginClipRecording();return done(t.clipRecording);}t.finishClipRecording();return done(!t.clipRecording);}
+    if(kind=="recordmode"&&n==6){
+        if(!integer(a[2],0,1)||t.clipRecording)return done(false);
+        t.setClipRecordMode(static_cast<ClipRecordMode>(int(a[2])));
+        return done(true);
+    }
+    if(kind=="record"&&(n==7||n==8)){
+        if(!integer(a[2],0,1)||!integer(a[3],1,3)||(n==8&&!integer(a[4],0,1)))return done(false);
+        if(a[2]>0){
+            if(t.clipRecording)return done(true);
+            if(n==8&&int(a[4])!=int(t.clipRecordMode)){
+                finish(false,"Record mode changed on Move. Check Mode and press Record again.");return true;
+            }
+            t.composerRecordConfigured=true;
+            t.composerRecordMask=int(a[3]);
+            t.beginClipRecording();
+            if(!t.clipRecording&&t.lastError[0]){finish(false,t.lastError.data());return true;}
+            return done(t.clipRecording);
+        }
+        t.finishClipRecording();return done(!t.clipRecording);
+    }
     if(kind=="armall"&&n==6){if(!integer(a[2],0,1))return done(false);t.composerRecordConfigured=true;t.composerArmAll=a[2]>0;return done(true);}
     if((kind=="arm"||kind=="touch")&&n==7){const auto* p=midiParameterForKey("");for(const auto& m:s3g_thru_midi::parameters)if(m.id==int(a[2]))p=&m;if(!p||!integer(a[3],0,1))return done(false);auto point=composerControlPoint(t,*p,part,midiRead(t,*p,part));const auto lane=ThruInstance::clipPointLane(point);if(lane>=kClipCurveLaneCount)return done(false);
         if(kind=="arm"){t.composerRecordConfigured=true;t.composerArms.set(lane,a[3]>0);}else if(a[3]>0)t.composerBeginTouch(point,true);else t.composerCloseTouch(t.composerTouchSlot(lane));return done(true);}
@@ -80,10 +99,19 @@ bool composerWorkspaceEdit(ThruInstance& t,char** fields,int n,const std::array<
         else{t.noteOff(int(a[2]),-2);for(auto& age:t.composerKeyboardAges)for(const auto& v:t.voices)if(v.age==age&&v.note==int(a[2])&&v.part==part)age=0;}
         if(t.splitEnabled)t.selectSplitPart(focus,false);
         t.midiPart=old;return done(true);}
+    if(kind=="materialpad"&&n==10){
+        if(!integer(a[2],1,kLaneCount)||!integer(a[3],0,31)||!integer(a[4],1,127)
+            ||!integer(a[5],0,1)||!integer(a[6],1,2147483647))return done(false);
+        if(!t.useBrowserMaterialPad(int(a[2])-1,int(a[3]),int(a[4]),a[5]>0,std::uint32_t(a[6]))){
+            finish(false,"Material pad map or lane changed on Move");return true;
+        }
+        if(a[5]>0){t.composerKeyboardDown=true;t.composerKeyboardLease=ThruInstance::composerClock()+1500;}
+        return done(true);
+    }
     if(kind=="keysalive"&&n==6){if(t.composerKeyboardDown)t.composerKeyboardLease=ThruInstance::composerClock()+1500;return done(true);}
     if(kind=="gestureoff"&&n==6){for(int i=0;i<128;++i)if(t.composerTouchExplicit[i])t.composerCloseTouch(i);if(a[2]>0)t.composerReleaseKeyboard();return done(true);}
     if(kind=="keyboardoff"&&n==6){t.composerReleaseKeyboard();return done(true);}
-    if(t.clipRecording)return kind=="note"||kind=="point"||kind=="points"||kind=="at"||kind=="phrase"||kind=="cliptool"||kind=="loop"?done(false):false;
+    if(t.clipRecording)return kind=="note"||kind=="materialnote"||kind=="point"||kind=="points"||kind=="at"||kind=="phrase"||kind=="cliptool"||kind=="loop"?done(false):false;
     if(kind=="points"&&n>=7){
         if(!integer(a[2],0,2)||!integer(a[3],1,2147483647))return done(false);
         const int phase=int(a[2]);const auto token=std::uint64_t(a[3]);
@@ -117,15 +145,122 @@ bool composerWorkspaceEdit(ThruInstance& t,char** fields,int n,const std::array<
     }
     if(kind=="loop"&&n==7){if(!integer(a[2],kClipMinimumDurationMs,kClipMaximumDurationMs)||!integer(a[3],0,1))return done(false);ComposerNoteBudget budget{std::uint32_t(a[2])};for(int i=0;i<c->clipNoteCount;++i)budget.add(c->clipNotes[i].startMs,c->clipNotes[i].durationMs);if(!budget.fits())return done(false);t.composerPushUndo(4);c->clipDurationMs=std::uint32_t(a[2]);if(!c->clipRecorded)c->recordedTempoBpm=t.tempoBpm;c->recordedBeats=float(c->clipDurationMs*c->recordedTempoBpm/60000.);c->timingMode=a[3]>0?ClipTimingMode::beatSync:ClipTimingMode::free;
         for(int i=0;i<c->clipNoteCount;++i){c->clipNotes[i].startMs%=c->clipDurationMs;c->clipNotes[i].durationMs=std::min(c->clipNotes[i].durationMs,c->clipDurationMs);}for(int i=0;i<c->clipPointCount;++i)c->clipPoints[i].timeMs%=c->clipDurationMs;for(int i=0;i<c->touchCount;++i)c->touchSpans[i].startMs%=c->clipDurationMs;t.clipPositionMs=std::fmod(t.clipPositionMs,c->clipDurationMs);ThruInstance::rebuildClipPointIndex(*c);auto ids=t.composerVoiceIds();t.composerCommitNotes(ids);return done(true);}
-    if(kind=="note"&&n==13){if(!integer(a[2],0,2147483647)||!integer(a[3],0,kClipMaximumDurationMs)||!integer(a[4],1,kClipMaximumDurationMs)||!integer(a[5],0,127)||!integer(a[6],1,127)||!integer(a[7],0,255)||!integer(a[8],0,1)||!(integer(a[9],0,t.engineSlotCount()-1)||a[9]==255))return done(false);
-        const auto id=std::uint32_t(a[2]);int index=-1;for(int i=0;i<c->clipNoteCount;++i)if(c->clipNotes[i].editorId==id&&id)index=i;
-        if((id&&index<0)||(!id&&(a[8]>0||c->clipNoteCount>=kClipNoteCapacity)))return done(false);
-        if(c->clipDurationMs&&(a[3]>=c->clipDurationMs||a[4]>c->clipDurationMs))return done(false);
-        if(a[8]==0){ComposerNoteBudget budget{c->clipDurationMs?c->clipDurationMs:std::uint32_t(std::clamp(240000./t.tempoBpm,50.,120000.))};for(int i=0;i<c->clipNoteCount;++i)if(i!=index)budget.add(c->clipNotes[i].startMs,c->clipNotes[i].durationMs);budget.add(std::uint32_t(a[3]),std::uint32_t(a[4]));if(!budget.fits())return done(false);}
-        t.composerPushUndo(2);auto ids=t.composerVoiceIds();if(id)t.composerProtectNote(id);
-        if(a[8]>0){t.releaseClipVoice(std::size_t(index));std::move(c->clipNotes.begin()+index+1,c->clipNotes.begin()+c->clipNoteCount,c->clipNotes.begin()+index);--c->clipNoteCount;}
-        else{if(index<0){index=c->clipNoteCount++;c->clipNotes[index]={};c->clipNotes[index].editorId=nextComposerEventId();}auto& event=c->clipNotes[index];event.startMs=std::uint32_t(a[3]);event.durationMs=std::uint32_t(a[4]);event.note=std::uint8_t(a[5]);event.velocity=std::uint8_t(a[6]);event.sourcePad=std::uint8_t(a[7]);event.part=t.splitEnabled?std::uint8_t(part+1):0;if(event.engineSlot!=int(a[9])){event.engineSlot=std::uint8_t(a[9]);if(a[9]<8){const auto& cfg=t.settingsForPart(part).engines;event.engineAlgorithm=cfg.engines[int(a[9])];event.engineVariation=cfg.variations[int(a[9])];}else event.engineAlgorithm=255;}}
-        t.composerCommitNotes(ids,id,a[8]>0);return done(true);}
+    if((kind=="note"||kind=="materialnote")&&n==13){
+        const bool material=kind=="materialnote";
+        const bool deleted=a[material?7:8]>0;
+        if(!integer(a[2],0,2147483647)||!integer(a[3],0,kClipMaximumDurationMs)
+            ||!integer(a[4],1,kClipMaximumDurationMs)||!integer(a[material?5:6],1,127)
+            ||!integer(a[material?6:7],0,material?31:255)||!integer(a[material?7:8],0,1))return done(false);
+        if(material){
+            if(!t.materialMode||!integer(a[8],1,kLaneCount)||!integer(a[9],0,2147483647))return done(false);
+        }else if(!integer(a[5],0,127)||!(integer(a[9],0,t.engineSlotCount()-1)||a[9]==255))return done(false);
+
+        const int pad=int(a[material?6:7]);
+        const int lane=material?int(a[8])-1:-1;
+        const int velocity=int(a[material?5:6]);
+        const auto id=std::uint32_t(a[2]);
+        int index=-1;
+        for(int i=0;i<c->clipNoteCount;++i)if(id&&c->clipNotes[i].editorId==id)index=i;
+        if((id&&index<0)||(!id&&(deleted||c->clipNoteCount>=kClipNoteCapacity)))return done(false);
+        const auto old=index>=0?c->clipNotes[index]:ClipNote{};
+        const auto start=std::uint32_t(a[3]),length=std::uint32_t(a[4]);
+        const auto span=c->clipDurationMs?c->clipDurationMs:std::uint32_t(std::clamp(240000./t.tempoBpm,50.,120000.));
+        if(start>=span||length>span)return done(false);
+        if(material&&id&&(old.materialLane>=kLaneCount||old.sourcePad>=32))return done(false);
+        if(!material&&t.materialMode&&(!id||old.materialLane<kLaneCount))return done(false);
+        const bool readdress=material&&!deleted&&(!id||old.sourcePad!=pad||old.materialLane!=lane);
+        if(readdress&&(!t.materialMapAvailable(lane)||!a[9]
+            ||t.materialMaps[lane].token!=std::uint32_t(a[9])
+            ||!t.materialMaps[lane].arrangement.grid[s3g_thru_material::gridIndex(pad)].occupied())){
+            finish(false,"Choose a mapped pad in the current Material lane");return true;
+        }
+        if(!deleted){
+            ComposerNoteBudget budget{span};
+            for(int i=0;i<c->clipNoteCount;++i)if(i!=index)budget.add(c->clipNotes[i].startMs,c->clipNotes[i].durationMs);
+            budget.add(start,length);
+            if(!budget.fits()){finish(false,"Eight simultaneous gestures maximum, including across the clip boundary");return true;}
+        }
+
+        // Pressure curves use pad and take addresses. Move the points inside the
+        // original gate with the gesture when ownership is unambiguous.
+        std::bitset<kClipPointCapacity> pressure;
+        if(material&&id&&(deleted||pad!=old.sourcePad||start!=old.startMs||length!=old.durationMs)){
+            const auto distance=[span](std::uint32_t time,std::uint32_t begin){return (time%span+span-begin%span)%span;};
+            const auto overlaps=[&](std::uint32_t aStart,std::uint32_t aLength,std::uint32_t bStart,std::uint32_t bLength){
+                return distance(aStart,bStart)<bLength||distance(bStart,aStart)<aLength;
+            };
+            const auto route=kClipPressureLaneOffset+old.sourcePad;
+            for(int i=c->clipPointStarts[route];i<int(c->clipPointStarts[route]+c->clipPointCounts[route]);++i){
+                const auto& point=c->clipPoints[i];
+                if(ThruInstance::clipPointTake(point)==old.take&&distance(point.timeMs,old.startMs)<old.durationMs)
+                    pressure.set(i);
+            }
+            if(pressure.any()){
+                for(int i=0;i<c->clipNoteCount;++i){
+                    if(i==index)continue;
+                    const auto& other=c->clipNotes[i];
+                    if(other.take!=old.take)continue;
+                    const bool shared=other.sourcePad==old.sourcePad&&overlaps(old.startMs,old.durationMs,other.startMs,other.durationMs);
+                    const bool collision=!deleted&&other.sourcePad==pad&&overlaps(start,length,other.startMs,other.durationMs);
+                    if(!shared&&!collision)continue;
+                    if(deleted){pressure.reset();break;}
+                    finish(false,"This edit would mix pressure from overlapping hits on the same pad and take");return true;
+                }
+            }
+        }
+
+        t.composerPushUndo(2);
+        auto ids=t.composerVoiceIds();
+        if(id)t.composerProtectNote(id);
+        if(deleted){
+            t.releaseClipVoice(std::size_t(index));
+            std::move(c->clipNotes.begin()+index+1,c->clipNotes.begin()+c->clipNoteCount,c->clipNotes.begin()+index);
+            --c->clipNoteCount;
+        }else{
+            if(index<0){index=c->clipNoteCount++;c->clipNotes[index]={};c->clipNotes[index].editorId=nextComposerEventId();}
+            auto& event=c->clipNotes[index];
+            event.startMs=start;event.durationMs=length;event.velocity=std::uint8_t(velocity);
+            event.sourcePad=std::uint8_t(pad);event.part=t.splitEnabled?std::uint8_t(part+1):0;
+            if(material){
+                if(!id||old.materialLane!=lane){
+                    const auto& program=t.materialPrograms[lane];
+                    const auto algorithm=lane==int(t.selectedLane)||!program.initialized?t.controls.algorithm:
+                        static_cast<Engine::PlaybackAlgorithm>(int(program.values[int(LockParameter::algorithm)]));
+                    const auto sampleMode=lane==int(t.selectedLane)||!program.initialized?t.controls.sampleMode:
+                        static_cast<Engine::SampleMode>(int(program.values[int(LockParameter::sampleMode)]));
+                    event.note=std::uint8_t(t.settingsForPart(0).root);
+                    event.materialLane=std::uint8_t(lane);
+                    event.materialLegato=algorithm!=Engine::PlaybackAlgorithm::sample||sampleMode==Engine::SampleMode::loop;
+                    event.engineSlot=255;event.engineAlgorithm=std::uint8_t(algorithm);
+                }
+            }else{
+                event.note=std::uint8_t(a[5]);
+                if(event.engineSlot!=int(a[9])){
+                    event.engineSlot=std::uint8_t(a[9]);
+                    if(a[9]<8){const auto& cfg=t.settingsForPart(part).engines;event.engineAlgorithm=cfg.engines[int(a[9])];event.engineVariation=cfg.variations[int(a[9])];}
+                    else event.engineAlgorithm=255;
+                }
+            }
+        }
+        if(pressure.any()){
+            std::uint16_t out=0;
+            for(int i=0;i<c->clipPointCount;++i){
+                auto point=c->clipPoints[i];
+                if(pressure.test(i)){
+                    if(deleted)continue;
+                    const auto offset=(point.timeMs%span+span-old.startMs%span)%span;
+                    const auto scaled=std::min<std::uint64_t>(length-1,(std::uint64_t(offset)*length)/std::max(1u,old.durationMs));
+                    point.sourcePad=std::uint8_t(pad);
+                    point.timeMs=std::uint32_t((start+scaled)%span);
+                }
+                c->clipPoints[out++]=point;
+            }
+            c->clipPointCount=out;
+            ThruInstance::rebuildClipPointIndex(*c);
+        }
+        t.composerCommitNotes(ids,id,deleted);
+        return done(true);
+    }
     if(kind=="point"&&n==13){if(!integer(a[2],0,2147483647)||!integer(a[3],0,int(ClipPointType::sourceParameter))||!integer(a[4],0,255)||!integer(a[5],0,255)||!integer(a[6],0,kClipTakeLimit-1)||!integer(a[7],0,kClipMaximumDurationMs)||!integer(a[9],0,1))return done(false);
         const auto id=std::uint32_t(a[2]);int index=-1;for(int i=0;i<c->clipPointCount;++i)if(c->clipPoints[i].editorId==id&&id)index=i;
         if((id&&index<0)||(!id&&(a[9]>0||c->clipPointCount>=kClipPointCapacity)))return done(false);
@@ -148,7 +283,7 @@ bool composerWorkspaceEdit(ThruInstance& t,char** fields,int n,const std::array<
         return done(!t.lastError[0]);}
     if(kind=="phrase"&&n==13){if(!integer(a[2],0,6)||a[3]<0||a[4]<=a[3]||a[4]>kClipMaximumDurationMs||!std::isfinite(a[5])||!integer(a[6],0,1)||!integer(a[7],0,1)||!integer(a[8],0,1)||!integer(a[9],1,16))return done(false);
         const int op=int(a[2]),copies=int(a[9]);const double start=a[3],end=a[4],amount=a[5],span=end-start;const bool notes=a[6]>0,curves=a[7]>0,allParts=a[8]>0;
-        if((op==2&& (amount<.0625||amount>16))||(op==3&&!integer(float(amount),-48,48)))return done(false);
+        if((op==2&& (amount<.0625||amount>16))||(op==3&&(t.materialMode||!integer(float(amount),-48,48))))return done(false);
         const auto belongs=[&](const ClipNote& note){return allParts||int(note.part?note.part-1:0)==part;};int countNotes=0,countPoints=0;std::bitset<kClipCurveLaneCount> selectedRoutes;
         for(int i=0;i<c->clipNoteCount;++i)if(notes&&belongs(c->clipNotes[i])&&c->clipNotes[i].startMs>=start&&c->clipNotes[i].startMs<end)++countNotes;
         for(int i=0;i<c->clipPointCount;++i)if(curves&&c->clipPoints[i].timeMs>=start&&c->clipPoints[i].timeMs<end&&t.composerPointPart(c->clipPoints[i],part,allParts)){++countPoints;selectedRoutes.set(ThruInstance::clipPointLane(c->clipPoints[i]));}

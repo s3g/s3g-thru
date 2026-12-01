@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Material - s3g Thru manual</title>
+    <meta name="description" content="Play related sample slices with Material’s full pad grid, four lane programs, and stereo mixer.">
+    <link rel="stylesheet" href="assets/styles.css">
+  </head>
+  <body>
+    <header class="site-header"><a class="brand" href="index.html">s3g Thru <span>manual</span></a><nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="material.html" aria-current="page">Material</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav></header>
+
+    <div class="page-shell">
+      <main class="content" id="content">
+        <p class="eyebrow">Sample slices · pad pressure · four lane programs</p>
+        <h1>Material</h1>
+        <p class="lead">Play a recording as a grid of related slices. Each lit pad starts from an anchor slice and can draw from a neighborhood of similar sounds. Track 1–4 recalls a different sample, engine, and mix for the whole grid.</p>
+
+        <h2 id="start">Load and play a lane</h2>
+        <ol>
+          <li>Open <kbd>Capture</kbd> + <kbd>Menu</kbd> → <strong>Mode</strong>. Select <strong>Material</strong> and click the main encoder.</li>
+          <li>Hold <kbd>Shift</kbd> and press a Track button to load a WAV into that lane. You can also use a sample already loaded in the clip.</li>
+          <li>Press Track 1–4 to choose a lane. When the grid lights up, press a pad to hear its anchor.</li>
+        </ol>
+        <p>Material reads embedded WAV slice markers, including those saved by the <a href="synthesis.html#builders">Process sample builders</a> or the <a href="composer.html#wav-markers">browser’s WAV marker editor</a>. For unmarked audio it detects onsets and splits long sections during analysis. Each lane can contain up to 128 slices, with up to 32 pad anchors.</p>
+
+        <h2 id="folder">Load a folder into a lane</h2>
+        <p>Stop playback and recording. Open the lane’s sample browser with <kbd>Shift</kbd> + <kbd>Track 1–4</kbd>, click into a folder, then press <kbd>Capture</kbd> where the footer says <strong>USE FOLDER</strong>. Click a WAV instead to load that one file.</p>
+        <p>Thru takes the first 32 WAV names in file-name order and skips unreadable files. It analyzes up to 12 seconds per file, with the available time shared across the folder and capped at 120 seconds total. It uses their embedded markers or detected onsets, keeps up to 128 audible slices, then fits them into one stereo WAV of up to 12 seconds. Longer slices may be shortened to fit. The clip points to the generated WAV in the active project’s Thru Recordings, so it can recall the lane independently of the source folder. The browser shows preparation progress and opens the grid when the lane is loaded. If the build fails, the browser shows the reason and keeps the previous lane. Press Back to resume browsing.</p>
+
+        <h2 id="map">Sort slices and fill pads</h2>
+        <p>With playback and recording stopped, open <kbd>Capture</kbd> + <kbd>Menu</kbd> → <strong>Sample</strong> → <strong>Material Map</strong>. Choose <strong>SORT</strong> with knob 1 and <strong>FILL</strong> with knob 2. Each clip remembers these choices separately for all four lanes. Changing the map also changes which slices its recorded pad gestures address.</p>
+        <figure>
+          <div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/material-map.svg" aria-label="Open the Material Map screen"><img src="assets/screens/material-map.svg" alt="Material Map for lane 2 with Level sorting and Nearest fill selected"></button></div>
+          <figcaption>Material Map for lane 2.</figcaption>
+        </figure>
+        <table class="readout-table"><thead><tr><th>Knob</th><th>Display</th><th>Value</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>1</td><td>SORT</td><td>TIMB</td><td>Brighter sounds at the top, smoother tones to noisier textures from left to right. This is the default.</td></tr>
+          <tr><td>1</td><td>SORT</td><td>LEVL</td><td>Quieter to louder slices, from the top left across each row.</td></tr>
+          <tr><td>1</td><td>SORT</td><td>LNGT</td><td>Shorter to longer slices, from the top left across each row.</td></tr>
+          <tr><td>1</td><td>SORT</td><td>SRC</td><td>Original order within a file. For folders, file name order first, then slice position.</td></tr>
+          <tr><td>2</td><td>FILL</td><td>EMPT</td><td>Leave unassigned pads dark. This is the default.</td></tr>
+          <tr><td>2</td><td>FILL</td><td>NEAR</td><td>Fill each blank pad with a pitched variation of its nearest anchor on the grid.</td></tr>
+          <tr><td>2</td><td>FILL</td><td>CYCL</td><td>Fill blank pads with pitched variations of the anchors in grid order.</td></tr>
+        </tbody></table>
+        <p>Added pads glow muted green and have a short bar in the OLED grid. Each filled pad keeps its anchor’s slice and sound neighborhood. Copies of an anchor cycle through shifts of +3, −3, +5, −5, +7, −7, +12 and −12 semitones. Anchor pitch stays as set by the engine. The grid stays lit while the layout updates. Held and replayed pads still use their usual performance colors.</p>
+
+        <h2 id="grid">Read and steer the grid</h2>
+        <figure>
+          <div class="manual-diagram"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/diagrams/pad-mode-material.svg" aria-label="Open figure"><img src="assets/diagrams/pad-mode-material.svg" alt="Four vertical Track buttons select one source lane for all 32 pads. The grid is magenta at the top and deep blue at the bottom."></button></div>
+          <figcaption>Track 2 is selected in this example. All four pad rows play neighborhoods from lane 2.</figcaption>
+        </figure>
+        <p>Idle rows go from bright magenta at the top through violet and blue-violet to deep blue at the bottom. In TIMB, brighter-sounding anchors sit higher in the grid. Within a row, more tonal sounds tend toward the left and noisier sounds toward the right. Empty pads stay dark.</p>
+        <p>Turn <strong>SPRD</strong> to set how far the engine can reach into the selected pad’s neighborhood. Pad pressure widens the range while you play. With a continuous engine or Sample Loop, press a second pad before releasing the first to steer the running voice. The selected engine determines when the next slice comes in.</p>
+        <p><kbd>Shift</kbd> + pad latches the pad. Repeat the shortcut to release it. A held or latched pad lights white. <strong>HOLD</strong> on the Engine page sets an optional timed release. Sample one-shots finish at the end of their playback window.</p>
+        <figure>
+          <div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/material-grid.svg" aria-label="Open figure"><img src="assets/screens/material-grid.svg" alt="Material lane 2 with Texture selected, a populated slice grid and the current slice waveform."></button></div>
+          <figcaption>The play screen shows the selected lane and engine, the slice grid, and the most recent sounding slice.</figcaption>
+        </figure>
+
+        <h2 id="engines">Choose an engine for each lane</h2>
+        <p>Press a Track button, then open <kbd>Capture</kbd> + <kbd>Menu</kbd> → <strong>Play</strong> → <strong>Engine</strong>. Use <strong>ALG</strong> to choose one of the eight engines below. The clip recalls each lane’s engine, engine controls, playback window, and Spread. Two lanes can use the same engine with different settings.</p>
+        <table class="readout-table">
+          <thead><tr><th>Engine</th><th>What the pads control</th></tr></thead>
+          <tbody>
+            <tr><td><a href="engine-sample.html">Sample</a></td><td>Forward and Reverse play the anchor once. Ping-Pong plays it back and forth. Loop can choose a different slice at each seam.</td></tr>
+            <tr><td><a href="engine-grains.html">Grains</a></td><td>Each new grain can draw from the selected neighborhood. Density controls how often grains start.</td></tr>
+            <tr><td><a href="engine-weave.html">Weave</a></td><td>Long grains overlap as new grains draw from the neighborhood.</td></tr>
+            <tr><td><a href="engine-pulsar.html">Pulsar</a></td><td>The pulse clock keeps running as the source changes at pulse boundaries.</td></tr>
+            <tr><td><a href="engine-texture.html">Texture</a></td><td>Each event can draw a new slice. Event groups, pitch intervals, and stereo spread shape the result.</td></tr>
+            <tr><td><a href="engine-cutups.html">Cutups</a></td><td>Each cut group chooses one slice and keeps it through its repeats. Region Count subdivides that slice’s playback window.</td></tr>
+            <tr><td><a href="engine-glitch.html">Glitch</a></td><td>The repeat buffer reads from the current slice. A different pad takes over at a repeat boundary. Buffer Lock holds the repeat source.</td></tr>
+            <tr><td><a href="engine-wavesets.html">Wavesets</a></td><td>Plays complete zero-crossing cycles and blends changes at group boundaries. Advance Hold keeps the group until you steer to another pad. If a window has no complete cycle, playback retains the last valid window or waits for one at the start of a note.</td></tr>
+          </tbody>
+        </table>
+        <p>Sample Forward, Reverse, and Ping-Pong allow up to eight simultaneous voices. Sample Loop and the other Material engines use one held live voice for steering. Recorded voices share the same eight-voice pool.</p>
+
+        <h2 id="waveform">Play-screen controls</h2>
+        <table class="readout-table parameter-table">
+          <thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>POS</td><td>0–100%</td><td>Position of the playback window within the current slice.</td></tr>
+            <tr><td>2</td><td>FLD</td><td>2–100%</td><td>Width of that window. At 100%, the engine uses the whole slice.</td></tr>
+            <tr><td>3</td><td>SPD</td><td>0.05–4.00×</td><td>Playback or source travel speed, according to the engine.</td></tr>
+            <tr><td>4</td><td>SPRD</td><td>0–100%</td><td>How far playback can reach into the pad’s neighborhood.</td></tr>
+            <tr><td>5</td><td>□</td><td>—</td><td>Reserved. Track 1–4 selects the lane.</td></tr>
+            <tr><td>6</td><td>JOIN</td><td>0–100%</td><td>Seam smoothing. Available in Sample Loop, Grains, Weave, Texture, Cutups, Glitch, and Wavesets.</td></tr>
+            <tr><td>7</td><td>Engine control</td><td>Varies</td><td>The current engine’s mode, Sample playback direction, Pulsar formant, or Wavesets order.</td></tr>
+            <tr><td>8</td><td>LVL</td><td>0–200%</td><td>Level of the selected lane.</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="mixer">Balance the four lanes</h2>
+        <p>Open <kbd>Capture</kbd> + <kbd>Menu</kbd> → <strong>Mix/FX</strong> → <strong>Mixer</strong>.</p>
+        <figure>
+          <div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/material-mixer.svg" aria-label="Open figure"><img src="assets/screens/material-mixer.svg" alt="Material Mixer with four level values in the top row and four pan values in the bottom row."></button></div>
+          <figcaption>The top row sets each lane’s level. The bottom row sets its stereo balance.</figcaption>
+        </figure>
+        <table class="readout-table parameter-table">
+          <thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead>
+          <tbody>
+            <tr><td>1–4</td><td>LVL1–LVL4</td><td>0.00–2.00</td><td>Gain for lanes 1–4. 1.00 is unity. Knob 8 on the play screen adjusts the selected lane’s same level.</td></tr>
+            <tr><td>5–8</td><td>PAN1–PAN4</td><td>L100–C–R100</td><td>Stereo balance for lanes 1–4. Center keeps the original stereo image. Either side reduces the opposite channel.</td></tr>
+          </tbody>
+        </table>
+        <p>Each lane’s level and pan apply to live notes and recorded playback. <strong>OUT</strong> on the Engine page controls the shared level, and all four lanes feed the shared effects. The <a href="composer.html#controls">browser live panel</a> offers the same Mixer and a Lane selector for editing engine settings.</p>
+
+        <h2 id="record">Record and recall a performance</h2>
+        <p>For a fresh take, open <kbd>Capture</kbd> + <kbd>Menu</kbd> → <strong>Performance</strong> → <strong>PERF LOOP</strong> and turn knob 3 (<strong>MODE</strong>) to <strong>REPLACE</strong>. Choose <strong>OVERDUB</strong> to add to the current loop. The browser’s <strong>MODE</strong> selector beside Record shares this setting.</p>
+        <p>Press <kbd>Record</kbd> to capture pad presses, releases, and pressure into the selected clip. Change tracks during the take to build a performance across lanes. Each recorded gesture keeps its lane and engine when the clip plays. Recorded pads on the selected lane light cyan while their gates are open.</p>
+        <p><kbd>Shift</kbd> + <kbd>Record</kbd> captures stereo audio into the selected lane. Use Track 1–4 to choose the destination before recording. The clip stores its Material lane programs and mix for recall. See <a href="performance.html">Performance loops</a> for takes, clip launches, and chains, or <a href="projects.html#export">Projects</a> for backups.</p>
+
+        <nav class="page-nav" aria-label="Page navigation">
+          <a class="page-nav-link" href="sequence.html"><span>Previous</span>Sequence</a>
+          <a class="page-nav-link next" href="performance.html"><span>Next</span>Performance Loops</a>
+        </nav>
+      </main>
+      <aside class="toc" aria-label="Page navigation">
+        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a></div>
+        <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html" aria-current="page">Material</a></div>
+        <div class="toc-section"><h2>Engine guides</h2><a href="engine-motion.html">Motion</a><a href="engine-lanes.html">Lanes</a><a href="engine-grains.html">Grains</a><a href="engine-cutups.html">Cutups</a><a href="engine-sample.html">Sample</a><a href="engine-slices.html">Slices</a><a href="engine-glitch.html">Glitch</a><a href="engine-weave.html">Weave</a><a href="engine-wavesets.html">Wavesets</a><a href="engine-prism.html">Prism</a><a href="engine-morph.html">Morph</a><a href="engine-texture.html">Texture</a><a href="engine-formant.html">Formant</a><a href="engine-stochastic.html">Stochastic</a><a href="engine-pulsar.html">Pulsar</a><a href="engine-table.html">TABLE</a><a href="engine-scanned.html">SCANNED</a><a href="engine-fm.html">FM</a><a href="engine-noise.html">NOISE</a><a href="engine-reson.html">RESON</a><a href="engine-partials.html">PARTIALS</a><a href="engine-lowform.html">LOWFORM</a></div>
+        <div class="toc-section"><h2>On this page</h2><a href="#start">Load and play</a><a href="#folder">Load a folder</a><a href="#map">Sort and fill</a><a href="#grid">Pad grid and pressure</a><a href="#engines">Lane engines</a><a href="#waveform">Play-screen controls</a><a href="#mixer">Lane mixer</a><a href="#record">Recording and recall</a></div>
+      </aside>
+    </div>
+    <script src="assets/lightbox.js"></script>
+  </body>
+</html>

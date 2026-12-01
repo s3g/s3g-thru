@@ -103,6 +103,7 @@ constexpr int kDeleteControlChange = 119; // Move's X key; Menu is CC 50.
 constexpr int kPadColumns = 8;
 constexpr int kPadRowInterval = 5;
 constexpr int kPadBaseNote = 48;
+constexpr std::uint32_t kClipBankVersion = 73u;
 constexpr std::size_t kPersistencePathSize = 768u;
 // Numeric engine state plus all clip, chain and Bank labels plus the project title.
 constexpr std::size_t kStateTextSize = 196608u;
@@ -584,6 +585,7 @@ struct MaterialLaneProgram {
     std::array<float, kLockParameterCount> values{};
     int spread = 20;
     float pan = 0.0f;
+    s3g_thru_material::Layout layout{};
     bool initialized = false;
 };
 
@@ -3246,11 +3248,17 @@ struct ThruInstance : PlaybackEffectsState {
     std::array<std::array<char, kPersistencePathSize>, kLaneCount>
         preparedLanePaths {};
     std::array<std::array<char, 64u>, kLaneCount> preparedLaneLabels {};
-    std::array<char, kPersistencePathSize> sampleRequestPath {};
+    std::array<char, kPersistencePathSize> sampleRequestPath {}, sampleRequestFolder {};
     std::array<char, 96u> sampleLoadedName {};
     std::array<char, 128u> sampleLoadError {};
     int sampleRequestLane = 0;
     int sampleRequestClip = 0;
+    struct {
+        unsigned request = 0;
+        int clip = -1, lane = 0;
+        std::atomic<SampleLoadState> status{SampleLoadState::idle};
+        std::array<char, 128u> error{};
+    } materialFolderResult;
     bool sampleRequestFromClip = false;
     bool sampleRequestPreview = false;
     bool samplePreviewCancelled = false;
@@ -4326,6 +4334,13 @@ struct ThruInstance : PlaybackEffectsState {
                               std::memory_order_release);
     }
 
+    void setMaterialFolderLoadError(const char* message)
+    {
+        std::snprintf(materialFolderResult.error.data(), materialFolderResult.error.size(), "%s", message);
+        materialFolderResult.status.store(SampleLoadState::error, std::memory_order_release);
+        setSampleLoadError(message);
+    }
+
     static float decodeWavSample(const std::uint8_t* data, std::size_t frame,
                                  int channel, int channels, int format,
                                  int bits, int blockAlign)
@@ -4358,22 +4373,17 @@ struct ThruInstance : PlaybackEffectsState {
         return 0.0f;
     }
 
-    bool decodeLibraryWav(const char* requestedPath, float* destinationLeft,
-                          float* destinationRight, std::size_t& decodedFrames,
-                          float& decodedRate, char* decodedName,
-                          std::size_t decodedNameSize, s3g_thru::SliceMap* markers = nullptr, bool browserPreview = false)
+    bool resolveLibraryPath(const char* requestedPath, std::array<char, PATH_MAX>& resolved,
+                            bool browserPreview, bool folder) const
     {
-        if(markers)*markers={};
-        if (!requestedPath || requestedPath[0] == '\0' || !destinationLeft
-            || !destinationRight || !decodedName || decodedNameSize == 0u) {
-            setSampleLoadError("No sample was selected");
-            return false;
-        }
-        std::array<char, PATH_MAX> resolved {};
         const bool resolvedPath = realpath(requestedPath, resolved.data()) != nullptr;
+        const auto inside = [&](const char* root, std::size_t length) {
+            return std::strncmp(resolved.data(), root, length) == 0
+                || (folder && std::strlen(resolved.data()) == length - 1
+                    && std::strncmp(resolved.data(), root, length - 1) == 0);
+        };
         const bool inUserLibrary = resolvedPath
-            && std::strncmp(resolved.data(), kSampleLibraryRoot,
-                            std::strlen(kSampleLibraryRoot)) == 0;
+            && inside(kSampleLibraryRoot, std::strlen(kSampleLibraryRoot));
         std::array<char, PATH_MAX> localRoot {};
         std::array<char, PATH_MAX> captureRoot {};
         bool inModuleLibrary = false;
@@ -4387,8 +4397,7 @@ struct ThruInstance : PlaybackEffectsState {
                 if (length + 1u < localRoot.size()) {
                     localRoot[length] = '/';
                     localRoot[length + 1u] = '\0';
-                    inModuleLibrary = std::strncmp(
-                        resolved.data(), localRoot.data(), length + 1u) == 0;
+                    inModuleLibrary = inside(localRoot.data(), length + 1u);
                 }
             }
             std::snprintf(requestedLocalRoot.data(), requestedLocalRoot.size(),
@@ -4398,8 +4407,7 @@ struct ThruInstance : PlaybackEffectsState {
                 if (length + 1u < captureRoot.size()) {
                     captureRoot[length] = '/';
                     captureRoot[length + 1u] = '\0';
-                    inModuleCaptures = std::strncmp(
-                        resolved.data(), captureRoot.data(), length + 1u) == 0;
+                    inModuleCaptures = inside(captureRoot.data(), length + 1u);
                 }
             }
         }
@@ -4413,8 +4421,22 @@ struct ThruInstance : PlaybackEffectsState {
             std::array<char,PATH_MAX> uploads{};
             if(realpath(directory.c_str(),uploads.data())){const std::string prefix=std::string(uploads.data())+"/";inBrowserUploads=std::strncmp(resolved.data(),prefix.c_str(),prefix.size())==0;}
         }
-        if (!resolvedPath
-            || (!inUserLibrary && !inModuleLibrary && !inModuleCaptures && !inBrowserUploads)) {
+        return resolvedPath && (inUserLibrary || inModuleLibrary || inModuleCaptures || inBrowserUploads);
+    }
+
+    bool decodeLibraryWav(const char* requestedPath, float* destinationLeft,
+                          float* destinationRight, std::size_t& decodedFrames,
+                          float& decodedRate, char* decodedName,
+                          std::size_t decodedNameSize, s3g_thru::SliceMap* markers = nullptr, bool browserPreview = false)
+    {
+        if(markers)*markers={};
+        if (!requestedPath || requestedPath[0] == '\0' || !destinationLeft
+            || !destinationRight || !decodedName || decodedNameSize == 0u) {
+            setSampleLoadError("No sample was selected");
+            return false;
+        }
+        std::array<char, PATH_MAX> resolved {};
+        if (!resolveLibraryPath(requestedPath, resolved, browserPreview, false)) {
             setSampleLoadError("Sample must be in UserLibrary or Thru captures");
             return false;
         }
@@ -4580,17 +4602,48 @@ struct ThruInstance : PlaybackEffectsState {
             requestedPath, sampleStage.get(),
             sampleStage.get() + laneCapacityFrames, sampleStageFrames,
             sampleStageRate, sampleLoadedName.data(), sampleLoadedName.size(), &sampleStageFileSlices, sampleRequestPreview);
-        if (loaded) {
-            analyzeRegions(sampleStage.get(),
-                           sampleStage.get() + laneCapacityFrames,
-                           sampleStageFrames, sampleStageRate,
-                           sampleStageRegions);
-            analyzeWaveform(sampleStage.get(),
-                            sampleStage.get() + laneCapacityFrames,
-                            sampleStageFrames, sampleStageWaveMinimum,
-                            sampleStageWaveMaximum);
-        }
+        if (loaded) analyzeLoadedSample();
         return loaded;
+    }
+
+    void analyzeLoadedSample()
+    {
+        analyzeRegions(sampleStage.get(), sampleStage.get() + laneCapacityFrames,
+                       sampleStageFrames, sampleStageRate, sampleStageRegions);
+        analyzeWaveform(sampleStage.get(), sampleStage.get() + laneCapacityFrames,
+                        sampleStageFrames, sampleStageWaveMinimum, sampleStageWaveMaximum);
+    }
+
+    bool loadMaterialFolder()
+    {
+        std::array<char, PATH_MAX> directory{};
+        if (!resolveLibraryPath(sampleRequestFolder.data(), directory, false, true)) {
+            setMaterialFolderLoadError("Choose a folder in the sample library");
+            return false;
+        }
+        s3g_thru_synth::SourceAudio source;
+        std::string error;
+        const auto cancelled = [&] { return !sampleWorkerRunning.load(std::memory_order_relaxed); };
+        if (!s3g_thru_build::materialFolder(directory.data(), sampleRate, laneCapacityFrames,
+                                             source, cancelled, error)) {
+            setMaterialFolderLoadError(cancelled() ? "Folder load cancelled" : error.c_str());
+            return false;
+        }
+        std::array<char, kPersistencePathSize> temporary{};
+        const int length = std::snprintf(temporary.data(), temporary.size(), "%s.tmp", sampleRequestPath.data());
+        if (length < 0 || static_cast<std::size_t>(length) >= temporary.size()
+            || !writeStereoWavFile(source.left.data(), source.right.data(), source.left.size(), source.rate,
+                sampleRequestPath.data(), temporary.data(), true, nullptr, &source.slices)) {
+            setMaterialFolderLoadError("Could not save the Material folder WAV");
+            return false;
+        }
+        sampleStageFrames = source.left.size();
+        sampleStageRate = source.rate;
+        sampleStageFileSlices = source.slices;
+        std::copy(source.left.begin(), source.left.end(), sampleStage.get());
+        std::copy(source.right.begin(), source.right.end(), sampleStage.get() + laneCapacityFrames);
+        analyzeLoadedSample();
+        return true;
     }
 
     static void quantizeWaveform(
@@ -4794,7 +4847,7 @@ struct ThruInstance : PlaybackEffectsState {
                     source.right.assign(right,right+count);
                     preparedMaterial[lane]=s3g_thru_build::arrangeMaterial(source,[&]{
                         return requested && !sampleWorkerRunning.load(std::memory_order_relaxed);
-                    });
+                    }, target.materialPrograms[lane].layout);
                 }
             } catch (...) { setSampleLoadError("Unable to prepare Material slices"); return false; }
         }
@@ -4852,7 +4905,10 @@ struct ThruInstance : PlaybackEffectsState {
                 instance->sampleLoadState.store(
                     static_cast<int>(SampleLoadState::loading),
                     std::memory_order_release);
-                if (instance->loadLibraryWav(instance->sampleRequestPath.data())) {
+                const bool loaded = instance->sampleRequestFolder[0]
+                    ? instance->loadMaterialFolder()
+                    : instance->loadLibraryWav(instance->sampleRequestPath.data());
+                if (loaded) {
                     instance->sampleLoadState.store(
                         static_cast<int>(SampleLoadState::ready),
                         std::memory_order_release);
@@ -4925,15 +4981,27 @@ struct ThruInstance : PlaybackEffectsState {
         }
     }
 
+    bool materialFolderLoadPending() const
+    {
+        return materialFolderResult.status.load(std::memory_order_acquire) == SampleLoadState::requested;
+    }
+
     void requestLibrarySample(int lane, const char* path,
                               bool fromClip = false, int ownerClip = -1,
                               bool preview = false, double previewLow = 0.0,
-                              double previewHigh = 1.0)
+                              double previewHigh = 1.0, bool materialFolder = false)
     {
+        if (materialFolderLoadPending()) { setError("Wait for the Material folder"); return; }
         if(partCapturePublishing || partCaptureRecording) {setError("Finish part capture first");return;}
         if (!sampleWorkerReady || lane < 0 || lane >= static_cast<int>(kLaneCount)
             || !path || std::strlen(path) >= sampleRequestPath.size()) {
             setSampleLoadError("Sample loader is unavailable");
+            return;
+        }
+        if (materialFolder && (!materialMode || !persistenceEnabled || !path[0]
+            || projectLocked() || patternBusy() || clipPreparationInFlight() || queuedClip >= 0
+            || audioRecording() || clipRecording || clipPlaying)) {
+            setError("Stop playback and recording to load a Material folder");
             return;
         }
         if(preview&&(!std::isfinite(previewLow)||!std::isfinite(previewHigh)||previewLow<0||previewHigh>1||previewLow>=previewHigh)){setError("Invalid preview region");return;}
@@ -4982,6 +5050,12 @@ struct ThruInstance : PlaybackEffectsState {
             setError("Wait for the current sample load");
             return;
         }
+        std::array<char, kPersistencePathSize> destination{};
+        if (materialFolder && !allocateCapturePath(activeClip, std::size_t(lane), "material",
+                                                    destination.data(), destination.size())) {
+            setSampleLoadError("Could not allocate a Material folder WAV");
+            return;
+        }
         if (!fromClip && !preview) pushClipUndo(activeClip);
         pthread_mutex_lock(&sampleWorkerMutex);
         sampleRequestLane = lane;
@@ -4990,7 +5064,19 @@ struct ThruInstance : PlaybackEffectsState {
         sampleRequestPreview = preview;
         samplePreviewCancelled = false;
         samplePreviewLow=previewLow;samplePreviewHigh=previewHigh;
-        std::snprintf(sampleRequestPath.data(), sampleRequestPath.size(), "%s", path);
+        sampleRequestFolder = {};
+        if (materialFolder) {
+            if (++materialFolderResult.request == 0) ++materialFolderResult.request;
+            materialFolderResult.clip = sampleRequestClip;
+            materialFolderResult.lane = lane + 1;
+            materialFolderResult.status.store(SampleLoadState::requested, std::memory_order_release);
+            sampleRequestPath = destination;
+            std::snprintf(sampleRequestFolder.data(), sampleRequestFolder.size(), "%s", path);
+            const char* leaf = std::strrchr(path, '/');
+            std::snprintf(sampleLoadedName.data(), sampleLoadedName.size(), "%s", leaf ? leaf + 1 : path);
+        } else {
+            std::snprintf(sampleRequestPath.data(), sampleRequestPath.size(), "%s", path);
+        }
         sampleLoadError[0] = '\0';
         sampleLoadState.store(static_cast<int>(SampleLoadState::requested),
                               std::memory_order_release);
@@ -5170,7 +5256,8 @@ struct ThruInstance : PlaybackEffectsState {
         if (sampleCopyFrame < sampleStageFrames) return;
         if (!engine.adoptLane(lane, sampleStageFrames, sampleStageRate)) {
             pendingClearMask &= ~(1u << lane);
-            setSampleLoadError("Could not adopt loaded sample");
+            if (materialFolderLoadPending()) setMaterialFolderLoadError("Could not adopt loaded sample");
+            else setSampleLoadError("Could not adopt loaded sample");
             return;
         }
         installRegionMap(lane, sampleStageRegions);
@@ -5212,6 +5299,8 @@ struct ThruInstance : PlaybackEffectsState {
             partCapturePublishing=false;
         }
         composerPanelWaveVersion.fetch_add(1,std::memory_order_relaxed);
+        if (materialFolderLoadPending())
+            materialFolderResult.status.store(SampleLoadState::complete, std::memory_order_release);
         sampleLoadState.store(static_cast<int>(SampleLoadState::complete),
                               std::memory_order_release);
     }
@@ -7613,8 +7702,16 @@ struct ThruInstance : PlaybackEffectsState {
         }
     }
 
+    void setClipRecordMode(ClipRecordMode mode)
+    {
+        if (clipRecording || mode == clipRecordMode) return;
+        clipRecordMode = mode;
+        markPersistentStateDirty();
+    }
+
     void beginClipRecording()
     {
+        if (materialFolderLoadPending()) { setError("Wait for the Material folder"); return; }
         cancelSequenceGenerate();
         ClipSlot* clip = activeClipSlot();
         if (!clip || (clipPreparationInFlight() && !partCaptureRecording)) {
@@ -8236,6 +8333,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     void restoreUndo()
     {
+        if (materialFolderLoadPending()) { setError("Wait for the Material folder"); return; }
         ++composerPerformanceRevision;
         if(composerUndoPerformance&&undoAvailable&&!clipRecording&&!audioRecording()){composerRestorePerformanceUndo();return;}
         if(composerPhase.load(std::memory_order_acquire)==composerIdle&&composerUndoReady.load(std::memory_order_acquire)&&composerWork){
@@ -8548,7 +8646,8 @@ struct ThruInstance : PlaybackEffectsState {
         activateStoredClip(target, false);++clipLaunchSerial;
         if (materialMode) for (std::size_t lane=0;lane<kLaneCount;++lane)
             if (engine.laneLoaded(lane)) materialMaps[lane] = {preparedMaterial[lane],
-                wavesetSourceRevisions[lane], activeClip, projectSerial, true, false};
+                wavesetSourceRevisions[lane], activeClip, projectSerial, true, false,
+                materialPrograms[lane].layout, nextMaterialMapToken()};
         for(std::size_t lane=0;lane<kLaneCount;++lane)
             if(preparedWavesetBanks[lane])preparedWavesetBanks[lane]->revision=wavesetSourceRevisions[lane];
         wavesetWorker.exchangePreparedBanks(preparedWavesetBanks);
@@ -9273,8 +9372,8 @@ struct ThruInstance : PlaybackEffectsState {
                     + midiUnit(value) * 3.75f;
                 break;
             }
-            case 115: clipRecordMode = value >= 64
-                ? ClipRecordMode::overdub : ClipRecordMode::replace; break;
+            case 115: setClipRecordMode(value >= 64
+                ? ClipRecordMode::overdub : ClipRecordMode::replace); break;
             case 116: if (value >= 64) toggleClipRecording(); break;
             case 117: if (value >= 64) clearActiveClip(); break;
             case 118: controls.segmentLayerLimit = 1.0f
@@ -9424,6 +9523,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     void startRecording()
     {
+        if (materialFolderLoadPending()) { setError("Wait for the Material folder"); return; }
         cancelSequenceGenerate();
         if(bankJob.load(std::memory_order_acquire)){setError("Finish Bank capture/save first");return;}
         if (audioRecording()) return;
@@ -9468,6 +9568,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     void clearSelectedLane()
     {
+        if (materialFolderLoadPending()) { setError("Wait for the Material folder"); return; }
         if (pendingCaptureSaveMask != 0u && !serviceMaintenance()) {
             setError("Wait for the recording archive before clearing");
             return;
@@ -9815,9 +9916,12 @@ struct ThruInstance : PlaybackEffectsState {
                     && voice.engine.resonNoteFinished();
                 // Silent synthesis may sleep, but lane adoption/removal still
                 // needs the engine's bounded maintenance fade to advance.
-                if (!materialReady || (spentReson && !voice.engine.laneTransitionActive()))
+                if (!materialReady) {
+                    voice.engine.advanceSilentLaneTransition(count);
                     for (auto& channel : voice.output) channel.fill(0);
-                else if(voice.bankAsset>=0)renderBankVoice(voice,count,effective);
+                } else if (spentReson && !voice.engine.laneTransitionActive()) {
+                    for (auto& channel : voice.output) channel.fill(0);
+                } else if(voice.bankAsset>=0)renderBankVoice(voice,count,effective);
                 else voice.engine.process(silentInputPointers.data(),voice.outputPointers.data(),count,effective);
                 if (!voice.active) continue;
                 const bool materialFinished = !stealingVoice && material.lane >= 0
@@ -10257,7 +10361,7 @@ struct ThruInstance : PlaybackEffectsState {
         if (!file) return false;
         const char magic[8] { 'S', '3', 'G', 'T', 'H', 'R', '3', '\0' };
         bool ok = writeBytes(file, magic, sizeof(magic))
-            && writeU32(file, 72u)
+            && writeU32(file, kClipBankVersion)
             && writeU64(file, snapshot ? snapshot->generation : persistenceGeneration)
             && writeF32(file, snapshot ? snapshot->tempo : tempoBpm)
             && writeF32(file, snapshot ? snapshot->swing : tempoSwing)
@@ -10389,10 +10493,7 @@ struct ThruInstance : PlaybackEffectsState {
         const bool ok = std::fread(magic, 1u, sizeof(magic), file) == sizeof(magic)
             && std::memcmp(magic, "S3GTHR3", 7u) == 0
             && readU32(file, version)
-            && (version == 1u || version == 2u || version == 3u
-                || version == 4u || version == 5u || version == 6u
-                || version == 7u || version == 8u || version == 9u
-                || version == 10u || version == 11u || version == 12u || version == 13u || version == 14u || version==15u || version==16u || version==17u || version==18u || version==19u || version==20u || version==21u || version==22u || version==23u || version==24u || version==25u || version==26u || version==27u || version==28u || version==29u || version==30u || version==31u || version==32u || version==33u || version==34u || version==35u || version==36u || version==37u || version==38u || version==39u || version==40u || version==41u || version==42u || version==43u || version==44u || version==45u || version==46u || version==47u || version==48u || version==49u || version==50u || version==51u || version==52u || version==53u || version==54u || version==55u || version==56u || version==57u || version==58u || version==59u || version==60u || version==61u || version==62u || version==63u || version==64u || version==65u || version==66u || version==67u || version==68u || version==69u || version==70u || version==71u || version==72u)
+            && version >= 1u && version <= kClipBankVersion
             && readU64(file, generation) && generation != 0u;
         std::fclose(file);
         return ok;
@@ -10426,10 +10527,7 @@ struct ThruInstance : PlaybackEffectsState {
             && std::fread(magic, 1u, sizeof(magic), file) == sizeof(magic)
             && std::memcmp(magic, "S3GTHR3", 7u) == 0
             && readU32(file, version)
-            && (version == 1u || version == 2u || version == 3u
-                || version == 4u || version == 5u || version == 6u
-                || version == 7u || version == 8u || version == 9u
-                || version == 10u || version == 11u || version == 12u || version == 13u || version == 14u || version==15u || version==16u || version==17u || version==18u || version==19u || version==20u || version==21u || version==22u || version==23u || version==24u || version==25u || version==26u || version==27u || version==28u || version==29u || version==30u || version==31u || version==32u || version==33u || version==34u || version==35u || version==36u || version==37u || version==38u || version==39u || version==40u || version==41u || version==42u || version==43u || version==44u || version==45u || version==46u || version==47u || version==48u || version==49u || version==50u || version==51u || version==52u || version==53u || version==54u || version==55u || version==56u || version==57u || version==58u || version==59u || version==60u || version==61u || version==62u || version==63u || version==64u || version==65u || version==66u || version==67u || version==68u || version==69u || version==70u || version==71u || version==72u)
+            && version >= 1u && version <= kClipBankVersion
             && readU64(file, loadedGeneration)
             && loadedGeneration != 0u
             && (expectedGeneration == kAnyPersistenceGeneration
@@ -10686,7 +10784,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(ok&&version>=67u)ok=readTimingWarps(file,*loadedClips);
         if(ok&&version>=68u)ok=readMaterialModes(file,*loadedClips);
         if(ok&&version>=69u)ok=readMaterialSettings(file,*loadedClips);
-        if(ok&&version>=71u)ok=readMaterialPrograms(file,*loadedClips,version>=72u);
+        if(ok&&version>=71u)ok=readMaterialPrograms(file,*loadedClips,version);
         // A legacy automatic policy preserves 1 ms for Transients and zero
         // for Equal independently, including shared lanes used by both parts.
         const bool atEnd = ok && std::ftell(file) == payloadSize;
@@ -10761,11 +10859,14 @@ struct ThruInstance : PlaybackEffectsState {
 
     static bool writeStereoWavFile(const float* left, const float* right,
         std::size_t frames, float sourceRate, const char* path,
-        const char* temporaryPath, bool preserveExisting, bool* collision = nullptr)
+        const char* temporaryPath, bool preserveExisting, bool* collision = nullptr,
+        const s3g_thru::SliceMap* markers = nullptr)
     {
         if (!left || !right || frames == 0u) return false;
         const std::uint64_t dataBytes64 = frames * 2u * sizeof(float);
-        if (dataBytes64 > 0xffffffffu - 36u) return false;
+        const auto cues = markers && s3g_thru::validSliceMap(*markers) ? markers->count : 0u;
+        const std::uint32_t cueBytes = cues ? 12u + 24u * cues : 0u;
+        if (dataBytes64 > 0xffffffffu - 36u - cueBytes) return false;
         const std::uint32_t dataBytes = static_cast<std::uint32_t>(dataBytes64);
         const std::uint32_t rate = static_cast<std::uint32_t>(std::lround(
             clampValue(sourceRate, 8000.0f, 192000.0f)));
@@ -10773,7 +10874,7 @@ struct ThruInstance : PlaybackEffectsState {
         std::FILE* file = std::fopen(temporaryPath, "wb");
         if (!file) return false;
         bool ok = writeBytes(file, "RIFF", 4u)
-            && writeU32(file, 36u + dataBytes)
+            && writeU32(file, 36u + dataBytes + cueBytes)
             && writeBytes(file, "WAVEfmt ", 8u)
             && writeU32(file, 16u)
             && writeU16(file, 3u)
@@ -10792,6 +10893,14 @@ struct ThruInstance : PlaybackEffectsState {
                 interleaved[frame * 2u + 1u] = right[offset + frame];
             }
             ok = writeBytes(file, interleaved.data(), count * 2u * sizeof(float));
+        }
+        if (ok && cues) {
+            ok = writeBytes(file, "cue ", 4u) && writeU32(file, cueBytes - 8u) && writeU32(file, cues);
+            for (std::uint32_t i = 0; i < cues && ok; ++i) {
+                const auto frame = static_cast<std::uint32_t>(std::llround(double(markers->points[i]) * frames));
+                ok = writeU32(file, i + 1) && writeU32(file, frame) && writeBytes(file, "data", 4u)
+                    && writeU32(file, 0) && writeU32(file, 0) && writeU32(file, frame);
+            }
         }
         const bool closed = s3g_thru_storage::closeFile(file,temporaryPath,ok);
         // Flush sample data before publishing a name that metadata can reference.
@@ -11708,7 +11817,7 @@ void setParam(void* opaque, const char* key, const char* value)
     if (std::strcmp(key, "preview_route") == 0) { instance->previewRoute=clampValue(parseInteger(value,0),0,1); return; }
     if (std::strcmp(key, "preview_level") == 0) { instance->previewLevel = clampValue(parseFloat(value, instance->previewLevel), 0.0f, 1.0f); return; }
     if (std::strcmp(key, "clip_rate") == 0) { if (ClipSlot* clip = instance->activeClipSlot()) clip->clipRate = clampValue(parseFloat(value, clip->clipRate), 0.25f, 4.0f); return; }
-    if (std::strcmp(key, "clip_record_mode") == 0) { instance->clipRecordMode = static_cast<ClipRecordMode>(parseEnum(value, kClipRecordModeNames, static_cast<int>(instance->clipRecordMode))); return; }
+    if (std::strcmp(key, "clip_record_mode") == 0) { instance->setClipRecordMode(static_cast<ClipRecordMode>(parseEnum(value, kClipRecordModeNames, static_cast<int>(instance->clipRecordMode)))); return; }
     if (std::strcmp(key, "clip_timing") == 0) { if (ClipSlot* clip = instance->activeClipSlot()) clip->timingMode = static_cast<ClipTimingMode>(parseEnum(value, kClipTimingModeNames, static_cast<int>(clip->timingMode))); return; }
     if (std::strcmp(key, "launch_quantize") == 0) { instance->launchQuantize = static_cast<LaunchQuantize>(parseEnum(value, kLaunchQuantizeNames, static_cast<int>(instance->launchQuantize))); return; }
     if (std::strcmp(key, "clip_record") == 0) { if (isTruthy(value)) instance->toggleClipRecording(); return; }
@@ -11784,12 +11893,15 @@ void setParam(void* opaque, const char* key, const char* value)
         instance->copyActiveClip(parseInteger(value, -1));
         return;
     }
-    if (std::strcmp(key, "load_lane_file") == 0) {
+    const bool materialFolder = std::strcmp(key, "load_material_folder") == 0;
+    if (materialFolder || std::strcmp(key, "load_lane_file") == 0) {
         char* end = nullptr;
         const long lane = std::strtol(value, &end, 10);
-        if (end && *end == ',' && end[1] != '\0') {
+        if (end && end != value && *end == ',' && end[1] != '\0'
+            && (!materialFolder || (lane >= 1 && lane <= 4))) {
             instance->requestLibrarySample(
-                clampValue(static_cast<int>(lane), 1, 4) - 1, end + 1);
+                clampValue(static_cast<int>(lane), 1, 4) - 1, end + 1,
+                false, -1, false, 0.0, 1.0, materialFolder);
         }
         return;
     }
@@ -12186,6 +12298,11 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if (std::strcmp(key, "split_focus") == 0) return std::snprintf(buffer,bufferLength,"%d",instance->splitFocus);
     if (std::strcmp(key, "part_mute") == 0) return std::snprintf(buffer,bufferLength,"%d",instance->splitEnabled?instance->settingsForPart(instance->splitFocus).muted:instance->sequenceLive.mix.strips[0].muted?1:0);
     if (std::strcmp(key, "split_state") == 0) return instance->formatSplitState(buffer,bufferLength);
+    if (std::strcmp(key, "material_layout") == 0) {
+        const auto layout = instance->materialPrograms[instance->selectedLane].layout;
+        return std::snprintf(buffer, bufferLength, "%d,%zu,%u,%u", instance->activeClip,
+            instance->selectedLane + 1, unsigned(layout.order), unsigned(layout.fill));
+    }
     if (std::strcmp(key, "material_state") == 0) return instance->formatMaterialState(buffer,bufferLength);
     if (std::strcmp(key, "material_pad_state") == 0) return instance->formatMaterialPads(buffer,bufferLength);
     const int splitParameter = lockParameterIndex(key);
@@ -12255,6 +12372,13 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
             instance->activeClip, instance->queuedClip,
             static_cast<unsigned>(mask & 0xffffffffu),
             static_cast<unsigned>(mask >> 32u));
+    }
+    if (std::strcmp(key, "material_folder_result") == 0) {
+        const auto& result = instance->materialFolderResult;
+        const auto status = result.status.load(std::memory_order_acquire);
+        return std::snprintf(buffer, bufferLength, "%u,%d,%d,%d,%s", result.request,
+            result.clip, result.lane, static_cast<int>(status),
+            status == SampleLoadState::error ? result.error.data() : "");
     }
     if (std::strcmp(key, "sample_load_state") == 0) {
         const int loadState = instance->sampleLoadState.load(
@@ -12337,7 +12461,7 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if (std::strcmp(key, "clip_record_mode") == 0) return std::snprintf(buffer, bufferLength, "%d", static_cast<int>(instance->clipRecordMode));
     if (std::strcmp(key, "clip_timing") == 0) { const ClipSlot* clip = instance->activeClipSlot(); return std::snprintf(buffer, bufferLength, "%d", clip ? static_cast<int>(clip->timingMode) : 0); }
     if (std::strcmp(key, "launch_quantize") == 0) return std::snprintf(buffer, bufferLength, "%d", static_cast<int>(instance->launchQuantize));
-    if (std::strcmp(key, "clip_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); const std::uint32_t duration = clip ? clip->clipDurationMs : 0u; const int position = duration != 0u ? static_cast<int>(std::lround(clampValue(instance->clipPositionMs / static_cast<double>(duration), 0.0, 1.0) * 1000.0)) : 0; return std::snprintf(buffer, bufferLength, "%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d,%d,%.7g,%d", instance->clipRecording ? 1 : 0, instance->clipPlaying ? 1 : 0, instance->clipReplacing ? 0 : 1, position, duration, clip ? static_cast<unsigned>(clip->clipNoteCount) : 0u, clip ? static_cast<unsigned>(clip->clipPointCount) : 0u, clip ? static_cast<int>(std::lround(clip->clipRate * 1000.0f)) : 1000, instance->clipLaunchPending ? 1 : 0, clip ? static_cast<int>(clip->timingMode) : 0, clip ? static_cast<int>(std::lround(clip->recordedTempoBpm * 100.0f)) : 12000, clip ? static_cast<int>(std::lround(clip->recordedBeats * 1000.0f)) : 0, double(instance->playbackTempoBpm()),instance->timingFlags()); }
+    if (std::strcmp(key, "clip_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); const std::uint32_t duration = clip ? clip->clipDurationMs : 0u; const int position = duration != 0u ? static_cast<int>(std::lround(clampValue(instance->clipPositionMs / static_cast<double>(duration), 0.0, 1.0) * 1000.0)) : 0; return std::snprintf(buffer, bufferLength, "%d,%d,%d,%d,%u,%u,%u,%d,%d,%d,%d,%d,%.7g,%d,%d", instance->clipRecording ? 1 : 0, instance->clipPlaying ? 1 : 0, instance->clipReplacing ? 0 : 1, position, duration, clip ? static_cast<unsigned>(clip->clipNoteCount) : 0u, clip ? static_cast<unsigned>(clip->clipPointCount) : 0u, clip ? static_cast<int>(std::lround(clip->clipRate * 1000.0f)) : 1000, instance->clipLaunchPending ? 1 : 0, clip ? static_cast<int>(clip->timingMode) : 0, clip ? static_cast<int>(std::lround(clip->recordedTempoBpm * 100.0f)) : 12000, clip ? static_cast<int>(std::lround(clip->recordedBeats * 1000.0f)) : 0, double(instance->playbackTempoBpm()),instance->timingFlags(),static_cast<int>(instance->clipRecordMode)); }
     if (std::strcmp(key, "clip_take_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); return std::snprintf(buffer, bufferLength, "%u,%d,%u", clip ? static_cast<unsigned>(clip->takeCount) : 0u, clip && clip->takeCount > 1u && !instance->clipRecording ? 1 : 0, instance->clipRecording ? static_cast<unsigned>(instance->clipRecordingTake + 1u) : 0u); }
     if (std::strcmp(key, "clip_capacity_state") == 0) { const ClipSlot* clip = instance->activeClipSlot(); return std::snprintf(buffer, bufferLength, "%u,%u,%u,%u,%d,%d", clip ? static_cast<unsigned>(clip->clipNoteCount) : 0u, static_cast<unsigned>(kClipNoteCapacity), clip ? static_cast<unsigned>(clip->clipPointCount) : 0u, static_cast<unsigned>(kClipPointCapacity), clip && clip->noteCapacityReached ? 1 : 0, clip && clip->pointCapacityReached ? 1 : 0); }
     if (std::strcmp(key, "join") == 0) return std::snprintf(buffer, bufferLength, "%.4f", controls.join);

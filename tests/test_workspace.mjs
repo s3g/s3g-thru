@@ -42,7 +42,7 @@ let seed=82;const rand=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return 
 for(let trial=0;trial<250;++trial){const span=1+rand(40),notes=Array.from({length:rand(25)},()=>({timeMs:rand(span),durationMs:1+rand(span)}));let peak=0;for(let at=0;at<span;++at)peak=Math.max(peak,notes.filter(n=>(at-n.timeMs+span)%span<n.durationMs).length);assert.equal(notePolyphony(notes,span),peak);}
 // Refused edits do not send or overwrite the existing note in the browser.
 const existing=chord(8),ids=existing.map((_,i)=>i+1),sent=[],messages=[];
-const view={performance:{notes:existing,noteIds:ids},span:()=>2000,send:(...x)=>sent.push(x),api:{message:(...x)=>messages.push(x)},drawTimeline:()=>{}};
+const view={materialActive:()=>false,performance:{notes:existing,noteIds:ids},span:()=>2000,send:(...x)=>sent.push(x),api:{message:(...x)=>messages.push(x)},drawTimeline:()=>{}};
 ClipWorkspace.prototype.editNote.call(view,{...existing[0],note:80},0);assert.equal(sent.length,0);assert.match(messages[0][0],/Eight simultaneous/);assert.equal(existing.length,8);
 ClipWorkspace.prototype.editNote.call(view,{...existing[0],note:80},1);assert.equal(sent.length,1);assert.equal(existing[0].note,80);
 // Keyboard ownership: typing never deletes notes or toggles transport.
@@ -79,7 +79,7 @@ console.log('Browser sample overview: native FIELD boundaries, physical lane ide
  const dummy=()=>({setPointerCapture(){},focus(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:140};}});
  const elements=Object.fromEntries(['clip-notes','clip-automation','clip-ruler','clip-note-scroll','clip-ruler-scroll','clip-curve-scroll','piano-key-scroll'].map(k=>[k,dummy()]));
  const original={part:0,timeMs:100,durationMs:200,note:61,velocity:100};let committed;
- const view={recording:false,performance:{notes:[{...original}],noteIds:[1]},$:(k)=>elements[k],span:()=>2000,xTime:e=>100+e.clientX,pianoLayout(){return pianoLayout(60,1,this.performance.notes.map(n=>n.note));},drawTimeline(){},drawNoteFields(){},note(){return {id:1,index:0,note:this.performance.notes[0]};},editNote(n){committed=n;},frame:()=>({focus:0}),api:{linked:()=>true}};
+ const view={materialActive:()=>false,rollLayout:ClipWorkspace.prototype.rollLayout,recording:false,performance:{notes:[{...original}],noteIds:[1]},$:(k)=>elements[k],span:()=>2000,xTime:e=>100+e.clientX,pianoLayout(){return pianoLayout(60,1,this.performance.notes.map(n=>n.note));},drawTimeline(){},drawNoteFields(){},note(){return {id:1,index:0,note:this.performance.notes[0]};},editNote(n){committed=n;},frame:()=>({focus:0}),api:{linked:()=>true}};
  ClipWorkspace.prototype.bindTimeline.call(view);
  const event=(x,y)=>({button:0,pointerId:1,clientX:x,clientY:y,target:{closest:()=>({dataset:{note:'1'}}),dataset:{} }});
  elements['clip-notes'].onpointerdown(event(0,0));

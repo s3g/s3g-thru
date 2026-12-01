@@ -1,4 +1,4 @@
-export const PANEL_PROTOCOL=2, PANEL_BUILD='0.35.0-test.27';
+export const PANEL_PROTOCOL=2, PANEL_BUILD='0.35.0';
 import {uniqueId} from './format.mjs';
 export class MoveConnection {
   constructor(onStatus = () => {}) {
@@ -7,7 +7,7 @@ export class MoveConnection {
     this.connected = false; this.pending = false; this.epoch = null;
     this.cachedAssets = new Set(); this.polling = null; this.closed = false;
   }
-  async connect() {
+  async connect(onSocketOpen = () => {}) {
     const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/remote-ui`);
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(Error('Move connection timed out')), 5000);
@@ -21,6 +21,7 @@ export class MoveConnection {
       this.connected = false; clearTimeout(this.timer); clearInterval(this.heartbeat);
       if (!this.closed) this.onStatus({ok:false,message:'Move disconnected. Reconnect to continue live control.'});
     };
+    onSocketOpen();
     const reply = await this.command('hello', '', {initial:true});
     if(reply.panelProtocol!==PANEL_PROTOCOL||reply.panelBuild!==PANEL_BUILD){ws.close();throw Error('Restart Thru with '+PANEL_BUILD+', then hard-reload this tab');}
     this.connected = true; this.epoch = reply.epoch;

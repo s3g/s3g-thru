@@ -21,6 +21,7 @@
         std::size_t sourceFrames = 0u, firstFrame = 0u;
         bool editorZoom = false, material = false;
         s3g_thru::SliceMap materialMarkers{};
+        s3g_thru_material::Layout materialLayout{};
         s3g_thru_material::Arrangement materialArrangement{};
         std::uint64_t materialProject = 0;
         std::uint32_t viewToken = 0;
@@ -115,6 +116,7 @@
             || self.namingJob.load(std::memory_order_acquire)==2
             || self.liveCaptureJob.load(std::memory_order_acquire)==1) {
             if(self.processComposerProjectsWorker())continue;
+            if(self.serviceComposerOpeningWorker())continue;
             if(self.projectReleaseNext.exchange(false,std::memory_order_acq_rel)){self.projectNext.reset();continue;}
             if(self.processLiveCapture())continue;
             if(self.processBankJob())continue;
@@ -132,7 +134,7 @@
                         source.slices = job.materialMarkers;
                         job.materialArrangement = s3g_thru_build::arrangeMaterial(source, [&] {
                             return !self.backgroundRunning.load(std::memory_order_relaxed);
-                        });
+                        }, job.materialLayout);
                         job.success = true;
                     } catch (...) {
                         job.materialArrangement = {};
@@ -217,9 +219,12 @@
                 && (pendingClearMask & (1u << job.lane)) == 0u;
             if (job.material) {
                 if (current && materialMode && job.clip == activeClip
-                    && job.materialProject == projectSerial) {
+                    && job.materialProject == projectSerial
+                    && job.materialLayout == materialPrograms[job.lane].layout) {
+                    retireUnmappedMaterialPads(job.lane, job.materialArrangement);
                     materialMaps[job.lane] = {
-                        job.materialArrangement, job.revision, job.clip, job.materialProject, true, !job.success
+                        job.materialArrangement, job.revision, job.clip, job.materialProject,
+                        true, !job.success, job.materialLayout, nextMaterialMapToken()
                     };
                 }
             } else {
@@ -305,7 +310,9 @@
         if (state == backgroundCopying
             && (laneSnapshot.revision != wavesetSourceRevisions[laneSnapshot.lane]
                 || engine.laneFrames(laneSnapshot.lane) != laneSnapshot.sourceFrames
-                || (laneSnapshot.material && (!materialMode || laneSnapshot.clip != activeClip || laneSnapshot.materialProject != projectSerial))
+                || (laneSnapshot.material && (!materialMode || laneSnapshot.clip != activeClip
+                    || laneSnapshot.materialProject != projectSerial
+                    || laneSnapshot.materialLayout != materialPrograms[laneSnapshot.lane].layout))
                 || (laneSnapshot.editorZoom && (!sliceEditor.active || selectedLane!=laneSnapshot.lane || sliceEditor.viewRequest!=laneSnapshot.viewToken))
                 || (recordingLaneMask & (1u << laneSnapshot.lane)) != 0u
                 || (pendingClearMask & (1u << laneSnapshot.lane)) != 0u)) {
@@ -373,6 +380,7 @@
                 job.clip = activeClip;
                 job.materialProject = projectSerial;
                 job.materialMarkers = fileSliceMaps[lane];
+                job.materialLayout = materialPrograms[lane].layout;
                 laneJob.store(backgroundCopying, std::memory_order_release);
                 state = backgroundCopying;
                 break;

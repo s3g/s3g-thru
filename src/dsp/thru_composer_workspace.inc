@@ -28,7 +28,8 @@ std::uint64_t composerPerformanceCapturedRevision=0,composerPerformanceCapturedO
 std::string composerPerformancePath,composerPerformanceVersion;
 std::array<char,65> composerPerformanceOwner{};
 std::atomic<int> composerRecordPublished{0},composerPositionPublished{0},composerNotePublished{0},composerPointPublished{0};
-std::atomic<int> composerMaskPublished{3};
+std::atomic<int> composerMaskPublished{3},composerRecordModePublished{0};
+std::atomic<bool> composerOverdubPublished{false};
 std::array<int,5> composerPerformanceObserved{{-1,-1,-1,-1,-1}};
 int composerRecordMask=3;
 bool composerRecordConfigured=false,composerRecordSession=false,composerArmAll=true;
@@ -41,7 +42,11 @@ std::array<double,128> composerTouchStarts{};
 std::array<std::uint64_t,kVoiceCount> composerReleaseAges{};
 std::array<double,kVoiceCount> composerReleaseTimes{};
 std::array<std::uint64_t,kVoiceCount> composerKeyboardAges{};bool composerKeyboardDown=false;std::uint64_t composerKeyboardLease=0;
-void composerReleaseKeyboard(){if(!composerKeyboardDown)return;const int previous=midiPart;for(int part=0;part<(splitEnabled?partCount():1);++part)for(int note=0;note<128;++note)if(heldKeys[part][160+note].note>=0){midiPart=part;noteOff(note,-2);}midiPart=previous;composerKeyboardDown=false;composerKeyboardAges.fill(0);}
+void composerReleaseKeyboard(){if(!composerKeyboardDown)return;
+    const auto material=materialBrowserPads;
+    for(int pad=0;pad<32;++pad)if((material>>pad)&1u)releaseMaterialPadGate(pad);
+    materialBrowserPads=0;
+    const int previous=midiPart;for(int part=0;part<(splitEnabled?partCount():1);++part)for(int note=0;note<128;++note)if(heldKeys[part][160+note].note>=0){midiPart=part;noteOff(note,-2);}midiPart=previous;composerKeyboardDown=false;composerKeyboardAges.fill(0);}
 std::uint32_t composerNoteId(ClipNote& n){if(!n.editorId){n.editorId=nextComposerEventId();}return n.editorId;}
 std::uint32_t composerPointId(ClipPoint& p){if(!p.editorId)p.editorId=nextComposerEventId();return p.editorId;}
 void composerPerformanceChanged(){++composerPerformanceRevision;markPersistentStateDirty();}
@@ -154,7 +159,9 @@ void serviceComposerWorkspace(){
     const bool history=!clipRecording&&!audioRecording()&&!clipPreparationInFlight();
     const int historyFlags=history?((undoAvailable?1:0)|(composerHistoryValid()&&composerHistoryUndone?2:0)):0;
     composerHistoryPublished.store(historyFlags|((composerHistoryValid()?composerHistoryAction:0)<<2));
-    composerPerformanceLiveRevision.store(composerPerformanceRevision);composerRecordPublished.store(clipRecording);composerMaskPublished.store(composerRecordConfigured?composerRecordMask:3);composerPositionPublished.store(int(clipPositionMs));
+    composerPerformanceLiveRevision.store(composerPerformanceRevision);composerRecordPublished.store(clipRecording);composerMaskPublished.store(composerRecordConfigured?composerRecordMask:3);
+    composerRecordModePublished.store(int(clipRecordMode));composerOverdubPublished.store(clipRecording&&!clipReplacing);
+    composerPositionPublished.store(int(clipPositionMs));
     if(const auto* c=activeClipSlot()){composerNotePublished.store(c->clipNoteCount);composerPointPublished.store(c->clipPointCount);const std::array<int,5> state{{activeClip,c->clipNoteCount,c->clipPointCount,c->takeCount,int(clipRecording)}};if(state!=composerPerformanceObserved){composerPerformanceObserved=state;++composerPerformanceRevision;}}
 }
 void composerPushUndo(int action){

@@ -192,11 +192,20 @@ int main() {
     assert(frame.at("editSequence").number()==12&&frame.at("focus").number()==0);
     assert(frame.at("activeClip").number()==0&&frame.at("client").string()=="test");
     const auto reconnect=std::string("next-browser|connect|hello||")+std::to_string(t->persistentRevision);
-    t->setComposerParam("composer_command",reconnect.c_str());
-    t->composerPanelAt=0;
+    assert(t->setComposerParam("composer_command",reconnect.c_str()));
+    assert(t->serviceComposerOpeningWorker());
+    assert(t->composerPanelOpening.load() && t->composerPhase.load()==ThruInstance::composerIdle);
     for(int n=0;n<12;++n)drive(*t);
     const auto refreshed=s3g_thru_json::parse(s3g_thru_pack::readFile(t->composerPanelPath,4*1024*1024));
     assert(refreshed.at("client").string()=="next-browser");
+    assert(!t->composerPanelOpening.load());
+    const auto publishedPath=t->composerPanelPath;
+    const auto publishedVersion=t->composerPanelPublishedVersion;
+    // A late retry of the same hello must not discard a usable live frame.
+    assert(t->setComposerParam("composer_command",reconnect.c_str()));
+    assert(t->serviceComposerOpeningWorker());
+    assert(t->composerPanelPath==publishedPath && t->composerPanelPublishedVersion==publishedVersion);
+    assert(!t->composerPanelOpening.load());
     assert(command(*t,"hello-again","hello").at("ok").boolean());
 
     t->sequenceLive.tracks[0].trigs[3]={};t->sequenceLive.tracks[0].length=16;t->sequenceLive.tracks[0].rate=4;t->sequenceLive.tracks[0].timeMs=1000;t->controls.locus=.5f;

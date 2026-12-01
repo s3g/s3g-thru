@@ -9,6 +9,9 @@
 #include <thread>
 
 using s3g_thru_material::Cell;
+using s3g_thru_material::Fill;
+using s3g_thru_material::Layout;
+using s3g_thru_material::Order;
 using s3g_thru_material::gridIndex;
 
 static void loadLane(ThruInstance& thru, std::size_t lane, int slices,
@@ -394,8 +397,308 @@ static void laneProgramsTest(ThruInstance& thru)
     std::cout << "Material programs: independent engines, same-engine controls, level, stereo pan, recorded lane and clip recall PASS\n";
 }
 
+static void testMapOrders()
+{
+    s3g_thru_synth::SourceAudio source;
+    constexpr std::array<int,4> bounds{0, 3072, 5120, 9216};
+    constexpr std::array<float,3> level{.3f, .08f, .16f};
+    for (std::size_t slice = 0; slice < level.size(); ++slice) {
+        source.slices.points[slice] = float(bounds[slice]) / bounds.back();
+        for (int i = bounds[slice]; i < bounds[slice + 1]; ++i) {
+            source.left.push_back(level[slice] * std::sin(i * .2f));
+            source.right.push_back(-source.left.back());
+        }
+    }
+    source.slices.count = level.size();
+    source.slices.points[level.size()] = 1;
+    const auto build = [&](Order order, Fill fill) {
+        return s3g_thru_build::arrangeMaterial(source, [] { return false; }, {order, fill});
+    };
+    for (const auto order : {Order::source, Order::level, Order::length}) {
+        const auto map = build(order, Fill::empty);
+        assert(map.count == 3 && !map.filled && !map.grid[3].occupied());
+        const auto indices = order == Order::source ? std::array{0, 1, 2}
+            : order == Order::level ? std::array{1, 2, 0} : std::array{1, 0, 2};
+        for (std::size_t i = 0; i < indices.size(); ++i)
+            assert(map.grid[i].start == source.slices.points[indices[i]]);
+    }
+    const auto nearest = build(Order::source, Fill::nearest);
+    const auto cycle = build(Order::source, Fill::cycle);
+    assert(nearest.filled == 0xfffffff8u && cycle.filled == nearest.filled);
+    assert(nearest.grid[3].start == nearest.grid[2].start);
+    assert(nearest.neighbors[3] == nearest.neighbors[2]);
+    assert(cycle.grid[3].start == cycle.grid[0].start && cycle.grid[4].start == cycle.grid[1].start);
+    for (const auto& cell : cycle.grid) assert(cell.occupied());
+    for (int anchor=0; anchor<3; ++anchor)
+        assert(nearest.pitchOffsets[anchor] == 0 && cycle.pitchOffsets[anchor] == 0);
+    assert(std::abs(1 + nearest.pitchOffsets[3] - std::exp2(3.f/12)) < 1e-6f);
+    assert(std::abs(1 + nearest.pitchOffsets[4] - std::exp2(-3.f/12)) < 1e-6f);
+    assert(std::abs(1 + cycle.pitchOffsets[6] - std::exp2(-3.f/12)) < 1e-6f);
+    assert(build(Order::source, Fill::nearest).pitchOffsets == nearest.pitchOffsets);
+}
+
+static void testFolder(const std::filesystem::path& temp)
+{
+    const auto folder = temp / "library" / "two drums";
+    std::filesystem::create_directories(folder / "subfolder");
+    std::array<float,2048> a{}, b{};
+    for (std::size_t i=0;i<a.size();++i) {
+        a[i]=.3f*std::sin(i*.2f);
+        b[i]=.2f*std::cos(i*.15f);
+    }
+    const auto write = [&](const auto& file, const float* left, const float* right, float rate) {
+        const auto temporary=file.string()+".tmp";
+        assert(ThruInstance::writeStereoWavFile(left,right,a.size(),rate,file.c_str(),temporary.c_str(),true));
+    };
+    write(folder/"z.wav",b.data(),a.data(),48000);
+    write(folder/"a.WAV",a.data(),b.data(),44100);
+    write(folder/"subfolder"/"skipped.wav",a.data(),b.data(),44100);
+    std::ofstream(folder/"broken.wav") << "broken";
+    for(int file=0;file<33;++file)
+        std::ofstream(folder/("zz-extra-"+std::to_string(file)+".wav")) << "skip";
+    auto thru=std::make_unique<ThruInstance>();
+    assert(thru->prepare(temp.c_str()));
+    setParam(thru.get(),"split_mode","7");
+    setParam(thru.get(),"record_lane","4");
+    setParam(thru.get(),"material_layout", "0,4,3,2");
+    const auto select=[&](const auto& path) {
+        const auto request="4,"+path.string();
+        setParam(thru.get(),"load_material_folder",request.c_str());
+    };
+    const auto wait=[&] {
+        std::array<int16_t,256> output{};
+        const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        while(thru->sampleLoadBusy()&&std::chrono::steady_clock::now()<until) {
+            thru->render(output.data(),128);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(!thru->sampleLoadBusy());
+        return static_cast<SampleLoadState>(thru->sampleLoadState.load());
+    };
+    select(folder);
+    assert(thru->materialFolderLoadPending());
+    setParam(thru.get(),"split_mode","0");
+    assert(thru->materialMode);
+    assert(wait()==SampleLoadState::complete);
+    waitForMap(*thru,3);
+    assert(thru->fileSliceMaps[3].count==2);
+    const auto& map = thru->materialMaps[3].arrangement;
+    assert(map.count==2 && map.filled==0xfffffffcu && map.grid[0].start==0);
+    assert(map.grid[2].start==map.grid[0].start && map.grid[3].start==map.grid[1].start);
+    auto archive=std::filesystem::path(thru->currentLaneSourcePaths[3].data());
+    assert(archive.parent_path()==temp/"captures");
+    assert(std::filesystem::exists(archive));
+    assert(std::abs(thru->engine.laneData(3,0)[0])<1e-5f);
+    assert(std::abs(thru->engine.laneData(3,1)[0]-.2f)<1e-5f);
+
+    const auto padMasks=[&] {
+        char response[96]{};
+        assert(getParamValue(thru.get(),"material_pad_state",response,sizeof(response))>0);
+        int clip=-1, lane=0;
+        unsigned held=0, playing=0, occupied=0, filled=0;
+        assert(std::sscanf(response,"%d,%d,%u,%u,%u,%u",&clip,&lane,&held,&playing,&occupied,&filled)==6);
+        assert(clip==0 && lane==4);
+        return std::array{held,occupied,filled};
+    };
+    assert((padMasks()==std::array{0u,0xffffffffu,0xfffffffcu}));
+    setParam(thru.get(),"material_layout","0,4,2,2");
+    assert(!thru->materialMapCurrent(3));
+    assert((padMasks()==std::array{0u,0xffffffffu,0xfffffffcu}));
+    waitForMap(*thru,3);
+    assert((padMasks()==std::array{0u,0xffffffffu,0xfffffffcu}));
+    setParam(thru.get(),"material_layout","0,4,3,2");
+    waitForMap(*thru,3);
+
+    // Both pads use the same source, and the filler traverses it faster.
+    constexpr int anchor=24, reused=26;
+    setParam(thru.get(),"sample_mode","2");
+    setParam(thru.get(),"amp_release","5");
+    std::array<int16_t,256> output{};
+    const auto samplePosition=[&](int pad, float ratio) {
+        thru->padNoteOn(kFirstPadNote+pad,100);
+        thru->render(output.data(),128);
+        const auto voice=std::find_if(thru->voices.begin(),thru->voices.end(),[&](const auto& v) {
+            return v.active && v.held && v.material.lane==3
+                && v.material.cursor.focus==gridIndex(pad) && v.material.cursor.slice==0;
+        });
+        assert(voice!=thru->voices.end());
+        assert(std::abs(voice->material.cursor.pitchRatio-ratio)<1e-6f);
+        return voice->engine.normalizedPosition();
+    };
+    const auto anchorPosition=samplePosition(anchor,1.f);
+    thru->padNoteOff(kFirstPadNote+anchor);
+    for (int block=0;block<8;++block) thru->render(output.data(),128);
+    const auto ratio=std::exp2(3.f/12);
+    const auto filledPosition=samplePosition(reused,ratio);
+    assert(filledPosition > anchorPosition);
+    thru->padNoteOff(kFirstPadNote+reused);
+    for (int block=0;block<8;++block) thru->render(output.data(),128);
+
+    // A latched pad stays lit until the completed arrangement removes it.
+    thru->shiftHeld=true;
+    samplePosition(reused,ratio);
+    thru->shiftHeld=false;
+    thru->padNoteOff(kFirstPadNote+reused);
+    const unsigned held=1u<<reused;
+    assert((padMasks()==std::array{held,0xffffffffu,0xfffffffcu}));
+    setParam(thru.get(),"material_layout","0,4,3,0");
+    assert(!thru->materialMapCurrent(3));
+    assert((padMasks()==std::array{held,0xffffffffu,0xfffffffcu}));
+    waitForMap(*thru,3);
+    assert((padMasks()==std::array{0u,3u,0u}));
+    assert(!thru->heldMaterialLegato());
+    setParam(thru.get(),"material_layout","0,4,3,2");
+    waitForMap(*thru,3);
+    samplePosition(reused,ratio);
+    // Force the map to become unavailable while a voice still owns the
+    // outgoing buffer. Silent voices must finish removing their lane.
+    select(folder);
+    const auto removalDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+    while(thru->sampleLoadState.load()!=int(SampleLoadState::ready)
+        && std::chrono::steady_clock::now()<removalDeadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    assert(thru->sampleLoadState.load()==int(SampleLoadState::ready));
+    assert(thru->heldMaterialLegato());
+    ++thru->wavesetSourceRevisions[3];
+    assert(wait()==SampleLoadState::complete);
+    waitForMap(*thru,3);
+    assert(!thru->heldMaterialLegato());
+    thru->padNoteOff(kFirstPadNote+reused);
+    assert(thru->currentLaneSourcePaths[3].data()!=archive.string());
+    archive=thru->currentLaneSourcePaths[3].data();
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    select(folder);
+    assert(wait()==SampleLoadState::error);
+    char result[256]{};
+    assert(getParamValue(thru.get(),"material_folder_result",result,sizeof(result))>0);
+    assert(std::strstr(result,",0,4,7,No WAV files"));
+    const std::string finished(result);
+    assert(thru->currentLaneSourcePaths[3].data()==archive.string());
+    assert(thru->engine.laneLoaded(3));
+    // Another operation can reuse the generic loader before the OLED polls.
+    setParam(thru.get(),"preview_file",archive.c_str());
+    assert(wait()==SampleLoadState::previewing);
+    char fast[8192]{};
+    assert(getParamValue(thru.get(),"ui_poll_fast",fast,sizeof(fast))>0);
+    const auto packet=s3g_thru_json::parse(fast);
+    assert(packet.at("values").at("material_folder_result").string()==finished);
+    setParam(thru.get(),"preview_stop","1");
+    thru->stopBackgroundWork();
+    assert(thru->savePersistentState());
+    thru.reset();
+
+    thru=std::make_unique<ThruInstance>();
+    assert(thru->prepare(temp.c_str()));
+    assert(thru->materialMode && thru->materialPrograms[3].layout==(Layout{Order::source, Fill::cycle}));
+    assert(thru->fileSliceMaps[3].count==2);
+    waitForMap(*thru,3);
+    assert(thru->materialMaps[3].arrangement.filled==0xfffffffcu);
+    std::cout << "Material folder: existing worker, rate conversion, stereo archive, WAV cues, playable fill pads, failed load and restart PASS\n";
+}
+
+static void testMaterialBrowser(const std::filesystem::path& temp)
+{
+    auto thru=std::make_unique<ThruInstance>();assert(thru->prepare(temp.c_str()));
+    auto& t=*thru;
+    t.setPerformanceMode(7);
+    loadLane(t,0,4);loadLane(t,1,4);
+    t.selectMaterialLane(1);
+    setParam(&t,"material_layout","0,2,3,1");
+    t.controls.algorithm=Engine::PlaybackAlgorithm::texture;
+    t.selectMaterialLane(0);
+    setParam(&t,"material_layout","0,1,3,1");
+    waitForMap(t,0);waitForMap(t,1);
+    const auto token0=t.materialMaps[0].token,token1=t.materialMaps[1].token;
+    const auto& waveform=t.materialMaps[0].arrangement.waveforms[0];
+    assert(token0&&token1&&token0!=token1);
+    assert(std::any_of(waveform.begin(),waveform.end(),[&](auto bin){return bin!=waveform.front();}));
+    t.stopBackgroundWork();
+    t.setComposerParam("composer_command","pads|open|hello||0");
+    assert(t.serviceComposerOpeningWorker());
+    t.captureComposerMaterialLive();
+    t.composerPanelJob.store(1);
+    if(!t.composerPanelClip)t.composerPanelClip=std::make_unique<ClipSlot>();
+    t.captureComposerPanel();t.publishComposerPanel();
+    const auto panel=s3g_thru_json::parse(s3g_thru_pack::readFile(t.composerPanelPath,1048576));
+    const auto& maps=panel.at("materialPads").arrayValue();
+    assert(maps.size()==4&&maps[1].at("token").number()==token1);
+    assert(maps[1].at("cells").arrayValue()[0].arrayValue()[2].number()==0);
+    assert(maps[1].at("cells").arrayValue()[4].arrayValue()[2].number()==3);
+
+    int serial=0;
+    const auto edit=[&](const std::string& command,bool accepted=true){
+        const auto packet="pads|"+std::to_string(++serial)+"|"+command;
+        assert(handleComposerEdit(t,"composer_edit",packet.c_str()));
+        assert(t.composerEditReceipts[serial%64].load()==std::uint64_t(2*serial+accepted));
+    };
+    const std::string map0=std::to_string(token0),map1=std::to_string(token1);
+    edit("materialpad|0|0|1|24|100|1|"+map1,false);
+    edit("materialpad|0|0|1|24|100|1|"+map0);
+    assert(t.materialBrowserPads==(1u<<24));
+    char state[4096]{};
+    assert(getParamValue(&t,"material_state",state,sizeof(state))>0);
+    assert(s3g_thru_json::parse(state).at("wave").string().size()==126);
+    t.composerReleaseKeyboard();
+    assert(!t.materialBrowserPads&&!t.composerKeyboardDown);
+    t.padNoteOn(kFirstPadNote+24,100);
+    edit("materialpad|0|0|1|24|100|1|"+map0,false);
+    edit("materialpad|0|0|1|24|100|0|"+map0);
+    assert(t.padMappedNotes[24]>=0);
+    t.padNoteOff(kFirstPadNote+24);
+
+    edit("materialnote|0|0|0|100|200|95|24|0|1|"+map0);
+    auto& clip=*t.activeClipSlot();
+    assert(clip.clipNoteCount==1&&clip.clipNotes[0].materialLane==0&&clip.clipNotes[0].sourcePad==24);
+    const auto id=std::to_string(clip.clipNotes[0].editorId);
+    clip.clipPointCount=2;
+    for(int i=0;i<2;++i){auto& point=clip.clipPoints[i];point.type=ClipPointType::pressure;point.sourcePad=24;point.timeMs=100+50*i;point.value=.2f+.3f*i;}
+    ThruInstance::rebuildClipPointIndex(clip);
+    edit("materialnote|0|0|"+id+"|300|400|110|26|0|2|"+map0,false);
+    assert(clip.clipNotes[0].startMs==100&&clip.clipPoints[1].timeMs==150);
+    edit("materialnote|0|0|"+id+"|300|400|110|26|0|2|"+map1);
+    assert(clip.clipNotes[0].materialLane==1&&clip.clipNotes[0].sourcePad==26
+        &&clip.clipNotes[0].materialLegato&&clip.clipNotes[0].engineAlgorithm==11);
+    assert(clip.clipPoints[0].sourcePad==26&&clip.clipPoints[0].timeMs==300&&clip.clipPoints[1].timeMs==400);
+    edit("materialnote|0|0|"+id+"|300|400|110|26|1|2|0");
+    assert(clip.clipNoteCount==0&&clip.clipPointCount==0);
+
+    // Browser and Move share the recording mode. Stale requests must not
+    // clear a performance if the selector changed after the browser read it.
+    edit("materialnote|0|0|0|100|200|95|24|0|1|"+map0);
+    edit("recordmode|0|0|1");
+    assert(t.clipRecordMode==ClipRecordMode::overdub);
+    edit("record|0|0|1|3|0",false);
+    assert(!t.clipRecording&&clip.clipNoteCount==1);
+    edit("record|0|0|1|3|1");
+    assert(t.clipRecording&&!t.clipReplacing&&clip.clipNoteCount==1);
+    edit("recordmode|0|0|0",false);
+    edit("record|0|0|0|3|1");
+    assert(!t.clipRecording&&clip.clipNoteCount==1);
+    setParam(&t,"clip_record_mode","0");
+    edit("record|0|0|1|1|0");
+    assert(t.clipRecording&&t.clipReplacing&&clip.clipNoteCount==0&&t.engine.laneLoaded(0));
+    edit("materialpad|0|0|1|25|100|1|"+map0);
+    std::array<int16_t,256> audio{};
+    for(int block=0;block<26;++block)t.render(audio.data(),128);
+    edit("materialpad|0|0|1|25|100|0|"+map0);
+    edit("record|0|0|0|1|0");
+    assert(!t.clipRecording&&clip.takeCount==1&&clip.clipNoteCount==1
+        &&clip.clipNotes[0].sourcePad==25&&clip.clipNotes[0].materialLane==0);
+    std::cout<<"Material browser: native maps, audition ownership and release, lane/pad programming, stale edits, pressure and waveform PASS\\n";
+}
+
 int main()
 {
+    testMapOrders();
+    char browserProject[]="/tmp/thru-material-browser.XXXXXX";
+    assert(mkdtemp(browserProject));
+    testMaterialBrowser(browserProject);
+    std::filesystem::remove_all(browserProject);
+    char folderProject[]="/tmp/thru-material-folder.XXXXXX";
+    assert(mkdtemp(folderProject));
+    testFolder(folderProject);
+    std::filesystem::remove_all(folderProject);
     char temp[] = "/tmp/thru-material.XXXXXX";
     assert(mkdtemp(temp));
     auto thru = std::make_unique<ThruInstance>();
@@ -471,6 +774,13 @@ int main()
                        [](const auto& v) { return v.active && v.material.lane == 1; }));
     engineAndClipTest(*thru);
     laneProgramsTest(*thru);
+    setParam(thru.get(), "record_lane", "2");
+    setParam(thru.get(), "material_layout", "0,2,2,1");
+    assert(thru->materialPrograms[1].layout==(Layout{Order::length,Fill::nearest}));
+    setParam(thru.get(), "material_layout", "0,3,3,2");
+    assert(thru->materialPrograms[1].layout==(Layout{Order::length,Fill::nearest}));
+    setParam(thru.get(), "record_lane", "3");
+    thru->captureActiveClip(false);
     thru->stopBackgroundWork();
     const auto json = ThruInstance::composerClip(*thru->activeClipSlot(), 0);
     const auto pack = ThruInstance::composerObject({
@@ -488,6 +798,8 @@ int main()
     assert(imported->materialPrograms[3].values[int(LockParameter::algorithm)] == 8);
     assert(imported->materialPrograms[1].spread == 79);
     assert(imported->materialPrograms[1].pan == .7f);
+    assert(imported->materialPrograms[1].layout==(Layout{Order::length,Fill::nearest}));
+    assert(imported->materialPrograms[2].layout==Layout{});
     assert(imported->baseValues[int(LockParameter::lane2Gain)] == .75f);
     assert(thru->savePersistentState());
     thru.reset();
@@ -502,6 +814,7 @@ int main()
     assert(restored->controls.algorithm == Engine::PlaybackAlgorithm::texture
            && restored->controls.textureRate == 19 && restored->materialSettings.spread == 79);
     assert(restored->materialPrograms[1].pan == .7f && restored->controls.laneGains[1] == .75f);
+    assert(restored->materialPrograms[1].layout==(Layout{Order::length,Fill::nearest}));
     setParam(restored.get(), "record_lane", "4");
     assert(restored->controls.algorithm == Engine::PlaybackAlgorithm::wavesets);
 
@@ -512,7 +825,7 @@ int main()
         std::ifstream file(path, std::ios::binary);
         bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     }
-    assert(bytes.size()>12 && bytes[8]==72);
+    assert(bytes.size()>12 && bytes[8]==73);
     bytes.resize(bytes.size()-4);
     const auto writeLegacy = [](const std::filesystem::path& path, const auto& bytes) {
         std::FILE* file=std::fopen(path.c_str(),"wb");
@@ -521,7 +834,7 @@ int main()
         for(const auto byte:bytes){checksum^=byte;checksum*=16777619u;}
         assert(writeU32(file,checksum) && std::fclose(file)==0);
     };
-    // Remove only the new pan field to exercise the test.26 program layout.
+    // Older program layouts omit the mapping fields and, in v71, pan.
     const auto u32 = [&](std::size_t at) {
         assert(at+4<=bytes.size());
         std::uint32_t value=0;
@@ -530,44 +843,52 @@ int main()
     };
     const auto footer=bytes.size()-4;
     const auto extension=footer-u32(footer);
-    auto prior=std::vector<unsigned char>(bytes.begin(),bytes.begin()+extension+4);
-    auto position=extension+4;
-    const auto append = [&](std::size_t count) {
-        assert(position+count<=footer);
-        prior.insert(prior.end(),bytes.begin()+position,bytes.begin()+position+count);
-        position+=count;
-    };
-    for(std::size_t lane=0;lane<kClipSlotCount*kLaneCount;++lane){
-        const bool program=u32(position)!=0;
-        append(4);
-        if(!program)continue;
-        append(4); // Spread.
-        position+=4; // Pan was absent in v71.
-        append(4+8*u32(position));
+    for (const unsigned version : {71u,72u}) {
+        auto prior=std::vector<unsigned char>(bytes.begin(),bytes.begin()+extension+4);
+        auto position=extension+4;
+        const auto append = [&](std::size_t count) {
+            assert(position+count<=footer);
+            prior.insert(prior.end(),bytes.begin()+position,bytes.begin()+position+count);
+            position+=count;
+        };
+        for(std::size_t lane=0;lane<kClipSlotCount*kLaneCount;++lane){
+            const bool program=u32(position)!=0;
+            append(4);
+            if(!program)continue;
+            append(4); // Spread.
+            if(version>=72)append(4);else position+=4; // Pan.
+            position+=8; // Order and fill.
+            append(4+8*u32(position));
+        }
+        assert(position==footer);
+        const auto previousSize=prior.size()-extension;
+        for(int i=0;i<4;++i)prior.push_back(static_cast<unsigned char>(previousSize>>(8*i)));
+        prior[8]=version;
+        const auto legacy=std::filesystem::path(temp)/("legacy"+std::to_string(version)+".bin");
+        writeLegacy(legacy,prior);
+        assert(restored->readClipFileFromPath(legacy.c_str()));
+        restored->activateStoredClip(0,false);
+        setParam(restored.get(),"record_lane","2");
+        assert(restored->controls.algorithm==Engine::PlaybackAlgorithm::texture);
+        assert(restored->controls.textureRate==19 && restored->controls.laneGains[1]==.75f);
+        assert(restored->materialPrograms[1].pan==(version>=72?.7f:0.f));
+        assert(restored->materialPrograms[1].layout==Layout{});
     }
-    assert(position==footer);
-    const auto previousSize=prior.size()-extension;
-    for(int i=0;i<4;++i)prior.push_back(static_cast<unsigned char>(previousSize>>(8*i)));
-    prior[8]=71;
-    const auto legacy71=std::filesystem::path(temp)/"legacy71.bin";
-    writeLegacy(legacy71,prior);
-    assert(restored->readClipFileFromPath(legacy71.c_str()));
-    restored->activateStoredClip(0,false);
-    setParam(restored.get(),"record_lane","2");
-    assert(restored->controls.algorithm==Engine::PlaybackAlgorithm::texture);
-    assert(restored->controls.textureRate==19 && restored->controls.laneGains[1]==.75f);
-    assert(restored->materialPrograms[1].pan==0);
 
     stripMaterialPrograms(bytes);
+    assert(bytes[8]==70);
     const auto legacy=std::filesystem::path(temp)/"legacy70.bin";
     writeLegacy(legacy,bytes);
     assert(restored->readClipFileFromPath(legacy.c_str()));
+    const auto sharedAlgorithm = restored->clipSlots[0].baseValues[int(LockParameter::algorithm)];
+    const auto sharedSpread = restored->clipSlots[0].materialSettings.spread;
     restored->activateStoredClip(0,false);
     for(int lane=1;lane<=4;++lane){
         setParam(restored.get(),"record_lane",std::to_string(lane).c_str());
-        assert(restored->controls.algorithm==Engine::PlaybackAlgorithm::grains);
-        assert(restored->materialSettings.spread==37);
+        assert(float(restored->controls.algorithm)==sharedAlgorithm);
+        assert(restored->materialSettings.spread==sharedSpread);
         assert(restored->materialPrograms[lane-1].pan==0);
+        assert(restored->materialPrograms[lane-1].layout==Layout{});
     }
     restored.reset();
     std::filesystem::remove_all(temp);

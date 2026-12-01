@@ -276,6 +276,7 @@ source = source.replace(
     'const os = globalThis.__os;');
 source += '\nglobalThis.__docSound={read:readSequenceSound,model:sequenceSoundUi};';
 source += '\nglobalThis.__docSequence={read:readSequence,model:sequenceUi};globalThis.__docGenerate={ui:sequenceGeneratorUi,read:readSequenceGenerator};';
+source += '\nglobalThis.__docMaterial={read:readMaterialState,readPads:readMaterialPads,readWaves:parseWaveforms};';
 source += '\nglobalThis.__docLayers={read:readLayers,model:layersUi,openPicker:openLayersPicker,picker:layersPicker};';
 source += '\nglobalThis.__docSplit = {state, polling:uiPolling, work:uiWork, tag:clipModeTag, liveRead:readLiveMemory, liveCache:uiPolling.cache, openSplitFxMenu, openPathEditor, readMixerState, projectUi, readProject, openProjects, openBankRecovery, customMidiUi, readCustomMidi, openCustomMidiList, sliceUi, openSliceEditor, readSliceEditor, params:PARAMS, pages:parameterPages, redraw:()=>{clearDisplay();draw();}};';
 source += '\nglobalThis.__docLfo={read:readControlLfos,readLive:readControlLfoLive,draw:drawControlLfo,drawSettings,pages:LFO_PAGES,setup:LFO_SETUP_PAGE,trig:SEQUENCE_LFO_PAGE,model:lfoUi,openPicker:openLfoDestPicker,drawPicker:drawLfoDestPicker,groups:lfoDestGroups,catalog:LFO_DESTINATIONS};';
@@ -1168,6 +1169,55 @@ const actionsDoc=globalThis.__docActions.model;actionsDoc.confirm=actionsDoc.row
 const nameDoc=globalThis.__docNaming;
 Object.assign(nameDoc.model,{name:'Evening Study',cursor:7,lower:false,numbers:false});nameDoc.draw(nameDoc.model,'NAME CLIP A01');capture('naming.svg','Shared pad naming editor','NAME CLIP A01');
 seqDoc.state.capturesDirectory='/data/s3g-thru/captures';nameDoc.files('/data/s3g-thru/captures/t0000000017-Glass.wav');nameDoc.drawFiles();capture('naming-files.svg','Managed audio naming and copy actions','FILE ACTIONS');
+
+// Material uses one source lane and one 32-pad map at a time.
+const materialDoc=globalThis.__docSplit;
+const materialReaders=globalThis.__docMaterial;
+Object.assign(materialDoc.state,{
+    view:'main', splitEnabled:false, sharedDual:false, quadMode:false, bankMode:false,
+    lane:2, activeClip:0, algorithm:11, editorReady:true, recording:false,
+    performanceVisible:false, actionMessageTicks:0, messageTicks:0, saveStatus:0,
+});
+globalThis.__docSequence.model.active=false;
+globalThis.__docLayers.model.active=false;
+materialDoc.params.split_mode.value=7;
+materialDoc.params.algorithm.value=11;
+materialDoc.params.locus.value=.42;
+materialDoc.params.field.value=.78;
+materialDoc.params.speed.value=1;
+const materialBounds=[
+    ...Array.from({length:16},(_,index)=>index*.41/16), .41, .57,
+    ...Array.from({length:15},(_,index)=>.57+(index+1)*.43/15),
+];
+const materialCells=Array.from({length:32},(_,index)=>{
+    const slice=((index+23)*13+16)%32;
+    return [materialBounds[slice],materialBounds[slice+1]];
+});
+params.material_state=JSON.stringify({
+    v:1, clip:0, lane:2, state:2, selected:9, count:32, corpus:32,
+    spread:28, algorithm:11, focus:9, slice:materialCells[9], cells:materialCells,
+});
+params.material_pad_state='0,2,0,0';
+params.mixer_state=JSON.stringify({
+    mode:7, count:4, layers:0,
+    strips:Array.from({length:4},()=>[0,0,0,900,0,0]),
+    levels:[.82,.68,.5,1], pan:[-.35,.3,-.65,0],
+    duck:[0,0,-24,12,40,220,100,6],
+});
+materialReaders.readWaves(params.waveforms);
+materialReaders.read();
+materialReaders.readPads();
+materialDoc.readMixerState();
+materialDoc.redraw();
+capture('material-grid.svg','Material grid for lane 2 with Texture and its current slice waveform','MATERIAL L2');
+materialDoc.state.view='settings';
+materialDoc.state.settingsPage=materialDoc.pages().findIndex(page=>page.title==='MIXER');
+materialDoc.redraw();
+capture('material-mixer.svg','Material Mixer with four levels and four stereo balances','MIXER');
+materialDoc.state.settingsPage=materialDoc.pages().findIndex(page=>page.title==='MATERIAL MAP');
+params.material_layout='0,2,1,1';
+materialDoc.redraw();
+capture('material-map.svg','Material Map showing Level sorting and Nearest fill for lane 2','MATERIAL MAP L2');
 
 if (checkOnly && mismatches !== 0) process.exit(1);
 if (checkOnly) console.log('s3g Thru documentation screens: current');

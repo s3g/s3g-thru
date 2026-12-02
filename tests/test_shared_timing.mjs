@@ -4,6 +4,7 @@ import {newComposition,validateComposition,POINT_TYPES} from '../src/assets/comp
 import {describeMovePages} from '../src/assets/composer/move-pages.mjs';
 import {curveMeta,curveLabel,curveBounds,bindingTarget,pointPayload} from '../src/assets/composer/workspace-model.mjs';
 import {PANEL_PARAMETERS} from '../src/assets/composer/catalog.mjs';
+import {ClipWorkspace} from '../src/assets/composer/workspace.mjs';
 const source=process.argv[2];const doc=source?JSON.parse(fs.readFileSync(source,'utf8')):newComposition();
 if(!source)doc.clips[0].automation=[{target:{type:'timing',key:'tempo_bpm',index:0,owner:0,take:0},points:[[0,90],[1000,180]]}];
 validateComposition(doc);assert.equal(POINT_TYPES.indexOf('timing'),27);
@@ -21,3 +22,54 @@ for(const mode of ['single','split','shared-dual','quad','bank','layers','sequen
 for(const p of PANEL_PARAMETERS.filter(p=>/^lfo[1-8]_dest$/.test(p.key)))assert.equal(p.max,388);
 assert.equal(pointPayload(curve,0,7)[2],27);
 console.log('Shared Timing browser: native curve import, strict validation, global labels/bounds, all seven live layouts, unique controls, reserved cells and MIDI destination reachability: PASS');
+
+
+// The menu can render before Move publishes its recording routes.
+const armButtons=[];
+const documentBefore=globalThis.document;
+globalThis.document={
+ createElement:()=>({dataset:{},setAttribute(key,value){this[key]=value;}}),
+ querySelectorAll:()=>armButtons.filter(button=>button.dataset.automationArm!==undefined),
+};
+try {
+ const fields={'clip-arm-count':{},'clip-arm-all':{checked:true}};
+ let focus=1,editingTrig=false;
+ const sent=[];
+ const workspace=Object.assign(Object.create(ClipWorkspace.prototype),{
+  $:id=>fields[id],api:{hasStep:()=>editingTrig},frame:()=>({focus}),
+  arms:new Set(),armControls:new WeakMap(),allArmed:true,bindings:new Map(),
+  send:(...args)=>sent.push(args),
+ });
+ const parameter=key=>PANEL_PARAMETERS.find(p=>p.key===key);
+ const mount=key=>{
+  const buttons=[];
+  workspace.armControl(parameter(key),{append(...elements){buttons.push(...elements);armButtons.push(...elements);}});
+  return buttons;
+ };
+ const tempo=mount('tempo_bpm'),rate=mount('lfo1_rate'),clock=mount('midi_sync_source');
+ workspace.drawArms();
+ assert.deepEqual(workspace.binding(parameter('tempo_bpm')),bindingTarget([parameter('tempo_bpm').id,27,0,0]));
+ assert(tempo.every(button=>!button.hidden));
+ assert(rate.every(button=>button.hidden));
+ assert(clock.every(button=>button.hidden));
+ workspace.bindings.set(parameter('lfo1_rate').id,{type:'pooled-lfo',index:3,owner:0,take:0});
+ workspace.drawArms();
+ assert(rate.every(button=>!button.hidden));
+ assert(clock.every(button=>button.hidden));
+ tempo[0].onclick();
+ assert.deepEqual(sent.at(-1),['arm',[0,parameter('tempo_bpm').id,1],'arm:0:'+parameter('tempo_bpm').id]);
+ focus=3;
+ workspace.drawArms();
+ assert.equal(tempo[0]['aria-pressed'],'true');
+ editingTrig=true;
+ workspace.drawArms();
+ assert(tempo.every(button=>button.hidden));
+ assert(rate.every(button=>button.hidden));
+ editingTrig=false;
+ workspace.drawArms();
+ assert(tempo.every(button=>!button.hidden));
+ assert(rate.every(button=>!button.hidden));
+} finally {
+ if(documentBefore===undefined)delete globalThis.document;else globalThis.document=documentBefore;
+}
+console.log('Browser recording arms: immediate global tempo, late native routes, unsupported controls, part changes and trig context: PASS');

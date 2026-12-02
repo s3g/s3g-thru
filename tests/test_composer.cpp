@@ -39,6 +39,47 @@ static J command(ThruInstance &t, const std::string &request,
             << t.lastError.data() << "\n";
   std::abort();
 }
+static void testComposerBusyHandshake(const std::string& root) {
+  const auto directory = root + "/handshake";
+  std::filesystem::create_directory(directory);
+  auto t = std::make_unique<ThruInstance>();
+  assert(t->prepare(directory.c_str()));
+  t->stopBackgroundWork();
+  assert(command(*t, "first", "hello").at("ok").boolean());
+  const auto statusFile = t->composerRoot + "/status.json";
+  const auto oldStatus = s3g_thru_pack::readFile(statusFile, 65536);
+  const auto generation = t->composerPanelOwnerGeneration.load();
+  const auto lease = t->composerLease.load();
+  const std::string packet = "other|retry|hello||0";
+  const auto path = t->composerRoot + "/replies/other-retry.json";
+  t->composerPhase.store(ThruInstance::composerCapture);
+  assert(t->setComposerParam("composer_command", packet.c_str()));
+  assert(!std::filesystem::exists(path)); // Callback does no file work.
+  assert(t->processComposerWorker());
+  const auto busy = s3g_thru_json::parse(s3g_thru_pack::readFile(path, 65536));
+  assert(!busy.at("ok").boolean() && busy.at("phase").string() == "busy");
+  assert(busy.at("client").string() == "other" && busy.at("request").string() == "retry");
+  assert(t->composerPhase.load() == ThruInstance::composerCapture);
+  assert(t->composerPanelOwnerGeneration.load() == generation);
+  assert(t->composerLease.load() == lease);
+  assert(s3g_thru_pack::readFile(statusFile, 65536) == oldStatus);
+  assert(t->setComposerParam("composer_command", "other|ping|heartbeat||0"));
+  assert(t->composerLease.load() == lease);
+
+  t->composerPhase.store(ThruInstance::composerIdle);
+  assert(t->setComposerParam("composer_command", packet.c_str()));
+  assert(t->processComposerWorker());
+  assert(s3g_thru_json::parse(s3g_thru_pack::readFile(path, 65536)).at("ok").boolean());
+  assert(t->composerPanelOwnerGeneration.load() == generation + 1);
+
+  // A delayed duplicate busy request cannot replace a successful reply.
+  t->composerPhase.store(ThruInstance::composerCapture);
+  assert(t->setComposerParam("composer_command", packet.c_str()));
+  assert(!t->publishComposerBusyHello());
+  assert(s3g_thru_json::parse(s3g_thru_pack::readFile(path, 65536)).at("ok").boolean());
+  t->composerPhase.store(ThruInstance::composerIdle);
+  std::cout << "Composer busy hello: callback-safe reply, unchanged active session, stale heartbeat and retry: PASS\n";
+}
 static void testComposerLaneSoundLocks(const std::string &root) {
   const auto directory=root+"/mixer-locks";
   std::filesystem::create_directory(directory);
@@ -118,6 +159,7 @@ int main() {
   char folder[] = "/tmp/thru-composer-test.XXXXXX";
   assert(mkdtemp(folder));
   const std::string root = folder;
+  testComposerBusyHandshake(root);
   testComposerLaneSoundLocks(root);
   auto t = std::make_unique<ThruInstance>();
   assert(t->prepare(folder));

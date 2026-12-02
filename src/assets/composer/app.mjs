@@ -23,6 +23,9 @@ for(const mode of MODE_OPTIONS){const option=document.createElement('option');op
 const engines=['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform'];
 let connection,edits,frame,version='',loading=false,linked=false,lastStatus=0,minimumRevision=0n,signature='',generation=0,observedClip=null;
 let editNotice='',observedProject=null,observedOwner=null,projectBusy=false;
+let retryTimer, retryDelay=1000, retryOnVisible=false, firstPanelAt=0, suspended=false;
+const insideManager=location.pathname.includes('/api/remote-ui/module-assets/');
+
 let workspaceExclusive=false,activeMenuGroup='panel-play';const menuScroll=new Map();
 let selectedStep=-1,selectedChild=0,pendingSelection=null,gridSignature='',cursors=[],sequenceHitReadout=null;
 const stepClock=new StepClock();
@@ -264,15 +267,15 @@ async function refresh(s){if(!edits||loading||!s.panel||s.panelVersion===version
   if(edits.pending||BigInt(next.revision)<minimumRevision||next.editSequence<edits.acknowledged)return;
   const contextChanged=frame&&(frame.activeClip!==next.activeClip||frame.focus!==next.focus||frame.document.clips[0].mode!==next.document.clips[0].mode);
   const target=pendingSelection;if(contextChanged)clearSelection();
-  frame=next;pendingValues.clear();version=s.panelVersion;edits.reset(frame.document,frame.activeClip,frame.patches,panelEntryTokens(frame),frame.project!==undefined?{project:frame.project,owner:frame.owner}:null);linked=true;
+  frame=next;retryDelay=1000;pendingValues.clear();version=s.panelVersion;edits.reset(frame.document,frame.activeClip,frame.patches,panelEntryTokens(frame),frame.project!==undefined?{project:frame.project,owner:frame.owner}:null);linked=true;
   if(target&&target.clip===frame.activeClip&&target.part===frame.focus&&target.step<clip().sequence?.tracks[frame.focus].length){selectedStep=target.step;selectedChild=0;pendingSelection=null;if(target.toggle)coreEdit(0,selectedTrig().enabled?0:1);else if(!selectedTrig().enabled)coreEdit(0,1);}
   if(hasStep()){if(selectedStep>=clip().sequence.tracks[frame.focus].length)clearSelection();else selectedChild=Math.min(selectedChild,selectedTrig().burst?.length||1);}
   draw();link(edits.pending?'Sending…':'Linked',edits.pending?'pending':'linked');message(editNotice|| (workspace.cursorWriting?'Adjust a menu control to place a point at the amber cursor.':clip().sequence&&workspace.editorView==='sequence'?'Select a step for locks; Notes / motion edits recorded notes and automation.':'Place the cursor to write points, or use Live controls to adjust the sound.'),!!editNotice);
- }catch(e){if(mine===generation)fail(e.message);}finally{loading=false;}
+ }catch(e){if(mine===generation)fail(e.message);}finally{if(mine===generation)loading=false;}
 }
 function resetProjectContext(){
  edits?.invalidate();linked=false;frame=undefined;version=signature=watchSignature='';pendingValues.clear();playbackValues.clear();editing.clear();layersTelemetry=null;sequenceHitReadout=null;timingTelemetry=null;minimumRevision=0n;clearSelection();
- workspace.resetProject();stepClock.anchor=null;stepClock.phases=[];enable();link('Reading project…','pending');
+ workspace.resetProject();stepClock.anchor=null;stepClock.phases=[];firstPanelAt=Date.now();enable();link('Reading project…','pending');
 }
 function onStatus(s){if(s.ok===false){fail(s.message);return;}lastStatus=Date.now();
  if(s.projects&&/^\d+$/.test(s.projects.project)){
@@ -304,12 +307,57 @@ function onStatus(s){if(s.ok===false){fail(s.message);return;}lastStatus=Date.no
  sequenceHitReadout=s.readout;stepClock.ingest(s);layersTelemetry=s.layers;materialPlayback={clip:s.activeClip,masks:s.materialPlaying||[]};workspace.status(s);samplePicker.status(s);waveMarkers.status(s);processView.status(s);updateSampleView();
  if(linked){const pending=edits?.pending||frame.editSequence<edits.acknowledged;link(pending?'Sending…':'Linked',pending?'pending':'linked');}refresh(s);
 }
-async function connect(){editNotice='';observedProject=observedOwner=null;projectBusy=false;const mine=++generation;linked=false;loading=false;frame=undefined;version=signature=watchSignature='';playbackValues.clear();observedClip=null;layersTelemetry=null;sequenceHitReadout=null;pendingValues.clear();clearSelection();minimumRevision=0n;edits?.close();edits=undefined;connection?.close();enable();link('Connecting to Move…');message('Opening the connection to Schwung Manager.');
- connection=new MoveConnection(s=>{if(mine===generation)onStatus(s);});
- try{await connection.connect(()=>{
+function disconnect(cancelPreview){
+ ++generation;
+ edits?.close();edits=undefined;
+ connection?.close(cancelPreview);connection=undefined;
+ linked=false;
+}
+function retryConnection(text,label='Reconnecting…'){
+ disconnect(false);enable();link(label,'waiting');message(text);
+ clearTimeout(retryTimer);
+ if(document.hidden){retryOnVisible=true;return;}
+ retryTimer=setTimeout(()=>{
+  if(document.hidden)retryOnVisible=true;
+  else connect(false);
+ },retryDelay);
+ retryDelay=Math.min(retryDelay*2,8000);
+}
+function connectionStatus(status){
+ if(!status.linkLoss){onStatus(status);return;}
+ if(status.retryable)retryConnection(status.message+' Retrying the live connection.');
+ else{disconnect(false);fail(status.message);}
+}
+async function connect(cancelPreview=true){
+ clearTimeout(retryTimer);retryOnVisible=false;
+ disconnect(cancelPreview);
+ const mine=generation;
+ editNotice='';observedProject=observedOwner=null;projectBusy=false;
+ loading=false;frame=undefined;firstPanelAt=lastStatus=0;version=signature=watchSignature='';
+ playbackValues.clear();observedClip=null;layersTelemetry=null;sequenceHitReadout=null;timingTelemetry=null;
+ pendingValues.clear();clearSelection();minimumRevision=0n;
+ workspace.resetProject();stepClock.anchor=null;stepClock.phases=[];
+ enable();link('Connecting to Move…');message('Opening the connection to Schwung Manager.');
+ const current=connection=new MoveConnection(status=>{if(mine===generation)connectionStatus(status);});
+ try{
+  await current.connect(()=>{
+   if(mine!==generation)return;
+   link('Waiting for Thru…');message('Schwung Manager connected. Waiting for Thru on Move to answer.');
+  });
   if(mine!==generation)return;
-  link('Waiting for Thru…');message('Schwung Manager connected. Waiting for Thru on Move to answer.');
- });if(mine!==generation)return;connection.live=true;edits=new LiveEdits(connection,(text,kind)=>{if(kind==='parameter-rejected'){editNotice=text;pendingValues.clear();version='';signature='';workspace.version='';editing.clear();message(text,true);return;}if(["note","materialnote","materialpad","point","points","at","phrase","cliptool","loop","name","arm","armall","touch","record","recordmode","key","keyboardoff","keysalive","gestureoff","watch","watchtrig"].includes(kind)){workspace.version="";message(["note","phrase","loop"].includes(kind)?"Edit was not applied. Check the eight-note overlap limit, clip range, and recording state.":text,true);}else fail(text);});await connection.poll();}catch(e){if(mine===generation)fail(e.message);}
+  firstPanelAt=lastStatus=Date.now();current.live=true;
+  edits=new LiveEdits(current,(text,kind)=>{
+   if(kind==='parameter-rejected'){editNotice=text;pendingValues.clear();version='';signature='';workspace.version='';editing.clear();message(text,true);return;}
+   if(["note","materialnote","materialpad","point","points","at","phrase","cliptool","loop","name","arm","armall","touch","record","recordmode","key","keyboardoff","keysalive","gestureoff","watch","watchtrig"].includes(kind)){
+    workspace.version="";message(["note","phrase","loop"].includes(kind)?"Edit was not applied. Check the eight-note overlap limit, clip range, and recording state.":text,true);
+   }else fail(text);
+  });
+  await current.poll();
+ }catch(error){
+  if(mine!==generation)return;
+  if(error.retryable)retryConnection(error.message+' Retrying the live connection.',error.busy?'Thru is busy…':'Reconnecting…');
+  else{disconnect(false);fail(error.message);}
+ }
 }
 $('mode').onchange=e=>{if(!linked||!frame)return;const wanted=MODE_OPTIONS.find(m=>m.value===e.target.value),current=MODE_OPTIONS.find(m=>m.value===clip().mode);if(!wanted||!current||wanted.index===current.index)return;
  clearSelection();workspace.setCursorWriting(false);pendingValues.clear();editNotice='';watchSignature='';edits.push('mode',[0,wanted.index,current.index],'mode');linked=false;enable();link('Changing mode…','pending');};
@@ -319,19 +367,43 @@ function selectPatch(lane){if(linked){
  edits.push('v',[frame.focus,lane],'patch');linked=false;enable();link('Selecting lane…','pending');
 }}
 $('patch').onchange=e=>selectPatch(Number(e.target.value));
-$('play').onclick=()=>{if(linked)edits.push('play',[frame.focus,1],'transport');};$('stop').onclick=()=>{if(linked)edits.push('play',[frame.focus,0],'transport');};$('reconnect').onclick=connect;
+$('play').onclick=()=>{if(linked)edits.push('play',[frame.focus,1],'transport');};$('stop').onclick=()=>{if(linked)edits.push('play',[frame.focus,0],'transport');};$('reconnect').onclick=()=>{retryDelay=1000;connect();};
 $('lane-defaults').onclick=()=>{clearSelection();draw();};
 $('trig-clear').onclick=()=>{coreEdit(12,0);draw();};$('trig-audition').onclick=()=>{if(linked&&hasStep())edits.push('a',[frame.focus,selectedStep,selectedChild],'audition');};
 window.addEventListener('keydown',e=>{if(e.target?.closest?.('dialog'))return;if(e.key==='Escape'&&hasStep()){clearSelection();draw();}if(e.key==='Delete'&&hasStep()&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();coreEdit(0,0);draw();}});
 window.addEventListener('pointerup',()=>editing.clear());window.addEventListener('pointercancel',()=>editing.clear());window.addEventListener('blur',()=>editing.clear());
-const navSize=new ResizeObserver(()=>document.documentElement.style.setProperty('--menu-nav-height',Math.ceil($('panel-sections').getBoundingClientRect().height)+'px'));navSize.observe($('panel-sections'));
-let animation;function animate(){const anchor=stepClock.anchor,now=performance.now();let warpPhase=null;if(anchor&&anchor.clip===frame?.activeClip&&now-anchor.received<750){const elapsed=Math.max(0,now-anchor.localAt),map=stepClock.warp;
+const navSize=new ResizeObserver(()=>document.documentElement.style.setProperty('--menu-nav-height',Math.ceil($('panel-sections').getBoundingClientRect().height)+'px'));
+let animation,watchdog;function animate(){const anchor=stepClock.anchor,now=performance.now();let warpPhase=null;if(anchor&&anchor.clip===frame?.activeClip&&now-anchor.received<750){const elapsed=Math.max(0,now-anchor.localAt),map=stepClock.warp;
  if(anchor.running)warpPhase=(anchor.lanes[0].phase+elapsed/anchor.lanes[0].stepMs)*(anchor.lanes[0].rateBeats||1)/(map?.beats||4);
  else if(anchor.transport&&anchor.subdivisionMs>0&&map){const span=workspace.span(),physical=map.clip(swingClip(anchor.positionMs,span,anchor.subdivisionMs,anchor.swing??.5),span,anchor.subdivisionMs*4)+elapsed*anchor.speed;warpPhase=(physical%span)/(anchor.subdivisionMs*4*map.beats);}
- }warpView.cursor(warpPhase);const next=stepClock.positions(frame?.activeClip??-1);for(let part=0;part<4;++part)if(next[part]!==cursors[part]){pads.get(part+':'+cursors[part])?.classList.remove('playhead');pads.get(part+':'+next[part])?.classList.add('playhead');}cursors=next;workspace.animate(performance.now());animation=requestAnimationFrame(animate);}animation=requestAnimationFrame(animate);
-const watchdog=setInterval(()=>{if(linked&&Date.now()-lastStatus>4000)fail('Live feedback stopped. Check the connection and reconnect.');},1000);
-window.addEventListener('pagehide',()=>{cancelAnimationFrame(animation);navSize.disconnect();clearInterval(watchdog);edits?.close();connection?.close();});
-if(location.pathname.includes('/api/remote-ui/module-assets/'))connect();else fail('Open this panel from Schwung Manager with s3g Thru takeover running.');
+ }warpView.cursor(warpPhase);const next=stepClock.positions(frame?.activeClip??-1);for(let part=0;part<4;++part)if(next[part]!==cursors[part]){pads.get(part+':'+cursors[part])?.classList.remove('playhead');pads.get(part+':'+next[part])?.classList.add('playhead');}cursors=next;workspace.animate(performance.now());animation=requestAnimationFrame(animate);}
+function checkConnection(){
+ if(!connection?.connected||connection.pending||document.hidden)return;
+ const now=Date.now();
+ if(now-lastStatus>4000)retryConnection('Fresh updates from Thru stopped. Retrying the live connection.');
+ else if(!frame&&!projectBusy&&firstPanelAt&&now-firstPanelAt>10000)
+  retryConnection('Thru answered, but the live clip is still unavailable. Retrying the connection.');
+}
+function startPanel(){
+ navSize.observe($('panel-sections'));
+ animation=requestAnimationFrame(animate);
+ watchdog=setInterval(checkConnection,1000);
+ connect(false);
+}
+window.addEventListener('pagehide',()=>{
+ suspended=true;
+ cancelAnimationFrame(animation);navSize.disconnect();clearInterval(watchdog);clearTimeout(retryTimer);
+ disconnect(true);
+});
+window.addEventListener('pageshow',event=>{
+ if(event.persisted&&suspended&&insideManager){suspended=false;retryDelay=1000;startPanel();}
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden||suspended)return;
+ if(retryOnVisible)connect(false);
+ else checkConnection();
+});
+if(insideManager)startPanel();else fail('Open this panel from Schwung Manager with s3g Thru takeover running.');
 
 document.getElementById('automation-live').onclick=()=>workspace.setCursorWriting(false);document.getElementById('automation-show').onclick=()=>{setPaneView('editor');workspace.setEditorView('piano',true);};
 document.getElementById('automation-cursor').onchange=e=>workspace.setCursor(workspace.fromDisplay(e.target.valueAsNumber));

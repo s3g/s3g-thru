@@ -6,7 +6,7 @@ import {curveLabel,curveBounds,curveMeta,snapTime,notePayload,pointPayload,displ
 const NS='http://www.w3.org/2000/svg',svg=(tag,attrs={})=>{const e=document.createElementNS(NS,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e;};
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 export class ClipWorkspace {
- constructor(root,api){this.root=root;this.api=api;this.version='';this.performance=null;this.loading=false;this.selectedNote=0;this.selectedPoint=0;this.selectedPoints=new Set;this.curve=0;this.exportSlots=new Set;this.arms=new Set;this.activeTouches=new Map;this.allArmed=true;this.drag=null;this.busy=false;this.collection=null;this.selectedFiles=new Set;this.cursorMs=0;this.cursorWriting=false;this.bindings=new Map;this.selectedControl=null;this.virtualCurve=null;this.clipClock=new ClipClock;this.gesture=0;this.rollCentered=false;
+ constructor(root,api){this.root=root;this.api=api;this.version='';this.performance=null;this.loading=false;this.selectedNote=0;this.selectedPoint=0;this.selectedPoints=new Set;this.curve=0;this.exportSlots=new Set;this.arms=new Set;this.armControls=new WeakMap;this.activeTouches=new Map;this.allArmed=true;this.drag=null;this.busy=false;this.collection=null;this.selectedFiles=new Set;this.cursorMs=0;this.cursorWriting=false;this.bindings=new Map;this.selectedControl=null;this.virtualCurve=null;this.clipClock=new ClipClock;this.gesture=0;this.rollCentered=false;
  root.innerHTML=`<header class="workspace-heading"><h2>CLIPS</h2><span id="clip-state"></span><button type="button" id="clip-expand" aria-expanded="true">Hide editor</button></header>
  <div id="clip-strip" role="list" aria-label="Move project clips"></div>
  <div class="clip-tools"><label>NAME <input id="clip-name" maxlength="40" aria-label="Clip name"></label><button id="clip-rename">Rename</button><button id="clip-copy">Copy</button><label>DEST <select id="clip-dest" aria-label="Destination clip"></select></label><button id="clip-paste">Paste</button><button id="clip-duplicate">Duplicate</button><button id="clip-undo">Undo edit</button><button id="clip-redo" disabled>Redo edit</button><button id="clip-undo-take">Undo take</button><label>CLEAR <select id="clip-clear-kind"><option value="5">Recorded notes</option><option value="6">Parameter recordings</option><option value="7">Notes + parameters</option><option value="8">Authored Sequence</option></select></label><button id="clip-clear">Clear…</button></div>
@@ -41,7 +41,8 @@ export class ClipWorkspace {
   }
   undo.classList.add('editor-undo');tools.append(undo,redo);root.append(tools,drawers);$('clip-automation').setAttribute('preserveAspectRatio','none');root.querySelector('.workspace-hint').title=root.querySelector('.workspace-hint').textContent;
   document.addEventListener('pointerdown',e=>{if(this.drawer&&!drawers.contains(e.target)&&!tools.contains(e.target))this.closeDrawer(false);});root.addEventListener('keydown',e=>{if(e.key==='Escape'&&this.drawer){this.closeDrawer();e.stopPropagation();}});
-  const resize=new ResizeObserver(()=>{if(this.layoutFrame)return;this.layoutFrame=requestAnimationFrame(()=>{this.layoutFrame=null;if($('clip-note-scroll').clientWidth>0)this.drawTimeline();});});resize.observe($('clip-note-scroll'));this.layoutResize=resize;window.addEventListener('pagehide',()=>{resize.disconnect();if(this.layoutFrame)cancelAnimationFrame(this.layoutFrame);});
+  const resize=new ResizeObserver(()=>{if(this.layoutFrame)return;this.layoutFrame=requestAnimationFrame(()=>{this.layoutFrame=null;if($('clip-note-scroll').clientWidth>0)this.drawTimeline();});});resize.observe($('clip-note-scroll'));this.layoutResize=resize;window.addEventListener('pagehide',()=>{resize.disconnect();if(this.layoutFrame)cancelAnimationFrame(this.layoutFrame);this.layoutFrame=null;});
+  window.addEventListener('pageshow',event=>{if(event.persisted)resize.observe($('clip-note-scroll'));});
  }
  toggleDrawer(id){if(this.drawer===id)return this.closeDrawer();this.closeDrawer(false);this.drawer=id;this.$('drawer-'+id).hidden=false;this.$('tool-'+id).setAttribute('aria-expanded','true');}
  closeDrawer(focus=true){const id=this.drawer;if(!id)return;if(id==='keys')this.releaseKeys();this.$('drawer-'+id).hidden=true;this.$('tool-'+id).setAttribute('aria-expanded','false');this.drawer=null;if(focus)this.$('tool-'+id).focus();}
@@ -125,7 +126,7 @@ export class ClipWorkspace {
  this.$('phrase-parts').closest('label').hidden=material;
  this.$('editor-sequence').hidden=!frame.document.clips[0].sequence;this.drawArms();
  }
- async status(s){this.updateHistory(s.history);if(!this.transportPending||!this.api.pending()){this.playing=!!s.playing;this.transportPending=false;}this.recording=!!s.recording;this.captureMask=s.recordMask??3;if(this.recording&&this.cursorWriting)this.setCursorWriting(false);this.clipClock.ingest(s);const read=s.readout,frameNow=this.frame();if(read&&read.clip===frameNow?.activeClip&&read.part===frameNow.focus&&read.patch===frameNow.patches[frameNow.focus]&&Array.isArray(read.bindings)){this.bindings=new Map(read.bindings.map(b=>[b[0],bindingTarget(b)]));const signature=JSON.stringify(read.bindings);if(signature!==this.bindingSignature){this.bindingSignature=signature;this.followControl();this.drawCurveOptions();this.drawAutomation();this.api.refreshValues?.();}}
+ async status(s){this.updateHistory(s.history);if(!this.transportPending||!this.api.pending()){this.playing=!!s.playing;this.transportPending=false;}this.recording=!!s.recording;this.captureMask=s.recordMask??3;if(this.recording&&this.cursorWriting)this.setCursorWriting(false);this.clipClock.ingest(s);const read=s.readout,frameNow=this.frame();if(read&&read.clip===frameNow?.activeClip&&read.part===frameNow.focus&&read.patch===frameNow.patches[frameNow.focus]&&Array.isArray(read.bindings)){this.bindings=new Map(read.bindings.map(b=>[b[0],bindingTarget(b)]));const signature=JSON.stringify(read.bindings);if(signature!==this.bindingSignature){this.bindingSignature=signature;this.drawArms();this.followControl();this.drawCurveOptions();this.drawAutomation();this.api.refreshValues?.();}}
  const mode=this.$('clip-record-mode'),capture=this.$('clip-record-target');
  if(s.recordMode===0||s.recordMode===1){
   this.recordModeReady=true;
@@ -330,7 +331,10 @@ export class ClipWorkspace {
  paintCursor(){const x=this.timeX(this.cursorMs);for(const line of[this.noteCursor,this.curveCursor])if(line){line.setAttribute('x1',x);line.setAttribute('x2',x);}if(this.rulerCursor)this.rulerCursor.setAttribute('d',`M${x-5},0L${x+5},0L${x+5},6L${x},11L${x-5},6Z M${x},10V28`);const input=this.$('clip-cursor');if(document.activeElement!==input)input.value=this.toDisplay(this.cursorMs);input.max=this.toDisplay(this.span()-1);const sticky=document.getElementById('automation-cursor');if(sticky&&document.activeElement!==sticky)sticky.value=this.toDisplay(this.cursorMs);const ruler=this.$('clip-ruler');ruler.setAttribute('aria-valuemax',this.span()-1);ruler.setAttribute('aria-valuenow',this.cursorMs);ruler.setAttribute('aria-valuetext',this.toDisplay(this.cursorMs)+' '+this.unit());
   const label=this.selectedControl?this.controlLabel(this.selectedControl.p):this.currentCurve()?curveLabel(this.currentCurve().target,this.performance||{}):'Select a menu control';this.$('cursor-control').textContent=label;const dockLabel=document.getElementById('dock-selection');if(dockLabel)dockLabel.textContent=this.cursorWriting?'Points at cursor':this.api.hasStep()?'Trig locks':'Live controls';const bar=document.getElementById('automation-toolbar');if(bar){bar.hidden=!this.cursorWriting;bar.querySelector('strong').textContent='POINTS · '+label+' · @ '+this.toDisplay(this.cursorMs)+' '+this.unit();}
  }
- binding(p){return p&&this.bindings.get(p.id);}
+ binding(p){
+  if(p?.key==='tempo_bpm')return {type:'timing',index:0,owner:0,take:0};
+  return p&&this.bindings.get(p.id);
+ }
  controlLabel(p){const target=this.binding(p);return target?curveLabel({...target,take:0},this.performance||{}).replace(/ · Take 1$/,''):p?.name||'Control';}
  selectControl(p,spec=null){if(!p||this.api.hasStep())return;this.selectedControl={p,spec};this.clearPoints();this.followControl();this.drawCurveOptions();this.drawAutomation();for(const c of document.querySelectorAll('.control'))c.classList.toggle('automation-selected',!!c.querySelector('[data-parameter="'+p.key+'"]'));}
  followControl(){if(!this.selectedControl)return;const target=this.binding(this.selectedControl.p);if(!target){this.virtualCurve=null;return;}const found=activeCurve(this.performance?.automation||[],target,this.cursorMs,this.span());if(found){this.curve=found.index;this.virtualCurve=null;}else this.virtualCurve={target,points:[]};}
@@ -344,9 +348,58 @@ export class ClipWorkspace {
  drawKeyboard(){const target=this.$('browser-keys');target.replaceChildren();if(this.materialActive())return;const layout=this.pianoLayout();for(let i=0;i<12;++i){const note=Math.max(0,Math.min(127,(Number(this.$('key-octave').value)+1)*12+i)),button=el('button',noteName(note));if(!layout.allowed.has(note))continue;button.dataset.note=note;button.onpointerdown=e=>{e.preventDefault();button.setPointerCapture(e.pointerId);button.dataset.owner=this.frame().focus;this.send('key',[Number(button.dataset.owner),note,100,1],'key:'+note);button.classList.add('held');};button.onpointerup=button.onpointercancel=()=>{this.send('key',[Number(button.dataset.owner??this.frame().focus),note,100,0],'key:'+note);button.classList.remove('held');};target.append(button);}}
  releaseTouches(){if(this.activeTouches.size)this.api.keysOff?.(false);this.activeTouches.clear();}
  releaseKeys(){this.activeTouches.clear();this.api.keysOff?.(true);this.api.materialRelease?.();for(const b of this.root.querySelectorAll('#browser-keys button'))b.classList.remove('held');}
- drawArms(){this.$('clip-arm-count').textContent=this.allArmed?'Touch capture · continuous controls; choices hold':`${this.arms.size} parameter arms · touch overdub`;for(const b of document.querySelectorAll('[data-automation-arm]')){b.hidden=this.api.hasStep();b.setAttribute('aria-pressed',String(this.allArmed||this.arms.has((this.frame()?.focus||0)+':'+b.dataset.automationArm)));}}
- armControl(p,container){if(!p||p.action||!(p.lock>=0||this.binding(p)||/^layers_(?:fx[0-9]+|glide|depth|z_mode|z|return)$/.test(p.key)||/^(table|scanned|fm|noise|reson|partials|lowform|seq_recipe)_/.test(p.key)||['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate','seq_scale','seq_duration_mode','seq_time_ms','seq_direction','seq_path'].includes(p.key)))return;const button=el('button','●');button.type='button';button.className='automation-arm';button.dataset.automationArm=p.id;button.title='Arm '+p.name+' for parameter recording';button.setAttribute('aria-label',button.title);button.onclick=()=>{const part=this.frame().focus,route=part+':'+p.id,on=!this.arms.has(route);this.allArmed=false;this.$('clip-arm-all').checked=false;this.send('armall',[part,0]);on?this.arms.add(route):this.arms.delete(route);this.send('arm',[part,p.id,on?1:0],'arm:'+route);this.drawArms();};const show=el('button','↗');show.type='button';show.className='automation-show';show.title='Show recorded '+p.name;show.setAttribute('aria-label',show.title);show.onclick=()=>{this.selectControl(p);this.$('clip-automation').scrollIntoView({block:'center',behavior:'smooth'});};container.append(button,show);}
- touch(p,on){if(this.recording&&!this.api.hasStep()&&p&&(p.lock>=0||this.binding(p)||/^layers_(?:fx[0-9]+|glide|depth|z_mode|z|return)$/.test(p.key)||/^(table|scanned|fm|noise|reson|partials|lowform|seq_recipe)_/.test(p.key)||['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate','seq_scale','seq_duration_mode','seq_time_ms','seq_direction','seq_path'].includes(p.key))){const part=this.frame().focus,route=part+':'+p.id;if(on)this.activeTouches.set(route,{part,id:p.id});else this.activeTouches.delete(route);this.send('touch',[part,p.id,on?1:0],'touch:'+p.id);}}
+ canCapture(p){
+  return p&&!p.action&&(p.lock>=0||this.binding(p)||
+    /^layers_(?:fx[0-9]+|glide|depth|z_mode|z|return)$/.test(p.key)||
+    /^(table|scanned|fm|noise|reson|partials|lowform|seq_recipe)_/.test(p.key)||
+    ['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate',
+      'seq_scale','seq_duration_mode','seq_time_ms','seq_direction','seq_path'].includes(p.key));
+ }
+ armPart(p){return p.key==='tempo_bpm'?0:(this.frame()?.focus??0);}
+ drawArms(){
+  this.$('clip-arm-count').textContent=this.allArmed?'Touch capture · continuous controls; choices hold':`${this.arms.size} parameter arms · touch overdub`;
+  const editingTrig=this.api.hasStep();
+  for(const button of document.querySelectorAll('[data-automation-arm]')){
+   const {parameter,show}=this.armControls.get(button);
+   button.hidden=show.hidden=editingTrig||!this.canCapture(parameter);
+   const route=this.armPart(parameter)+':'+parameter.id;
+   button.setAttribute('aria-pressed',String(this.allArmed||this.arms.has(route)));
+  }
+ }
+ armControl(p,container){
+  if(!p||p.action)return;
+  const button=el('button','●'),show=el('button','↗');
+  button.type=show.type='button';
+  button.className='automation-arm';
+  button.dataset.automationArm=p.id;
+  button.title='Arm '+p.name+' for parameter recording';
+  button.setAttribute('aria-label',button.title);
+  button.onclick=()=>{
+   const part=this.armPart(p),route=part+':'+p.id,on=!this.arms.has(route);
+   this.allArmed=false;
+   this.$('clip-arm-all').checked=false;
+   this.send('armall',[part,0]);
+   if(on)this.arms.add(route);else this.arms.delete(route);
+   this.send('arm',[part,p.id,on?1:0],'arm:'+route);
+   this.drawArms();
+  };
+  show.className='automation-show';
+  show.title='Show recorded '+p.name;
+  show.setAttribute('aria-label',show.title);
+  show.onclick=()=>{
+   this.selectControl(p);
+   this.$('clip-automation').scrollIntoView({block:'center',behavior:'smooth'});
+  };
+  button.hidden=show.hidden=true;
+  this.armControls.set(button,{parameter:p,show});
+  container.append(button,show);
+ }
+ touch(p,on){
+  if(!this.recording||this.api.hasStep()||!this.canCapture(p))return;
+  const part=this.frame().focus,route=part+':'+p.id;
+  if(on)this.activeTouches.set(route,{part,id:p.id});else this.activeTouches.delete(route);
+  this.send('touch',[part,p.id,on?1:0],'touch:'+p.id);
+ }
  async operation(fn){if(this.busy)return;this.busy=true;this.api.exclusive?.(true);this.$('pack-status').textContent='Working…';try{await fn();}catch(e){this.$('pack-status').textContent=e.message;this.api.message(e.message,true);}finally{this.busy=false;this.api.exclusive?.(false);}}
  download(bytes,name){const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  async exportCollection(){await this.operation(async()=>{const slots=this.exportSlots.size?[...this.exportSlots]:[this.frame().activeClip],c=this.api.connection();if(this.api.pending()||this.recording)throw Error('Finish recording and pending edits before export.');const result=await c.command('read',slots.length===1?String(slots[0]):'all'),read=await openPack(new Uint8Array(await(await c.file(result.result)).arrayBuffer()));c.rememberAssets(read.doc,true);const selected=selectComposition(read.doc,slots.map(i=>'clip-'+(i+1)),this.$('pack-chains').checked),bytes=await buildPack(selected,read.files,{portable:this.$('pack-audio').checked,omitAssets:new Set(selected.assets.map(a=>a.sha256)),fetchAsset:async a=>{const source=read.doc.assets.find(x=>x.id===a.id),url=source?.url;if(!url)throw Error('Audio link unavailable for '+a.name);const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error('Audio download failed for '+a.name);return new Uint8Array(await response.arrayBuffer());}});this.download(bytes,'s3g-thru-clips.thrupack');this.$('pack-status').textContent=`Exported ${selected.clips.length} clips${this.$('pack-audio').checked?' with WAVs':' with audio references'}.`;});}

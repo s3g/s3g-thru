@@ -33,7 +33,8 @@ section picker: choose **System → Help → Modules → s3g Thru**. Inside Thru
 **Shift + Menu** opens the diagnostic reports and shortcut reminder.
 
 Version 0.35.0 adds Material mode, 128-slice sample banks, named projects,
-and shared timing with Warps. See the [release notes](release-notes/RELEASE_NOTES_0.35.0.md).
+and shared timing with Warps. Version 0.35.1 fixes browser connections and
+recording-arm visibility. See the [release notes](release-notes/RELEASE_NOTES_0.35.1.md).
 Use the manual's [Projects guide](https://s3g.github.io/s3g-thru/projects.html)
 for backup and restore.
 

@@ -83,6 +83,111 @@ void testStandardNoteExpression() {
     onMidi(t.get(),bad,1,MOVE_MIDI_SOURCE_EXTERNAL);assert(v->midiTarget[0]==0);
     std::puts("s3g Thru MIDI expression: exact bend range/center, smooth live pitch, channel pressure, independent wheel, velocity and malformed-message safety: PASS");
 }
+
+void testWindInput() {
+    auto t=splitFixture();
+    auto set=[&](const char* key,const char* value){setParam(t.get(),key,value);};
+    auto close=[](float a,float b){assert(std::abs(a-b)<1e-4f);};
+    for(int mode=0;mode<8;++mode){
+        t->setPerformanceMode(mode);
+        assert(t->windModeAllows(0)==(mode!=6&&mode!=7));
+        assert(t->windModeAllows(1)==(mode==1||mode==2||mode==3));
+        assert(t->windModeAllows(3)==(mode==3));
+    }
+    t->setPerformanceMode(1);
+    set("wind_enabled","1");set("wind_color","1");set("wind_depth","50");set("wind_smooth","0");
+    assert(t->windMidiCc(0xb0,2,MOVE_MIDI_SOURCE_EXTERNAL));
+    assert(!t->windMidiCc(0xb0,2,MOVE_MIDI_SOURCE_INTERNAL));
+    assert(!t->windMidiCc(0xb4,2,MOVE_MIDI_SOURCE_EXTERNAL));
+    midiCc(*t,1,2,32);
+    noteMidi(*t,1,60);
+    noteMidi(*t,2,62);
+    auto* a=externalVoice(*t,0,60);
+    auto* b=externalVoice(*t,1,62);
+    assert(a&&b);
+    close(a->windValue[windGain],32.f/127);
+    close(a->windValue[windStack],16.f/127);
+    assert(b->windValue==kNeutralWind);
+    t->padNoteOn(69,100);
+    for(const auto& voice:t->voices)if(voice.held&&voice.sourcePad>=0)assert(voice.windValue==kNeutralWind);
+    midiCc(*t,1,2,90);
+    renderSplit(*t,10);
+    close(a->windValue[windGain],90.f/127);
+    close(a->windValue[windStack],45.f/127);
+    const float finalBreath=a->windValue[windGain];
+    noteMidi(*t,1,60,0);
+    midiCc(*t,1,2,127);
+    assert(a->windTarget[windGain]==finalBreath);
+    noteMidi(*t,1,64);
+    auto* c=externalVoice(*t,0,64);
+    assert(c);close(c->windValue[windGain],1);
+    midiCc(*t,1,2,40);set("wind_enabled","0");
+    renderSplit(*t,10);assert(c->windValue==kNeutralWind);
+    set("wind_enabled","1");set("wind_curve","2");set("wind_amp","50");
+    midiCc(*t,1,2,64);renderSplit(*t,10);
+    close(c->windValue[windGain],.5f+.5f*std::pow(64.f/127,2));
+    const std::uint8_t secondInput[]{0xb0,2,127};
+    onMidi(t.get(),secondInput,3,MOVE_MIDI_SOURCE_HOST);renderSplit(*t,10);
+    close(c->windValue[windGain],.5f+.5f*std::pow(64.f/127,2));
+
+    t->allNotesOff();t->setPerformanceMode(5);assert(t->windInput.value[0]==1);
+    t->setPerformanceMode(6);assert(!t->windMidiCc(0xb0,2,MOVE_MIDI_SOURCE_EXTERNAL));
+    // A Sequence trig can reuse a slot that last carried a Wind note.
+    for(auto& voice:t->voices)voice.windValue=voice.windTarget={.1f,.5f,.8f,.1f};
+    const auto sequenceAge=t->noteClock+1;
+    t->startSequenceVoice(0,0,0,.25,true);
+    const auto triggered=std::find_if(t->voices.begin(),t->voices.end(),[&](const auto& voice){
+        return voice.active&&voice.sequence.active&&voice.age==sequenceAge;
+    });
+    assert(triggered!=t->voices.end());
+    assert(triggered->windValue==kNeutralWind&&triggered->windTarget==kNeutralWind);
+    t->setPerformanceMode(0);
+    set("wind_smooth","10");set("wind_amp","100");set("wind_curve","0");set("wind_color","2");
+    set("algorithm","17");
+    midiCc(*t,1,2,24);noteMidi(*t,1,66);auto* fm=externalVoice(*t,0,66);
+    assert(fm);
+    const float start=t->effectiveControls(*fm).fm.patches[0].v[s3g_thru_fm::index1];
+    t->beginClipRecording();assert(t->activeClipSlot()->clipNoteCount==1);
+    renderSplit(*t,35);
+    midiCc(*t,1,2,110);
+    renderSplit(*t,35);
+    assert(t->effectiveControls(*fm).fm.patches[0].v[s3g_thru_fm::index1]>start+.5f);
+    const auto& live=*t->activeClipSlot();
+    noteMidi(*t,1,66,0);renderSplit(*t,18);
+    t->finishClipRecording();t->setClipPlaying(false);t->allNotesOff();
+    assert(live.clipPointCounts[midiExpressionLane(0,kMidiExpressionFields+windGain)]>=2);
+    set("wind_enabled","0");
+    t->triggerClipVoice(live,0);
+    PlaybackVoice* playback=nullptr;
+    for(auto& v:t->voices)if(v.clipOwned&&v.held)playback=&v;
+    assert(playback);
+    close(playback->windValue[windGain],24.f/127);
+    t->applyClipCurves(live,150);
+    close(playback->windTarget[windGain],110.f/127);
+    close(playback->windTarget[windSmooth],.1f);
+
+    const auto exported=ThruInstance::composerClip(live,0);
+    auto restored=std::make_unique<ClipSlot>();
+    ThruInstance::composerDefaultClip(*restored);
+    ThruInstance::composerReadClip(*restored,exported,120);
+    close(float(restored->clipPointCounts[midiExpressionLane(0,kMidiExpressionFields+windGain)]),
+          float(live.clipPointCounts[midiExpressionLane(0,kMidiExpressionFields+windGain)]));
+    // Save the same native curves, then open them in a clean instance.
+    char folder[]="/tmp/thru-wind-XXXXXX";assert(mkdtemp(folder));
+    auto saved=std::make_unique<ThruInstance>();assert(saved->prepare(folder));saved->stopBackgroundWork();
+    auto& written=*saved->activeClipSlot();
+    written=*restored;
+    saved->activeClipOccupied=written.occupied=true;
+    saved->windInput=t->windInput;
+    saved->windInput.value[WindInputSettings::enabled]=1;
+    assert(saved->writeMetadataFiles());
+    saved.reset();
+    saved=std::make_unique<ThruInstance>();assert(saved->prepare(folder));saved->stopBackgroundWork();
+    assert(saved->windInput.value[WindInputSettings::enabled]==1&&saved->windInput.value[WindInputSettings::smooth]==10);
+    assert(saved->activeClipSlot()->clipPointCounts[midiExpressionLane(0,kMidiExpressionFields+windGain)]>=2);
+    saved.reset();removeBackgroundTestDirectory(folder);
+    std::puts("Wind Input: mode and source isolation, CC 2 gain/stack/FM, releasing tails, live settings and recorded phrase recall PASS");
+}
 void testStandardNoteClock() {
     auto t=splitFixture();t->setPerformanceMode(0);realtimeMidi(*t,0xfa);assert(!t->clipPlaying);
     setParam(t.get(),"midi_sync_source","Move");t->persistentStateDirty=false;

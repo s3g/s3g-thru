@@ -744,6 +744,58 @@
       ]
     },
     {
+      "name": "BORE",
+      "keys": [
+        "bore_reed",
+        "bore_tube",
+        "bore_loss",
+        "bore_air",
+        "bore_bell",
+        "bore_drive",
+        "bore_glide",
+        "bore_width"
+      ]
+    },
+    {
+      "name": "BORE EXCITER",
+      "keys": [
+        "bore_jet_mix",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "BORE SPECTRAL",
+      "keys": [
+        "bore_spectral_mix",
+        "bore_spectral_freeze",
+        "bore_spectral_blur",
+        "bore_breath_bend",
+        "bore_roll_depth",
+        "bore_elevation_depth",
+        "bore_yaw_depth",
+        "bore_spectral_tilt"
+      ]
+    },
+    {
+      "name": "BORE MEMORY",
+      "keys": [
+        "bore_pitch_track",
+        "bore_partial_drift",
+        "bore_frozen_air",
+        "bore_memory_morph",
+        "bore_octave",
+        null,
+        null,
+        null
+      ]
+    },
+    {
       "name": "PACKETS",
       "keys": [
         "motion_rate",
@@ -981,18 +1033,24 @@
       54,
       55,
       56
+    ],
+    [
+      57,
+      58,
+      59,
+      60
     ]
   ],
   "engine": 1,
   "stack": 2,
-  "extraStart": 57,
-  "color": 61,
-  "rotary": 62,
-  "sends": 63,
-  "quadSends": 64,
-  "delay": 65,
-  "reverb": 66,
-  "tape": 67,
+  "extraStart": 61,
+  "color": 65,
+  "rotary": 66,
+  "sends": 67,
+  "quadSends": 68,
+  "delay": 69,
+  "reverb": 70,
+  "tape": 71,
   "ids": {
     "algorithm": 4,
     "locus": 0,
@@ -1383,6 +1441,28 @@
     "lowform_texture_attack": 5031,
     "lowform_texture_decay": 5030,
     "lowform_drive": 5028,
+    "bore_reed": 5400,
+    "bore_tube": 5401,
+    "bore_loss": 5402,
+    "bore_air": 5403,
+    "bore_bell": 5404,
+    "bore_drive": 5405,
+    "bore_glide": 5406,
+    "bore_width": 5407,
+    "bore_jet_mix": 5408,
+    "bore_spectral_mix": 5409,
+    "bore_spectral_freeze": 5410,
+    "bore_spectral_blur": 5411,
+    "bore_breath_bend": 5412,
+    "bore_roll_depth": 5413,
+    "bore_elevation_depth": 5414,
+    "bore_yaw_depth": 5415,
+    "bore_spectral_tilt": 5416,
+    "bore_pitch_track": 5417,
+    "bore_partial_drift": 5418,
+    "bore_frozen_air": 5419,
+    "bore_memory_morph": 5420,
+    "bore_octave": 5421,
     "motion_rate": 514,
     "packet_duty": 521,
     "motor_rate": 522,
@@ -1578,7 +1658,7 @@
     {
       "id": 4,
       "label": "ENG ",
-      "steps": 21,
+      "steps": 22,
       "scope": "part"
     },
     {
@@ -3907,6 +3987,138 @@
       "id": 5028,
       "label": "DRIV",
       "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5400,
+      "label": "REED",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5401,
+      "label": "TUBE",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5402,
+      "label": "LOSS",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5403,
+      "label": "AIR ",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5404,
+      "label": "BELL",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5405,
+      "label": "DRV ",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5406,
+      "label": "GLID",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5407,
+      "label": "WID ",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5408,
+      "label": "JET ",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5409,
+      "label": "SPEC",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5410,
+      "label": "FRZ ",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5411,
+      "label": "BLUR",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5412,
+      "label": "BEND",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5413,
+      "label": "ROLL",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5414,
+      "label": "ELEV",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5415,
+      "label": "YAW ",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5416,
+      "label": "TILT",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5417,
+      "label": "TRAK",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5418,
+      "label": "DRFT",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5419,
+      "label": "HAZE",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5420,
+      "label": "MORF",
+      "steps": 0,
+      "scope": "part"
+    },
+    {
+      "id": 5421,
+      "label": "OCT ",
+      "steps": 4,
       "scope": "part"
     },
     {

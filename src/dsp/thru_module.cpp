@@ -103,7 +103,7 @@ constexpr int kDeleteControlChange = 119; // Move's X key; Menu is CC 50.
 constexpr int kPadColumns = 8;
 constexpr int kPadRowInterval = 5;
 constexpr int kPadBaseNote = 48;
-constexpr std::uint32_t kClipBankVersion = 73u;
+constexpr std::uint32_t kClipBankVersion = 79u;
 constexpr std::size_t kPersistencePathSize = 768u;
 // Numeric engine state plus all clip, chain and Bank labels plus the project title.
 constexpr std::size_t kStateTextSize = 196608u;
@@ -239,7 +239,7 @@ enum class ClipPointType : std::uint8_t {
     stackPath,
     notePressure,
     midiExpression,
-    layersParameter, layersBaseline, sequenceLane, sequenceRecipe, controlLfo, pooledLfo, tableParameter, scannedParameter, fmParameter, noiseParameter, resonParameter, partialsParameter, lowformParameter, resonDensity, sourceParameter, timing,
+    layersParameter, layersBaseline, sequenceLane, sequenceRecipe, controlLfo, pooledLfo, tableParameter, scannedParameter, fmParameter, noiseParameter, resonParameter, partialsParameter, lowformParameter, resonDensity, sourceParameter, timing, boreParameter,
 };
 
 struct VoiceEntryVariation {
@@ -537,7 +537,40 @@ constexpr std::size_t kClipLowformOffset=kClipPartialsOffset+16*s3g_thru_partial
 constexpr std::size_t kClipResonDensityOffset=kClipLowformOffset+16*s3g_thru_lowform::fields;
 constexpr std::size_t kClipSourceOffset=kClipResonDensityOffset+4;
 constexpr std::size_t kClipTimingOffset=kClipSourceOffset+4*s3g_thru_source::fields;
-constexpr std::size_t kClipCurveLaneCount=kClipTimingOffset+1;
+constexpr int kMidiExpressionFields=4;
+enum WindField {windGain,windStack,windCharacter,windSmooth,windFieldCount};
+using WindExpression=std::array<float,windFieldCount>;
+constexpr WindExpression kNeutralWind{1,0,0,0};
+constexpr std::size_t kClipWindOffset=kClipTimingOffset+1;
+constexpr int kBoreExpressionStart=kMidiExpressionFields+windFieldCount;
+constexpr int kAllMidiExpressionFields=kBoreExpressionStart+s3g_thru_bore::gestureFields;
+constexpr std::size_t kClipBoreExpressionOffset=kClipWindOffset+4*windFieldCount;
+constexpr std::size_t kClipBoreOffset=kClipBoreExpressionOffset+4*s3g_thru_bore::gestureFields;
+constexpr int boreFieldsForClipVersion(std::uint32_t version) {
+    return version>=79u?s3g_thru_bore::fields:version>=78u?s3g_thru_bore::memoryFields:
+        version>=77u?s3g_thru_bore::spectralFields:version>=76u?s3g_thru_bore::jetFields:
+        version>=75u?s3g_thru_bore::legacyFields:0;
+}
+constexpr std::size_t kClipCurveLaneCount=kClipBoreOffset+16*s3g_thru_bore::fields;
+constexpr std::size_t midiExpressionLane(int part,int field){
+    if(part<0||part>=4||field<0||field>=kAllMidiExpressionFields)return kClipCurveLaneCount;
+    if(field>=kBoreExpressionStart)
+        return kClipBoreExpressionOffset+part*s3g_thru_bore::gestureFields+field-kBoreExpressionStart;
+    return field<kMidiExpressionFields?kClipMidiExpressionOffset+part*kMidiExpressionFields+field
+        :kClipWindOffset+part*windFieldCount+field-kMidiExpressionFields;
+}
+constexpr float midiExpressionDefault(int field){return field>=kBoreExpressionStart&&field<kAllMidiExpressionFields?s3g_thru_bore::neutral[field-kBoreExpressionStart]:field==kMidiExpressionFields+windGain?1.f:0.f;}
+
+struct WindInputSettings {
+    enum Control {enabled,amp,curve,smooth,color,depth,count};
+    static constexpr std::array<const char*,count> keys{
+        "wind_enabled","wind_amp","wind_curve","wind_smooth","wind_color","wind_depth"};
+    static constexpr std::array<float,count> maximum{1,100,2,100,2,100};
+    std::array<float,count> value{0,100,0,10,0,50};
+    void set(int field,float v){
+        if(std::isfinite(v))value[field]=std::clamp(std::round(v),0.f,maximum[field]);
+    }
+};
 static_assert(kClipSequenceOffset+s3g_thru_sequence::laneCurveOffset(0,11)==kClipSequencePathOffset,"PATH must follow existing curve identities");
 constexpr std::size_t sequenceRecipeCurve(int part,int field){
     return part>=0&&part<4&&field>=1&&field<=21
@@ -604,6 +637,7 @@ struct ClipSlot {
     std::array<s3g_thru_partials::Program,5> partialsPrograms{};
     std::array<s3g_thru_reson::Program,5> resonPrograms{};
     std::array<s3g_thru_lowform::Program,5> lowformPrograms{};
+    std::array<s3g_thru_bore::Program,5> borePrograms{};
     s3g_thru_sequence::Pattern sequence;
     LayerPatch layers;
     std::array<s3g_thru::SliceLaneSettings,kLaneCount> sliceLanes {};
@@ -709,7 +743,7 @@ constexpr const char* kStochasticLawNames[]{"Smooth","Uniform","Wide","Listen"};
 constexpr const char* kTextureModeNames[]{"Spray","Grouped","Motif","Ornament"};
 constexpr const char* kAlgorithmNames[] {
     "Motion", "Lanes", "Grains", "Cutups", "Sample", "Slices", "Glitch",
-    "Weave", "Wavesets", "Prism", "Morph", "Texture", "Formant", "Stochastic", "Pulsar", "Table", "Scanned", "FM", "Noise", "Reson", "Partials", "Lowform"
+    "Weave", "Wavesets", "Prism", "Morph", "Texture", "Formant", "Stochastic", "Pulsar", "Table", "Scanned", "FM", "Noise", "Reson", "Partials", "Lowform", "Bore"
 };
 constexpr const char* kSampleModeNames[] {
     "Forward", "Reverse", "Loop", "Ping Pong"
@@ -861,7 +895,7 @@ constexpr const char kChainParams[] = R"json([
 {"key":"live_window","name":"Live Window","short_name":"WIND","type":"float","default":1000,"min":50,"max":12000,"step":1},
 {"key":"live_freeze","name":"Live Freeze","short_name":"FRZE","type":"enum","default":0,"options":["Off","On"]},
 {"key":"live_gain","name":"Live Level","short_name":"GAIN","type":"float","default":1,"min":0,"max":2,"step":0.02},
-{"key":"algorithm","name":"Algorithm","short_name":"ALG","type":"enum","options":["Motion","Lanes","Grains","Cutups","Sample","Slices","Glitch","Weave","Wavesets","Prism","Morph","Texture","Formant","Stochastic","Pulsar","Table","Scanned","FM"],"default":0},
+{"key":"algorithm","name":"Algorithm","short_name":"ALG","type":"enum","options":["Motion","Lanes","Grains","Cutups","Sample","Slices","Glitch","Weave","Wavesets","Prism","Morph","Texture","Formant","Stochastic","Pulsar","Table","Scanned","FM","Noise","Reson","Partials","Lowform","Bore"],"default":0},
 {"key":"scanned_excitation","name":"Excitation","short_name":"EXC","type":"enum","default":0,"options":["PLUCK","STRIKE","NOISE","SAMPLE"]},
 {"key":"scanned_pick","name":"Excitation Position","short_name":"PICK","type":"float","default":24,"min":1,"max":99,"step":0.1},
 {"key":"scanned_hit","name":"Initial Energy","short_name":"HIT","type":"float","default":80,"min":0,"max":100,"step":1},
@@ -1030,6 +1064,28 @@ constexpr const char kChainParams[] = R"json([
 {"key":"partials_divisor_14","name":"Subharmonic 14 Divider","short_name":"D14","type":"float","default":14,"min":1,"max":64,"step":0.01},
 {"key":"partials_divisor_15","name":"Subharmonic 15 Divider","short_name":"D15","type":"float","default":15,"min":1,"max":64,"step":0.01},
 {"key":"partials_divisor_16","name":"Subharmonic 16 Divider","short_name":"D16","type":"float","default":16,"min":1,"max":64,"step":0.01},
+{"key":"bore_reed","name":"Reed Stiffness","short_name":"REED","type":"float","default":48,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_tube","name":"Tube Brightness","short_name":"TUBE","type":"float","default":48,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_loss","name":"Bore Damping","short_name":"LOSS","type":"float","default":26,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_air","name":"Air Noise","short_name":"AIR","type":"float","default":18,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_bell","name":"Bell Closure","short_name":"BELL","type":"float","default":0,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_drive","name":"Breath Drive","short_name":"DRV","type":"float","default":45,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_glide","name":"Pitch Glide","short_name":"GLID","type":"float","default":12,"min":0,"max":240,"step":1,"unit":"ms"},
+{"key":"bore_width","name":"Radiation Width","short_name":"WID","type":"float","default":25,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_jet_mix","name":"Jet Mix","short_name":"JET","type":"float","default":0,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_spectral_mix","name":"Spectral Mix","short_name":"SPEC","type":"float","default":92,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_spectral_freeze","name":"Spectral Freeze","short_name":"FRZ","type":"float","default":100,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_spectral_blur","name":"Spectral Blur","short_name":"BLUR","type":"float","default":62,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_breath_bend","name":"Breath Bend","short_name":"BEND","type":"float","default":12,"min":-24,"max":24,"step":1,"unit":"st"},
+{"key":"bore_roll_depth","name":"Roll Depth","short_name":"ROLL","type":"float","default":75,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_elevation_depth","name":"Elevation Depth","short_name":"ELEV","type":"float","default":85,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_yaw_depth","name":"Yaw Depth","short_name":"YAW","type":"float","default":80,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_spectral_tilt","name":"Spectral Tilt","short_name":"TILT","type":"float","default":0,"min":-100,"max":100,"step":1,"unit":"%"},
+{"key":"bore_pitch_track","name":"Frozen Pitch Tracking","short_name":"TRAK","type":"float","default":25,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_partial_drift","name":"Partial Drift","short_name":"DRFT","type":"float","default":55,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_frozen_air","name":"Frozen Air","short_name":"HAZE","type":"float","default":40,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_memory_morph","name":"Yaw Memory Morph","short_name":"MORF","type":"float","default":85,"min":0,"max":100,"step":1,"unit":"%"},
+{"key":"bore_octave","name":"Bore Octave","short_name":"OCT","type":"int","default":0,"min":-2,"max":2,"step":1,"unit":"oct"},
 {"key":"lowform_body","name":"Lowform Body","short_name":"BODY","type":"enum","default":0,"options":["PRESS","SWARM","ACID","RAVE","THROAT","SYNC"]},
 {"key":"lowform_tune","name":"Lowform Transpose","short_name":"TUNE","type":"float","default":0,"min":-48,"max":48,"step":0.1,"unit":"st"},
 {"key":"lowform_width","name":"Lowform Stereo Width","short_name":"WID","type":"float","default":45,"min":0,"max":100,"step":1,"unit":"%"},
@@ -1960,6 +2016,7 @@ void applyLockedValue(Engine::Controls& controls, float& outputGain,
     if(index>=s3g_thru_noise::controlOffset&&index<s3g_thru_noise::controlOffset+s3g_thru_noise::fields){for(auto& p:controls.noise.patches)s3g_thru_noise::set(p,int(index)-s3g_thru_noise::controlOffset,value);return;}
     if(index>=s3g_thru_partials::controlOffset&&index<s3g_thru_partials::controlOffset+s3g_thru_partials::fields){for(auto& p:controls.partials.patches)s3g_thru_partials::set(p,int(index)-s3g_thru_partials::controlOffset,value);return;}
     if(index>=s3g_thru_reson::controlOffset&&index<s3g_thru_reson::controlOffset+s3g_thru_reson::fields){for(auto& p:controls.reson.patches)s3g_thru_reson::set(p,int(index)-s3g_thru_reson::controlOffset,value);return;}
+    if(index>=s3g_thru_bore::controlOffset&&index<s3g_thru_bore::controlOffset+s3g_thru_bore::fields){for(auto& p:controls.bore.patches)s3g_thru_bore::set(p,int(index)-s3g_thru_bore::controlOffset,value);return;}
     if(index>=s3g_thru_lowform::controlOffset&&index<s3g_thru_lowform::controlOffset+s3g_thru_lowform::fields){for(auto& p:controls.lowform.patches)s3g_thru_lowform::set(p,int(index)-s3g_thru_lowform::controlOffset,value);return;}
     if(index>=s3g_thru_scanned::controlOffset&&index<s3g_thru_scanned::controlOffset+s3g_thru_scanned::fields){for(auto& p:controls.scanned.patches)s3g_thru_scanned::set(p,int(index)-s3g_thru_scanned::controlOffset,value);return;}
     if(index>=s3g_thru_table::controlOffset&&index<s3g_thru_table::controlOffset+s3g_thru_table::fields) {
@@ -2234,6 +2291,7 @@ float lockedValue(const Engine::Controls& controls, float outputGain,
     if(index>=s3g_thru_noise::controlOffset&&index<s3g_thru_noise::controlOffset+s3g_thru_noise::fields)return controls.noise.patches[std::clamp(controls.tableEditor,0,3)].v[index-s3g_thru_noise::controlOffset];
     if(index>=s3g_thru_partials::controlOffset&&index<s3g_thru_partials::controlOffset+s3g_thru_partials::fields)return controls.partials.patches[std::clamp(controls.tableEditor,0,3)].v[index-s3g_thru_partials::controlOffset];
     if(index>=s3g_thru_reson::controlOffset&&index<s3g_thru_reson::controlOffset+s3g_thru_reson::fields)return controls.reson.patches[std::clamp(controls.tableEditor,0,3)].v[index-s3g_thru_reson::controlOffset];
+    if(index>=s3g_thru_bore::controlOffset&&index<s3g_thru_bore::controlOffset+s3g_thru_bore::fields)return controls.bore.patches[std::clamp(controls.tableEditor,0,3)].v[index-s3g_thru_bore::controlOffset];
     if(index>=s3g_thru_lowform::controlOffset&&index<s3g_thru_lowform::controlOffset+s3g_thru_lowform::fields)return controls.lowform.patches[std::clamp(controls.tableEditor,0,3)].v[index-s3g_thru_lowform::controlOffset];
     if(index>=s3g_thru_scanned::controlOffset&&index<s3g_thru_scanned::controlOffset+s3g_thru_scanned::fields)return controls.scanned.patches[std::clamp(controls.tableEditor,0,3)].v[index-s3g_thru_scanned::controlOffset];
     if(index>=s3g_thru_table::controlOffset&&index<s3g_thru_table::controlOffset+s3g_thru_table::fields)
@@ -2790,6 +2848,10 @@ struct PlaybackVoice {
     int midiInput=-1,midiChannel=-1;
     float midiGain=1;
     std::array<float,3> midiTarget {},midiValue {};
+    WindExpression windTarget=kNeutralWind,windValue=kNeutralWind;
+    s3g_thru_bore::Gesture boreTarget=s3g_thru_bore::neutral,boreValue=s3g_thru_bore::neutral;
+    float boreExcitation=0.f;
+    bool borePressureRelease=false;
     std::size_t variantLane = 0u;
     std::array<std::uint32_t, kLaneCount> regionRevisions {};
     std::uint32_t age = 0u;
@@ -3020,6 +3082,7 @@ struct ThruInstance : PlaybackEffectsState {
     bool sequenceClockPrimed=false;
     // Base lane phase belongs to RATE/Swing. Warp continuity is disposable.
     std::array<double,4> sequenceBeatOffsets{},sequenceWarpOffsets{};
+    s3g_thru_sequence::SharedWarp sequenceSharedWarp{};
     std::array<int,4> sequenceCursor{-1,-1,-1,-1};
     std::array<std::atomic<int>,4> sequencePublishedCursor{};
     std::array<std::uint64_t,4> sequenceEventCount{};
@@ -5308,6 +5371,8 @@ struct ThruInstance : PlaybackEffectsState {
     void beginVoiceAttack(PlaybackVoice& voice)
     {
         voice.panicRelease = false;
+        voice.boreExcitation=0.f;
+        voice.borePressureRelease=false;
         voice.envelope = clampValue(voice.envelope, 0.0f, 1.0f);
         voice.envelopeStageStart = voice.envelope;
         voice.envelopeStageFrames = 0u;
@@ -5327,6 +5392,27 @@ struct ThruInstance : PlaybackEffectsState {
         voice.envelopeStage = AmpEnvelopeStage::release;
     }
 
+    void serviceBoreEnvelope(PlaybackVoice& voice, const Engine::Controls& effective)
+    {
+        using s3g_thru_bore::breath;
+        if(!voice.held)return;
+        const bool bore=voice.bankAsset<0&&effective.algorithm==Engine::PlaybackAlgorithm::bore;
+        if(bore&&voice.boreTarget[breath]<=0.f) {
+            if(!voice.borePressureRelease) {
+                voice.borePressureRelease=true;
+                if(voice.boreExcitation>0.f)beginVoiceRelease(voice);
+                else voice.envelopeStage=AmpEnvelopeStage::idle;
+            }
+            return;
+        }
+        if(voice.borePressureRelease) {
+            if(bore&&voice.envelopeStage==AmpEnvelopeStage::idle&&voice.boreExcitation>0.f)
+                voice.engine.retrigger(false);
+            beginVoiceAttack(voice);
+        }
+        if(bore)voice.boreExcitation=effective.boreGesture[breath];
+    }
+
     void beginVoiceStealTransition(PlaybackVoice& voice)
     {
         // A second trigger can arrive while the first replacement is already
@@ -5337,7 +5423,7 @@ struct ThruInstance : PlaybackEffectsState {
         voice.materialTail = voice.material;
         if (voice.held && !voice.clipOwned && voice.material.legato) clearMaterialTouches();
         voice.stealPan=voice.panState;voice.stealTone=voiceToneAmount(voice);
-        voice.stealOutputGain = controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain;
+        voice.stealOutputGain = controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain*windOutputGain(voice);
         voice.stealFadeRemaining = voiceStealFadeFrames;
         voice.stealPending = true;
     }
@@ -5367,7 +5453,7 @@ struct ThruInstance : PlaybackEffectsState {
             return;
         }
 
-        voice.gainState = controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain;
+        voice.gainState = controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain*windOutputGain(voice);
         voice.panState=voicePanTarget(voice);voice.pressureToneState={};voice.pressureToneMix=0;voice.pressureToneCoefficient=1;
         voice.envelopeSustain = clampValue(
             (voice.clipOwned ? clipControls : controls).ampSustain,
@@ -5751,6 +5837,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(point.type==ClipPointType::noiseParameter)return point.sourcePad<16&&(point.parameter&255u)<s3g_thru_noise::fields?kClipNoiseOffset+point.sourcePad*s3g_thru_noise::fields+(point.parameter&255u):kClipCurveLaneCount;
         if(point.type==ClipPointType::partialsParameter)return point.sourcePad<16&&(point.parameter&255u)<s3g_thru_partials::fields?kClipPartialsOffset+point.sourcePad*s3g_thru_partials::fields+(point.parameter&255u):kClipCurveLaneCount;
         if(point.type==ClipPointType::resonParameter)return point.sourcePad<16&&(point.parameter&255u)<s3g_thru_reson::fields?kClipResonOffset+point.sourcePad*s3g_thru_reson::fields+(point.parameter&255u):kClipCurveLaneCount;
+        if(point.type==ClipPointType::boreParameter)return point.sourcePad<16&&(point.parameter&255u)<s3g_thru_bore::fields?kClipBoreOffset+point.sourcePad*s3g_thru_bore::fields+(point.parameter&255u):kClipCurveLaneCount;
         if(point.type==ClipPointType::lowformParameter)return point.sourcePad<16&&(point.parameter&255u)<s3g_thru_lowform::fields?kClipLowformOffset+point.sourcePad*s3g_thru_lowform::fields+(point.parameter&255u):kClipCurveLaneCount;
         if(point.type==ClipPointType::tableParameter)return point.sourcePad<16&&(point.parameter&255u)<s3g_thru_table::fields?kClipTableOffset+point.sourcePad*s3g_thru_table::fields+(point.parameter&255u):kClipCurveLaneCount;
         if(point.type==ClipPointType::sequenceLane) {
@@ -5764,7 +5851,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(point.type==ClipPointType::sequenceRecipe)return sequenceRecipeCurve(point.sourcePad,point.parameter&255u);
         if(point.type==ClipPointType::layersParameter)return (point.sourcePad<6u && (point.parameter&255u)<192u && point.sourcePad*192u+(point.parameter&255u)<LayerPatch::size)?kClipLayersOffset+point.sourcePad*192u+(point.parameter&255u):kClipCurveLaneCount;
         if(point.type==ClipPointType::layersBaseline)return kClipCurveLaneCount;
-        if(point.type==ClipPointType::midiExpression)return point.sourcePad<4u&&(point.parameter&255u)<4u?kClipMidiExpressionOffset+point.sourcePad*4u+(point.parameter&255u):kClipCurveLaneCount;
+        if(point.type==ClipPointType::midiExpression)return midiExpressionLane(point.sourcePad,point.parameter&255u);
         if(point.type==ClipPointType::notePressure)return point.sourcePad<4u&&(point.parameter&255u)<128u?kClipNotePressureOffset+point.sourcePad*128u+(point.parameter&255u):kClipCurveLaneCount;
         if (point.type == ClipPointType::partParameter) {
             const std::size_t p=point.parameter&255u;
@@ -5918,6 +6005,7 @@ struct ThruInstance : PlaybackEffectsState {
 #include "thru_partials.inc"
 #include "thru_reson.inc"
 #include "thru_lowform.inc"
+#include "thru_bore.inc"
 #include "thru_control_lfo.inc"
 
     void captureClipNoteOn(int note, int velocity, int sourcePad, int owner = -1,
@@ -6003,6 +6091,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(type==ClipPointType::noiseParameter){curveLane=sourcePad>=0&&sourcePad<16&&parameter<s3g_thru_noise::fields?kClipNoiseOffset+sourcePad*s3g_thru_noise::fields+parameter:kClipCurveLaneCount;}
         if(type==ClipPointType::partialsParameter){curveLane=sourcePad>=0&&sourcePad<16&&parameter<s3g_thru_partials::fields?kClipPartialsOffset+sourcePad*s3g_thru_partials::fields+parameter:kClipCurveLaneCount;}
         if(type==ClipPointType::resonParameter){curveLane=sourcePad>=0&&sourcePad<16&&parameter<s3g_thru_reson::fields?kClipResonOffset+sourcePad*s3g_thru_reson::fields+parameter:kClipCurveLaneCount;}
+        if(type==ClipPointType::boreParameter){curveLane=sourcePad>=0&&sourcePad<16&&parameter<s3g_thru_bore::fields?kClipBoreOffset+sourcePad*s3g_thru_bore::fields+parameter:kClipCurveLaneCount;}
         if(type==ClipPointType::lowformParameter){curveLane=sourcePad>=0&&sourcePad<16&&parameter<s3g_thru_lowform::fields?kClipLowformOffset+sourcePad*s3g_thru_lowform::fields+parameter:kClipCurveLaneCount;}
         else if(type==ClipPointType::tableParameter){curveLane=sourcePad>=0&&sourcePad<16&&parameter<s3g_thru_table::fields?kClipTableOffset+sourcePad*s3g_thru_table::fields+parameter:kClipCurveLaneCount;}
         else if(type==ClipPointType::pooledLfo){curveLane=sourcePad>=0&&sourcePad<8&&parameter<11?kClipPooledLfoOffset+sourcePad*11+parameter:kClipCurveLaneCount;}
@@ -6012,7 +6101,7 @@ struct ThruInstance : PlaybackEffectsState {
             :kClipCurveLaneCount;}
         else if(type==ClipPointType::sequenceRecipe){curveLane=sequenceRecipeCurve(sourcePad,int(parameter));}
         else if(type==ClipPointType::layersParameter){const auto index=sourcePad>=0?static_cast<std::size_t>(sourcePad)*192u+parameter:LayerPatch::size;curveLane=index<LayerPatch::size?kClipLayersOffset+index:kClipCurveLaneCount;}
-        else if(type==ClipPointType::midiExpression) {curveLane=sourcePad>=0&&sourcePad<4&&parameter<4u?kClipMidiExpressionOffset+sourcePad*4u+parameter:kClipCurveLaneCount;}
+        else if(type==ClipPointType::midiExpression) {curveLane=midiExpressionLane(sourcePad,int(parameter));}
         else if(type==ClipPointType::notePressure) {curveLane=sourcePad>=0&&sourcePad<4&&parameter<128u?kClipNotePressureOffset+sourcePad*128u+parameter:kClipCurveLaneCount;}
         else if(type==ClipPointType::stackPath) {
             curveLane=sourcePad>=0 && sourcePad<5 && parameter<50u ? kClipStackPathOffset+static_cast<std::size_t>(sourcePad)*50u+parameter : kClipCurveLaneCount;
@@ -6074,7 +6163,7 @@ struct ThruInstance : PlaybackEffectsState {
             ClipPoint& previous = clip->clipPoints[
                 static_cast<std::size_t>(previousIndex)];
             if((type==ClipPointType::pressure||type==ClipPointType::notePressure||type==ClipPointType::midiExpression)&&time==previous.timeMs){previous.value=value;return;}
-            if((type==ClipPointType::sourceParameter||type==ClipPointType::layersParameter||type==ClipPointType::tableParameter||type==ClipPointType::scannedParameter||type==ClipPointType::fmParameter||type==ClipPointType::noiseParameter||type==ClipPointType::resonParameter||type==ClipPointType::resonDensity||type==ClipPointType::lowformParameter||type==ClipPointType::partialsParameter)&&time==previous.timeMs){previous.value=value;return;}
+            if((type==ClipPointType::sourceParameter||type==ClipPointType::layersParameter||type==ClipPointType::tableParameter||type==ClipPointType::scannedParameter||type==ClipPointType::fmParameter||type==ClipPointType::noiseParameter||type==ClipPointType::resonParameter||type==ClipPointType::resonDensity||type==ClipPointType::lowformParameter||type==ClipPointType::boreParameter||type==ClipPointType::pooledLfo)&&time==previous.timeMs){previous.value=value;return;}
             if(formantEdge && !forceEdge && time>=previous.timeMs && value==previous.value)return;
             if(formantEdge && time==previous.timeMs){previous.value=value;return;}
             if (!formantEdge && !(forceEdge&&type==ClipPointType::timing) && time >= previous.timeMs
@@ -6317,13 +6406,15 @@ struct ThruInstance : PlaybackEffectsState {
         if(mode==2 && mono && mono->held) {
             mono->note=note;mono->sourcePad=sourcePad;mono->velocity=velocity;mono->age=noteClock;
             mono->sliceCached=false;
-            if(sourcePad>=0){mono->midiExternal=false;mono->midiGain=1;mono->midiTarget={};}
+            if(sourcePad>=0){mono->midiExternal=false;mono->midiGain=1;mono->midiTarget={};mono->windTarget=kNeutralWind;mono->boreTarget=s3g_thru_bore::neutral;}
             captureClipNoteOn(note,velocity,sourcePad);updateActiveNote();return;
         }
         PlaybackVoice& voice = mono?*mono:allocateVoice(note, sourcePad);
         const bool reusingActiveVoice = voice.active;
         if (reusingActiveVoice) beginVoiceStealTransition(voice);
         voice.midiExternal=false;voice.midiGain=1;voice.midiTarget={};voice.midiValue={};
+        voice.windTarget=voice.windValue=kNeutralWind;
+        voice.boreTarget=voice.boreValue=s3g_thru_bore::neutral;
         voice.sequence={};voice.sliceCached=false;voice.sliceAudition=false;
         if ((!mode || material) && voice.active && !voice.clipOwned
             && (voice.note != note || voice.sourcePad != sourcePad)) {
@@ -6401,7 +6492,8 @@ struct ThruInstance : PlaybackEffectsState {
                 if(prior) {
                     voice.sliceCached=false;
                     voice.note=prior->note;voice.sourcePad=prior->pad;voice.velocity=prior->velocity;
-                    const auto expression=voice.midiValue;initializeMidiVoice(voice);voice.midiValue=expression;
+                    const auto expression=voice.midiValue;const auto wind=voice.windValue;const auto bore=voice.boreValue;
+                    initializeMidiVoice(voice);voice.midiValue=expression;voice.windValue=wind;voice.boreValue=bore;
                     if(settingsForPart(owner).voiceMode==1){beginVoiceStealTransition(voice);}
                 } else {voice.held = false;
                     if(voice.bankAsset<0 || bankSlots[voice.bankSlot].play==0)beginVoiceRelease(voice);
@@ -7067,6 +7159,11 @@ struct ThruInstance : PlaybackEffectsState {
         if(voice.assignedAlgorithm>=0&&!sequenceMode())effective.algorithm=static_cast<Engine::PlaybackAlgorithm>(voice.assignedAlgorithm);
         effective.tableEditor=tableEditLane(voice.part);
         effective.scannedPressure=std::max(voice.pressureTarget,voice.midiValue[2]);
+        effective.boreGesture=voice.boreValue;
+        // The amp envelope fades the last voiced excitation when the key
+        // or breath gate closes. CC 2 still reports the live breath level.
+        if(!voice.held||voice.boreTarget[s3g_thru_bore::breath]<=0.f)
+            effective.boreGesture[s3g_thru_bore::breath]=voice.boreExcitation;
         applyControlLfoVoice(effective,voice);
         if(voice.sequence.active)applySequenceVoiceSound(effective,voice.sequence.soundLocks,voice.part);
         if(Engine::sourceFree(effective.algorithm)){
@@ -7117,6 +7214,7 @@ struct ThruInstance : PlaybackEffectsState {
         effective.cutTempoBpm = playbackTempoBpm();
         effective.cutSwing = tempoSwing;
         effective.timingWarp=sequenceWarpMap();
+        effective.timingWarpBeats=sequenceSharedWarp.period;
         effective.cutVoiceIndex = static_cast<float>(voice.sourcePad >= 0
             ? localPad(voice.sourcePad) : std::max(0, voice.note - owner.root));
         effective.sampleLane = static_cast<float>(voice.variantLane);
@@ -7125,9 +7223,10 @@ struct ThruInstance : PlaybackEffectsState {
         effective.lanePhaseOffset = effective.algorithm == Engine::PlaybackAlgorithm::cutups
             ? ((owner.pressure==1||owner.pressure==4) ? voice.cutLanePressure*owner.engines.pressureDepth : 0.0f)
             : voiceLanePhaseOffset(voice);
+        const float stackExpression=voice.midiValue[1]+(effective.algorithm==Engine::PlaybackAlgorithm::bore?0.f:voice.windValue[windStack]);
         effective.lanePhaseOffset=effective.algorithm==Engine::PlaybackAlgorithm::cutups
-            ?clampValue(effective.lanePhaseOffset+voice.midiValue[1],0.f,1.f)
-            :effective.lanePhaseOffset+voice.midiValue[1];
+            ?clampValue(effective.lanePhaseOffset+stackExpression,0.f,1.f)
+            :effective.lanePhaseOffset+stackExpression;
         if(voice.entryVariation.stack!=0) {
             const float phase=effective.lanePhaseOffset+voice.entryVariation.stack;
             effective.lanePhaseOffset=effective.algorithm==Engine::PlaybackAlgorithm::cutups?clampValue(phase,0.0f,1.0f):phase-std::floor(phase);
@@ -7143,7 +7242,8 @@ struct ThruInstance : PlaybackEffectsState {
                 && voice.liveStackPhaseValid
             ? voice.liveStackPhase : voice.recordedStackPhase;
         if(voice.pressureBrakeHeld&&!effective.lanePhaseOverride) {effective.laneScanPaused=true;effective.lanePhaseOverride=true;effective.lanePhaseOverrideValue=voice.pressureBrakePhase;}
-        applyVoiceCharacter(effective,std::max(voice.pressureState,voice.midiValue[2]));
+        applyVoiceCharacter(effective,std::max({voice.pressureState,voice.midiValue[2],effective.algorithm==Engine::PlaybackAlgorithm::bore?0.f:voice.windValue[windCharacter]}));
+        applyWindSynthColor(effective,voice.windValue[windCharacter]);
         applyPerformanceLane(effective,voice.part);
         effective.glitchBufferLocked = owner.glitchHold != 0;
         effective.stochasticListenTarget = effective.algorithm == Engine::PlaybackAlgorithm::stochastic
@@ -7319,7 +7419,8 @@ struct ThruInstance : PlaybackEffectsState {
             mono->sliceCached=false;
             mono->note=event.note;mono->sourcePad=event.sourcePad<32?event.sourcePad:-1;
             mono->velocity=event.velocity;mono->clipNoteIndex=static_cast<int>(noteIndex);mono->age=noteClock;
-            const auto values=mono->midiValue;initializeMidiVoice(*mono,&clip,event.startMs);mono->midiValue=values;return;
+            const auto values=mono->midiValue;const auto wind=mono->windValue;const auto bore=mono->boreValue;
+            initializeMidiVoice(*mono,&clip,event.startMs);mono->midiValue=values;mono->windValue=wind;mono->boreValue=bore;return;
         }
         PlaybackVoice& voice = mono?*mono:allocateClipVoice(owner);
         const bool reusingActiveVoice = voice.active;
@@ -7448,7 +7549,8 @@ struct ThruInstance : PlaybackEffectsState {
                 }
                 if(settings.voiceMode==1)voice.pulsarSeed=recordedPulsarSeed(*clip,key,voice.part,pulsarClipCycle);
                 voice.sourcePad=key.sourcePad<32?key.sourcePad:-1;voice.velocity=key.velocity;voice.clipNoteIndex=prior;
-                const auto values=voice.midiValue;initializeMidiVoice(voice,clip,clipPositionMs);voice.midiValue=values;
+                const auto values=voice.midiValue;const auto wind=voice.windValue;const auto bore=voice.boreValue;
+                initializeMidiVoice(voice,clip,clipPositionMs);voice.midiValue=values;voice.windValue=wind;voice.boreValue=bore;
             } else {
                 voice.held = false;
                 if(voice.bankAsset<0 || bankSlots[voice.bankSlot].play==0)beginVoiceRelease(voice);
@@ -7549,9 +7651,33 @@ struct ThruInstance : PlaybackEffectsState {
                                 position,false,algorithm))
                 applyLockedValue(splitClipControls[part],clipOutputGain,parameter,algorithm);
         }
-        for (std::size_t lane = 0u; lane < kClipTimingOffset; ++lane) {
-            if(clip.clipPointCounts[lane]==0 || composerTouched.test(lane))continue;
+        for (std::size_t lane = 0u; lane < kClipCurveLaneCount; ++lane) {
+            if(lane==kClipTimingOffset||clip.clipPointCounts[lane]==0||composerTouched.test(lane))continue;
             float value = 0.0f;
+            if(lane>=kClipBoreOffset) {
+                const auto group=(lane-kClipBoreOffset)/s3g_thru_bore::fields,field=(lane-kClipBoreOffset)%s3g_thru_bore::fields;
+                if((splitEnabled||group/4==0)&&!boreOverrides.test(lane-kClipBoreOffset)&&sampleClipCurve(clip,lane,position,!s3g_thru_bore::discrete(int(field)),value))
+                    s3g_thru_bore::set((splitEnabled?splitClipControls[group/4]:clipControls).bore.patches[group%4],int(field),value);
+                continue;
+            }
+            if(lane>=kClipBoreExpressionOffset) {
+                const auto offset=lane-kClipBoreExpressionOffset;
+                const int part=int(offset/s3g_thru_bore::gestureFields),field=int(offset%s3g_thru_bore::gestureFields);
+                if(windModeAllows(part)&&sampleClipCurve(clip,lane,position,true,value))
+                    for(auto& voice:voices)
+                        if(voice.active&&voice.held&&voice.clipOwned&&voice.midiExternal&&voice.part==part)
+                            voice.boreTarget[field]=value;
+                continue;
+            }
+            if(lane>=kClipWindOffset){
+                const int part=int((lane-kClipWindOffset)/windFieldCount);
+                const int field=int((lane-kClipWindOffset)%windFieldCount);
+                if(windModeAllows(part)&&sampleClipCurve(clip,lane,position,field!=windSmooth,value))
+                    for(auto& voice:voices)
+                        if(voice.active&&voice.held&&voice.clipOwned&&voice.midiExternal&&voice.part==part)
+                            voice.windTarget[field]=value;
+                continue;
+            }
             if(lane>=kClipSourceOffset){
                 const auto part=(lane-kClipSourceOffset)/s3g_thru_source::fields,field=(lane-kClipSourceOffset)%s3g_thru_source::fields;
                 if((splitEnabled||part==0)&&!sourceMotionOverrides.test(part*s3g_thru_source::fields+field)&&sampleClipCurve(clip,lane,position,!s3g_thru_source::discrete(int(field)),value))
@@ -7753,7 +7879,7 @@ struct ThruInstance : PlaybackEffectsState {
             releaseClipVoices();
         } else if (!clipPlaying) {
             clipPlaying = true;
-            if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
+            if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
             clipNeedsStart = true;
         }
         clipOpenNoteIndices.fill(-1);
@@ -7883,7 +8009,7 @@ struct ThruInstance : PlaybackEffectsState {
         }
         clip->occupied = true;
         clipRecording = false;
-        layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();
+        layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();
         sequenceOverrides={};sequenceRecipeOverrides={};
         clipFinishPending = false;
         clipPlaying = true;
@@ -7891,7 +8017,7 @@ struct ThruInstance : PlaybackEffectsState {
             clipPositionMs = 0.0;
             clipAbsolutePositionMs = 0.0;
             pulsarClipCycle = 0;
-            if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
+            if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
             clipNeedsStart = true;
         }
         markPersistentStateDirty();
@@ -7969,7 +8095,7 @@ struct ThruInstance : PlaybackEffectsState {
         }
         releaseClipRolls();
         for(auto& values:performanceRecorded)values.fill(0);
-        layersRecorded=layersLive;layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();
+        layersRecorded=layersLive;layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();
         sequenceOverrides={};sequenceRecipeOverrides={};
         sequencePlayback=sequenceLive;invalidateSequenceRecipePlayback();syncSequenceRatePhases();
         if(sequenceMode()){
@@ -8114,7 +8240,7 @@ struct ThruInstance : PlaybackEffectsState {
                 clipPositionMs = 0.0;
                 clipAbsolutePositionMs = 0.0;
                 pulsarClipCycle = 0;
-                if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
+                if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
                 clipNeedsStart = true;
             }
             return;
@@ -8206,7 +8332,7 @@ struct ThruInstance : PlaybackEffectsState {
             clipPositionMs = 0.0;
             clipAbsolutePositionMs = 0.0;
             pulsarClipCycle = 0;
-            if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
+            if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
             clipNeedsStart = true;
             return;
         }
@@ -8226,7 +8352,7 @@ struct ThruInstance : PlaybackEffectsState {
         clipPositionMs = 0.0;
         clipAbsolutePositionMs = 0.0;
         pulsarClipCycle = 0;
-        if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
+        if(!clipRecording){layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();}
         clipNeedsStart = true;
         if(chainLaunchBank>=0){prepareChainLaunch();return;}
         if (chainEnabled) {
@@ -8283,7 +8409,7 @@ struct ThruInstance : PlaybackEffectsState {
     bool workingClipHasContent() const
     {
         const ClipSlot* clip = activeClipSlot();
-        bool synth=listUsesAlgorithm(int(Engine::PlaybackAlgorithm::table))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::scanned))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::fm))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::noise))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::reson))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::lowform))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::partials));
+        bool synth=listUsesAlgorithm(int(Engine::PlaybackAlgorithm::table))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::scanned))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::fm))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::noise))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::reson))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::lowform))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::bore))||listUsesAlgorithm(int(Engine::PlaybackAlgorithm::partials));
         for(int part=0;part<(splitEnabled?partCount():1);++part)
             synth|=Engine::sourceFree(liveControlsForPart(part).algorithm);
         for(int part=0;part<(splitEnabled?partCount():1);++part)synth|=liveControlsForPart(part).sourceMotion.v[8]!=0;
@@ -8463,7 +8589,7 @@ struct ThruInstance : PlaybackEffectsState {
         restoreSplitClip(target);
         resetControlLfos(freshSequence);
         if(freshSequence)resetSequenceClock();else invalidateSequenceRecipePlayback();
-        layersLive=layersRecorded=target.layers;layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();clearLayersTouches();if(layersLive.active)layersRack.prime(layersLive);
+        layersLive=layersRecorded=target.layers;layersOverrides.reset();tableOverrides.reset();scannedOverrides.reset();fmOverrides.reset();noiseOverrides.reset();resonOverrides.reset();resonDensityOverrides.reset();lowformOverrides.reset();boreOverrides.reset();partialsOverrides.reset();sourceMotionOverrides.reset();clearLayersTouches();if(layersLive.active)layersRack.prime(layersLive);
         if((previousSplit!=splitEnabled||previousShared!=sharedDual||previousQuad!=quadMode) && voices[0].engine.prepared())refreshPlaybackVoices();
         clipControls = controls;
         clipOutputGain = outputGain;
@@ -9906,6 +10032,15 @@ struct ThruInstance : PlaybackEffectsState {
                     ? voice.stealControls
                     : effectiveControls(voice,splitEnabled ? partSnapshots[static_cast<std::size_t>(voice.part)] : liveControlSnapshot,
                         splitEnabled ? splitClipControls[static_cast<std::size_t>(voice.part)] : clipControlSnapshot);
+                if(!stealingVoice&&voice.active
+                    &&(effective.algorithm==Engine::PlaybackAlgorithm::bore||voice.borePressureRelease)) {
+                    serviceBoreEnvelope(voice,effective);
+                    if(voice.held&&voice.borePressureRelease&&voice.envelopeStage==AmpEnvelopeStage::idle) {
+                        voice.engine.advanceSilentLaneTransition(count);
+                        voice.stochasticListenLevel=0.f;
+                        continue;
+                    }
+                }
                 auto& material = stealingVoice ? voice.materialTail : voice.material;
                 const bool materialReady = attachMaterialSource(material, effective, !stealingVoice && voice.held);
                 if (!stealingVoice && material.lane < 0) prepareSliceVoice(voice,effective);
@@ -9938,7 +10073,7 @@ struct ThruInstance : PlaybackEffectsState {
                 }
                 const float voiceGain = stealingVoice
                     ? voice.stealOutputGain
-                    : controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain;
+                    : controlLfoOutputGain(voice.part,voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain*windOutputGain(voice);
                 const float panTarget=stealingVoice?voice.stealPan:voicePanTarget(voice);
                 const float tone=stealingVoice?voice.stealTone:voiceToneAmount(voice);
                 const float toneCoefficient=tone>0?1-std::exp(-6.28318530718f*(20000.f*std::pow(.04f,tone))/sampleRate):1;
@@ -9980,7 +10115,7 @@ struct ThruInstance : PlaybackEffectsState {
                     auto& listenBus = stochasticListenBus[voice.part];
                     listenBus[0][frame] += listenLeft;listenBus[1][frame] += listenRight;
                     listenEnergy += .5f * (listenLeft*listenLeft + listenRight*listenRight);
-                    if(effective.algorithm==Engine::PlaybackAlgorithm::table||effective.algorithm==Engine::PlaybackAlgorithm::fm||effective.algorithm==Engine::PlaybackAlgorithm::noise||effective.algorithm==Engine::PlaybackAlgorithm::reson||effective.algorithm==Engine::PlaybackAlgorithm::lowform||effective.algorithm==Engine::PlaybackAlgorithm::partials)for(int lane=0;lane<4;++lane)
+                    if(effective.algorithm==Engine::PlaybackAlgorithm::table||effective.algorithm==Engine::PlaybackAlgorithm::fm||effective.algorithm==Engine::PlaybackAlgorithm::noise||effective.algorithm==Engine::PlaybackAlgorithm::reson||effective.algorithm==Engine::PlaybackAlgorithm::lowform||effective.algorithm==Engine::PlaybackAlgorithm::partials||effective.algorithm==Engine::PlaybackAlgorithm::bore)for(int lane=0;lane<4;++lane)
                         tableScopeBus[voice.part][lane][frame]+=voice.engine.tableScopeSample(lane,frame)*audibleEnvelope*voice.gainState;
                     target[0u][frame] += left * audibleEnvelope * voice.gainState;
                     target[1u][frame] += right * audibleEnvelope * voice.gainState;
@@ -10429,7 +10564,7 @@ struct ThruInstance : PlaybackEffectsState {
             }
         }
         ok = ok && writeSplitExtension(file,savedClips) && writeStackPaths(file,savedClips) && writeChainBanks(file,savedBanks,savedBank) && writeChainPlaybackState(file,snapshot?snapshot->chainPlayBank:chainPlayBank) && writeNewEngineParameters(file,savedClips) && writeVoiceEngineExtension(file,savedClips) && writeVoicePlayExtension(file,savedClips) && writeStochasticParameters(file,savedClips) && writePulsarParameters(file,savedClips) && writePriorityParameters(file,savedClips) && writeBankExtension(file,savedClips) && writeBankPadExtension(file,savedClips) && writeSliceExtension(file,savedClips) && writeLayersExtension(file,savedClips) && writeSequenceExtension(file,savedClips) && writeSequenceMixExtension(file,savedClips) && writeSequenceCycleExtension(file,savedClips) && writeSplitLanePreferences(file,savedClips) && writePulsarSeeds(file,savedClips) && writeSequenceTypes(file,savedClips) && writeSequenceDirections(file,savedClips) && writeSequenceShifts(file,savedClips) && writeSequencePaths(file,savedClips) && writeControlLfos(file,savedClips) && writePooledLfos(file,savedClips) && writeLfoAutoExtension(file,savedClips) && writeTableExtension(file,savedClips) && writeSequenceSoundLocks(file,savedClips) && writeScannedExtension(file,savedClips) && writeScannedHitExtension(file,savedClips) && writeScannedAmpExtension(file,savedClips) && writeFmExtension(file,savedClips) && writeFmExtraExtension(file,savedClips) && writeNoiseExtension(file,savedClips) && writeResonExtension(file,savedClips) && writePartialsExtension(file,savedClips) && writeLowformExtension(file,savedClips) && writeResonDensityExtension(file,savedClips);
-        if(ok)ok=writeTouchExtension(file,savedClips)&&writeSourcePrograms(file,savedClips)&&writeEventRegionParameters(file,savedClips)&&writeTimingWarps(file,savedClips)&&writeMaterialModes(file,savedClips)&&writeMaterialSettings(file,savedClips)&&writeMaterialPrograms(file,savedClips);
+        if(ok)ok=writeTouchExtension(file,savedClips)&&writeSourcePrograms(file,savedClips)&&writeEventRegionParameters(file,savedClips)&&writeTimingWarps(file,savedClips)&&writeMaterialModes(file,savedClips)&&writeMaterialSettings(file,savedClips)&&writeMaterialPrograms(file,savedClips)&&writeBorePrograms(file,savedClips);
         const bool closed = std::fclose(file) == 0;
         ok = ok && closed && appendFileChecksum(temporary.data());
         if (!ok || (!stageOnly && !replaceFileWithBackup(temporary.data(), path.data()))) {
@@ -10655,7 +10790,7 @@ struct ThruInstance : PlaybackEffectsState {
                         && readU32(file, velocity)
                         && readU32(file, sourcePad)
                         && (version < 2u || readU32(file, take))
-                        && (take & 255u) < std::max(1u,takeCount) && (version<14u?take<256u:version<24u?(take>>8u)<=(version>=15u?4u:2u):((take>>8u)&255u)<=4u&&((take>>16u)&255u)<=8u&&(take>>24u)<=(version>=60u?22u:version>=59u?21u:version>=58u?20u:version>=57u?19u:version>=55u?18u:version>=52u?17u:version>=50u?16u:version>=29u?15u:version>=26u?14u:13u)&&(!((take>>16u)&255u)||(take>>24u)));
+                        && (take & 255u) < std::max(1u,takeCount) && (version<14u?take<256u:version<24u?(take>>8u)<=(version>=15u?4u:2u):((take>>8u)&255u)<=4u&&((take>>16u)&255u)<=8u&&(take>>24u)<=(version>=75u?23u:version>=60u?22u:version>=59u?21u:version>=58u?20u:version>=57u?19u:version>=55u?18u:version>=52u?17u:version>=50u?16u:version>=29u?15u:version>=26u?14u:13u)&&(!((take>>16u)&255u)||(take>>24u)));
                     if (clip.clipDurationMs != 0u) {
                         note.startMs %= clip.clipDurationMs;
                     }
@@ -10694,13 +10829,16 @@ struct ThruInstance : PlaybackEffectsState {
                         && (version < 2u || readU32(file, take))
                         && parameter < kLockParameterCount
                         && type <= static_cast<std::uint32_t>(
-                            version>=66u?ClipPointType::timing:version>=63u?ClipPointType::sourceParameter:version>=61u?ClipPointType::resonDensity:version>=60u?ClipPointType::lowformParameter:version>=59u?ClipPointType::partialsParameter:version>=58u?ClipPointType::resonParameter:version>=57u?ClipPointType::noiseParameter:version>=55u?ClipPointType::fmParameter:version>=52u?ClipPointType::scannedParameter:version>=50u?ClipPointType::tableParameter:version>=48u?ClipPointType::pooledLfo:version>=47u?ClipPointType::controlLfo:version>=44u?ClipPointType::sequenceRecipe:version>=38u?ClipPointType::sequenceLane:version>=37u?ClipPointType::layersBaseline:version>=35u?ClipPointType::midiExpression:version>=25u?ClipPointType::notePressure:version>=17u?ClipPointType::stackPath:version>=16u?ClipPointType::performance:ClipPointType::partHold)
+                            version>=75u?ClipPointType::boreParameter:version>=66u?ClipPointType::timing:version>=63u?ClipPointType::sourceParameter:version>=61u?ClipPointType::resonDensity:version>=60u?ClipPointType::lowformParameter:version>=59u?ClipPointType::partialsParameter:version>=58u?ClipPointType::resonParameter:version>=57u?ClipPointType::noiseParameter:version>=55u?ClipPointType::fmParameter:version>=52u?ClipPointType::scannedParameter:version>=50u?ClipPointType::tableParameter:version>=48u?ClipPointType::pooledLfo:version>=47u?ClipPointType::controlLfo:version>=44u?ClipPointType::sequenceRecipe:version>=38u?ClipPointType::sequenceLane:version>=37u?ClipPointType::layersBaseline:version>=35u?ClipPointType::midiExpression:version>=25u?ClipPointType::notePressure:version>=17u?ClipPointType::stackPath:version>=16u?ClipPointType::performance:ClipPointType::partHold)
+                        && (type!=static_cast<std::uint32_t>(ClipPointType::boreParameter)||(sourcePad<16u&&parameter<std::uint32_t(boreFieldsForClipVersion(version))&&point.value>=s3g_thru_bore::low[parameter]&&point.value<=s3g_thru_bore::high[parameter]&&(!s3g_thru_bore::discrete(int(parameter))||point.value==std::floor(point.value))))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::timing)||(sourcePad==0u&&parameter==0u&&std::isfinite(point.value)&&point.value>=1&&point.value<=999))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::sourceParameter)||(sourcePad<4u&&parameter<std::uint32_t(s3g_thru_source::fields)&&point.value>=s3g_thru_source::low[parameter]&&point.value<=s3g_thru_source::high[parameter]&&(!s3g_thru_source::discrete(int(parameter))||point.value==std::floor(point.value))))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::resonDensity)||(sourcePad<4u&&parameter==0u&&std::isfinite(point.value)&&point.value>=0&&point.value<=100))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::pooledLfo)||(sourcePad<8u&&parameter<11u&&validPooledLfoPoint(parameter,point.value)))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::controlLfo)||(sourcePad<4u&&parameter<18u&&validControlLfoPoint(parameter,point.value)))
-                        && (type<static_cast<std::uint32_t>(ClipPointType::layersParameter)||type==static_cast<std::uint32_t>(ClipPointType::controlLfo)||type==static_cast<std::uint32_t>(ClipPointType::pooledLfo)||type==static_cast<std::uint32_t>(ClipPointType::tableParameter)||type==static_cast<std::uint32_t>(ClipPointType::scannedParameter)||type==static_cast<std::uint32_t>(ClipPointType::fmParameter)||(sourcePad<6u && parameter<192u && sourcePad*192u+parameter<LayerPatch::size))
+                        && ((type!=static_cast<std::uint32_t>(ClipPointType::layersParameter)
+                             && type!=static_cast<std::uint32_t>(ClipPointType::layersBaseline))
+                            || (sourcePad<6u&&parameter<192u&&sourcePad*192u+parameter<LayerPatch::size))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::sequenceLane)||(sourcePad<4u&&parameter<(version>=46u?12u:version>=44u?11u:10u)&&std::isfinite(point.value)&&(parameter!=10u||(point.value>=0&&point.value<=4&&std::floor(point.value)==point.value))&&(parameter!=11u||(point.value>=0&&point.value<=2&&std::floor(point.value)==point.value))))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::sequenceRecipe)||(sourcePad<4u&&parameter>=1u&&parameter<=(version>=45u?21u:20u)&&validSequenceRecipePoint(parameter,point.value)))
                         && (type!=static_cast<std::uint32_t>(ClipPointType::fmParameter)||(sourcePad<16u&&parameter<std::uint32_t(version>=56u?s3g_thru_fm::fields:s3g_thru_fm::legacyFields)&&point.value>=s3g_thru_fm::low[parameter]&&point.value<=s3g_thru_fm::high[parameter]&&(!s3g_thru_fm::discrete(int(parameter))||point.value==std::floor(point.value))))
@@ -10712,7 +10850,7 @@ struct ThruInstance : PlaybackEffectsState {
                         && (type!=static_cast<std::uint32_t>(ClipPointType::tableParameter)||(sourcePad<16u&&parameter<s3g_thru_table::fields&&point.value>=s3g_thru_table::low[parameter]&&point.value<=s3g_thru_table::high[parameter]&&(!s3g_thru_table::discrete(int(parameter))||point.value==std::floor(point.value))))
                         && take < std::max(1u, takeCount)
                         && (type!=static_cast<std::uint32_t>(ClipPointType::notePressure)||(sourcePad<4u&&parameter<128u&&point.value>=0&&point.value<=1))
-                        && (type!=static_cast<std::uint32_t>(ClipPointType::midiExpression)||(sourcePad<4u&&parameter<4u&&point.value>=(parameter==0?-24.f:0.f)&&point.value<=(parameter==0?24.f:1.f)));
+                        && (type!=static_cast<std::uint32_t>(ClipPointType::midiExpression)||(sourcePad<4u&&parameter<std::uint32_t(version>=75u?kAllMidiExpressionFields:version>=74u?kBoreExpressionStart:kMidiExpressionFields)&&point.value>=(parameter==0?-24.f:0.f)&&point.value<=(parameter==0?24.f:1.f)));
                     if (clip.clipDurationMs != 0u) {
                         point.timeMs %= clip.clipDurationMs;
                     }
@@ -10778,13 +10916,14 @@ struct ThruInstance : PlaybackEffectsState {
         if(ok&&version>=59u)ok=readPartialsExtension(file,*loadedClips);
         if(ok&&version>=60u)ok=readLowformExtension(file,*loadedClips);
         if(ok&&version>=61u)ok=readResonDensityExtension(file,*loadedClips);
-        if(ok&&version>=62u)ok=readTouchExtension(file,*loadedClips);
+        if(ok&&version>=62u)ok=readTouchExtension(file,*loadedClips,version);
         if(ok&&version>=63u)ok=readSourcePrograms(file,*loadedClips);
         if(ok&&version>=64u)ok=readEventRegionParameters(file,*loadedClips);
         if(ok&&version>=67u)ok=readTimingWarps(file,*loadedClips);
         if(ok&&version>=68u)ok=readMaterialModes(file,*loadedClips);
         if(ok&&version>=69u)ok=readMaterialSettings(file,*loadedClips);
         if(ok&&version>=71u)ok=readMaterialPrograms(file,*loadedClips,version);
+        if(ok&&version>=75u)ok=readBorePrograms(file,*loadedClips,version);
         // A legacy automatic policy preserves 1 ms for Transients and zero
         // for Equal independently, including shared lanes used by both parts.
         const bool atEnd = ok && std::ftell(file) == payloadSize;
@@ -11260,6 +11399,9 @@ struct ThruInstance : PlaybackEffectsState {
         if(jsonNumber(json,"midi_velocity_depth",value))midiVelocityDepth=clampValue(value*.01f,0.f,1.f);
         if(jsonNumber(json,"midi_sync_source",value))midiSyncSource=clampValue(static_cast<int>(value),0,1);
         if(jsonNumber(json,"midi_sync_transport",value))midiSyncTransport=clampValue(static_cast<int>(value),0,1);
+        windInput={};
+        for(int field=0;field<WindInputSettings::count;++field)
+            if(jsonNumber(json,WindInputSettings::keys[field],value))windInput.set(field,value);
         resetMidiClock();clearMidiKeyState();
         if (jsonNumber(json, "midi_control_mode", value)) {
             midiControlMode=clampValue(static_cast<int>(std::lround(value)),0,6);
@@ -11463,7 +11605,7 @@ struct ThruInstance : PlaybackEffectsState {
         const bool previousSplit = splitEnabled, previousShared = sharedDual, previousQuad=quadMode;
         if(!restorePulsarSeedsJson(json))return false;
         if(!restoreSplitJson(json))return false;
-        if(!restoreTableJson(json)||!restoreScannedJson(json)||!restoreScannedHitJson(json)||!restoreScannedAmpJson(json)||!restoreFmJson(json)||!restoreFmExtraJson(json)||!restoreNoiseJson(json)||!restoreResonJson(json)||!restorePartialsJson(json)||!restoreLowformJson(json))return false;
+        if(!restoreTableJson(json)||!restoreScannedJson(json)||!restoreScannedHitJson(json)||!restoreScannedAmpJson(json)||!restoreFmJson(json)||!restoreFmExtraJson(json)||!restoreNoiseJson(json)||!restoreResonJson(json)||!restorePartialsJson(json)||!restoreLowformJson(json)||!restoreBoreJson(json))return false;
         if(!restoreLayersJson(json))return false;
         sequenceLive.active=jsonNumber(json,"sequence_mode",value)&&value>=.5f;
         if(sequenceMode()&&(!splitEnabled||!quadMode||layersLive.active||bankMode))return false;
@@ -11598,7 +11740,12 @@ void dispatchMidi(void* opaque, const uint8_t* message, int length, int source, 
         if(type==0xb0&&note==52)return;
     }
     if(!fromInbox&&source==MOVE_MIDI_SOURCE_EXTERNAL&&instance->midiInboxAvailable()
-        &&ThruInstance::midiInboxMessage(message[0],note))return;
+        &&(ThruInstance::midiInboxMessage(message[0],note)||(instance->windMidiCc(message[0],note,source)||instance->boreMidiCc(message[0],note,source))))return;
+    if((instance->windMidiCc(message[0],note,source)||instance->boreMidiCc(message[0],note,source))){
+        instance->postPatternCommand(5,message[0]|(note<<8)|(value<<16),source);
+        instance->handleNoteMidi(message,length,source);
+        return;
+    }
     if(source!=MOVE_MIDI_SOURCE_INTERNAL&&type==0xb0
         &&handleCustomMidiCc(*instance,(message[0]&15)+1,note,value,source))return;
     if(handleE16RemoteMidi(*instance,message,length,source))return;
@@ -11705,7 +11852,7 @@ void setParam(void* opaque, const char* key, const char* value)
     if(!std::strcmp(key,"page_action")){performPageAction(*instance,value);return;}
     composerBeginParameterTouch(*instance,key);
     if(instance->setSequenceSoundParameter(key,value))return;
-    if(instance->setSourceParam(key,value)||instance->setTableParam(key,value)||instance->setScannedParam(key,value)||instance->setFmParam(key,value)||instance->setNoiseParam(key,value)||instance->setResonParam(key,value)||instance->setPartialsParam(key,value)||instance->setLowformParam(key,value))return;
+    if(instance->setSourceParam(key,value)||instance->setTableParam(key,value)||instance->setScannedParam(key,value)||instance->setFmParam(key,value)||instance->setNoiseParam(key,value)||instance->setResonParam(key,value)||instance->setPartialsParam(key,value)||instance->setLowformParam(key,value)||instance->setBoreParam(key,value))return;
     if(instance->setWarpParameter(key,value))return;
     if(instance->setControlLfoParam(key,value))return;
     if(instance->setSynthParam(key,value))return;
@@ -11734,7 +11881,7 @@ void setParam(void* opaque, const char* key, const char* value)
     }
     if(instance->setCustomMidiParameter(key,value))return;
     if(instance->setSliceEditorParam(key,value))return;
-    if(instance->setMidiNoteParam(key,value))return;
+    if(instance->setWindInputParam(key,value)||instance->setMidiNoteParam(key,value))return;
     if(instance->setBankParam(key,value))return;
     if(instance->setVoiceEngineParam(key,value))return;
     if(handleMidiControl(*instance,key,value))return;
@@ -12095,10 +12242,11 @@ int getParamValue(void* opaque, const char* key, char* buffer, int bufferLength)
     if(!std::strcmp(key,"noise_state"))return instance->formatNoiseState(buffer,bufferLength);
     if(!std::strcmp(key,"partials_state"))return instance->formatPartialsState(buffer,bufferLength);
     if(!std::strcmp(key,"reson_state"))return instance->formatResonState(buffer,bufferLength);
+    if(!std::strcmp(key,"bore_state"))return instance->formatBoreState(buffer,bufferLength);
     if(!std::strcmp(key,"lowform_state"))return instance->formatLowformState(buffer,bufferLength);
     if(!std::strcmp(key,"scanned_state"))return instance->formatScannedState(buffer,bufferLength);
     if(!std::strcmp(key,"table_state"))return instance->formatTableState(buffer,bufferLength);
-    {float value=0;if((instance->sourceParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->tableParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->scannedParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->fmParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->noiseParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->resonParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->partialsParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->lowformParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)))return std::snprintf(buffer,bufferLength,"%.9g",double(value));}
+    {float value=0;if((instance->sourceParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->tableParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->scannedParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->fmParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->noiseParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->resonParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->partialsParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->lowformParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)||instance->boreParameterValue(key,instance->splitEnabled?instance->splitFocus:0,value)))return std::snprintf(buffer,bufferLength,"%.9g",double(value));}
     if (std::strncmp(key,"ui_poll_",8)==0)
         return formatUiPoll(opaque,key+8,buffer,bufferLength);
     if(!std::strcmp(key,"pattern_worker_state"))return instance->formatPatternWorker(buffer,bufferLength);
@@ -12724,6 +12872,7 @@ int formatEditorState(void* opaque, char* buffer, int bufferLength, int chunk)
         "midi_takeover",
         "midi_control_part",
         "midi_note_route", "midi_note_channel", "midi_bend_range", "midi_mod_target", "midi_velocity_depth", "midi_sync_source", "midi_sync_transport",
+        "wind_enabled", "wind_amp", "wind_curve", "wind_smooth", "wind_color", "wind_depth",
         "chain_enabled",
         "chain_bank", "chain_end",
         "chain_slot",

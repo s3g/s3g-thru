@@ -86,7 +86,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       0,
@@ -131,7 +132,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       0,
@@ -176,7 +178,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       1,
@@ -219,7 +222,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       1,
@@ -7726,7 +7730,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       6
@@ -7765,7 +7770,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       6
@@ -7804,7 +7810,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       6
@@ -7843,7 +7850,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       6
@@ -9857,7 +9865,8 @@
       18,
       19,
       20,
-      21
+      21,
+      22
     ],
     "modes": [
       0,
@@ -9872,6 +9881,150 @@
     "min": 1,
     "max": 999,
     "octaves": 1,
+    "condition": "always"
+  },
+  {
+    "key": "bore_reed",
+    "page": "BORE",
+    "name": "Reed Stiffness",
+    "scope": "engine",
+    "engines": [
+      22
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 736,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 389,
+    "condition": "always"
+  },
+  {
+    "key": "bore_tube",
+    "page": "BORE",
+    "name": "Tube Brightness",
+    "scope": "engine",
+    "engines": [
+      22
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 737,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 390,
+    "condition": "always"
+  },
+  {
+    "key": "bore_loss",
+    "page": "BORE",
+    "name": "Bore Damping",
+    "scope": "engine",
+    "engines": [
+      22
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 738,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 391,
+    "condition": "always"
+  },
+  {
+    "key": "bore_air",
+    "page": "BORE",
+    "name": "Air Noise",
+    "scope": "engine",
+    "engines": [
+      22
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 739,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 392,
+    "condition": "always"
+  },
+  {
+    "key": "bore_bell",
+    "page": "BORE",
+    "name": "Bell Closure",
+    "scope": "engine",
+    "engines": [
+      22
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 740,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 393,
+    "condition": "always"
+  },
+  {
+    "key": "bore_drive",
+    "page": "BORE",
+    "name": "Breath Drive",
+    "scope": "engine",
+    "engines": [
+      22
+    ],
+    "modes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "parameter": 741,
+    "min": 0,
+    "max": 100,
+    "octaves": 0,
+    "id": 394,
     "condition": "always"
   }
 ]

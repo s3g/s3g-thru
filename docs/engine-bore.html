@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BORE engine - s3g Thru manual</title>
+    <meta name="description" content="Play a breath-driven bore with spectral freeze, blur and motion control in s3g Thru.">
+    <link rel="stylesheet" href="assets/styles.css">
+  </head>
+  <body>
+    <header class="site-header"><a class="brand" href="index.html">s3g Thru <span>manual</span></a><nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="material.html">Material</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav></header>
+
+    <div class="page-shell">
+      <main class="content" id="content">
+        <p class="eyebrow">Playback engine 23 of 23</p>
+        <h1>BORE</h1>
+        <p class="lead">Play a resonating air column and turn its harmonics into a sustained, blurred tone. Breath shapes the onset, dynamics and pitch. Roll, elevation and yaw change the stereo spread and spectral color. Four patches can blend within each voice.</p>
+        <h2 id="play">Play and edit</h2>
+        <p>Select <strong>BORE</strong> in Engine → ALG. Play the Move pads or send MIDI notes. BORE generates audio without a sample. In Single, Track 1–4 selects the patch to edit. Its live scope shows the patches the voices are playing. The meters below the scope show <strong>P</strong> (breath pressure), <strong>R</strong> (roll), <strong>E</strong> (elevation) and <strong>Y</strong> (yaw) for the selected part. The tick marks on the motion meters indicate center.</p>
+        <p>For WARBL, set <strong>VOICE = Legato</strong> in Pads &amp; Scale to move between fingerings while the bore is still ringing. Tune the transition with GLID. The part’s ordinary Stack Position and scan are available for patch movement. In Quad and Sequence, each part uses its own fixed patch.</p>
+        <h2 id="exciter">BORE EXCITER</h2>
+        <p>Open <strong>BORE EXCITER</strong> after the BORE patch page. Turn knob 1, <strong>JET</strong>, to 100% for a whistle-like air jet. At 0% you hear the reed. Intermediate values blend the two in the same bore. Each patch has its own setting, and stack movement blends those settings during playback.</p>
+        <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/bore-exciter.svg" alt="BORE EXCITER with the JET control at 100%"></div></figure>
+        <p>Breathe gently for air, then increase pressure until the pitch speaks. A sharper breath adds a short burst of air at the onset. Use DRV to make the pitch speak with less breath, AIR for more turbulence, and TUBE for brightness. REED changes reed stiffness and shapes the edge of the jet tone.</p>
+        <h2 id="spectral">BORE SPECTRAL</h2>
+        <p>Open <strong>BORE SPECTRAL</strong> after BORE EXCITER. Start with <strong>SPEC</strong> at about 90%, <strong>FRZ</strong> at 100% and <strong>BLUR</strong> around 60%. A held note captures its harmonic balance shortly after the sound starts. Keep blowing to bend the live tone. Roll moves it across the stereo field, elevation changes its brightness, and yaw changes blur or blends toward the live tone when Memory Morph is enabled.</p>
+        <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/bore-spectral.svg" alt="BORE SPECTRAL page with eight spectral and motion controls"></div></figure>
+        <table class="readout-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>1</td><td>SPEC</td><td>0–100%</td><td>Spectral mix. Blends the direct bore into its resynthesized harmonics.</td></tr>
+          <tr><td>2</td><td>FRZ</td><td>0–100%</td><td>Spectral memory. Higher settings hold harmonic peaks longer. At 100%, the voice captures and holds its harmonic balance until it is retriggered or you turn FRZ down.</td></tr>
+          <tr><td>3</td><td>BLUR</td><td>0–100%</td><td>Spectral blur. Spreads the harmonics into slightly detuned layers.</td></tr>
+          <tr><td>4</td><td>BEND</td><td>−24 to +24 st</td><td>Breath bend. At +12, blowing harder raises the pitch by up to an octave and easing off lowers it. Negative values reverse the response. Pitch is neutral at about two-thirds of the wind curve output. GLID smooths the bend.</td></tr>
+          <tr><td>5</td><td>ROLL</td><td>0–100%</td><td>Roll depth. Changes stereo balance and detunes the blurred layers as you roll the controller.</td></tr>
+          <tr><td>6</td><td>ELEV</td><td>0–100%</td><td>Elevation depth. Tilts the spectrum between lower and higher harmonics as you raise or lower the controller.</td></tr>
+          <tr><td>7</td><td>YAW</td><td>0–100%</td><td>Yaw depth. Sets how much turning the controller changes blur and, on a frozen note, the live-spectrum blend set by MORF.</td></tr>
+          <tr><td>8</td><td>TILT</td><td>−100 to +100%</td><td>Spectral tilt. Sets the balance between lower and higher harmonics with the controller centered.</td></tr>
+        </tbody></table>
+        <p>Earlier BORE patches open with SPEC and BEND at zero. Raise them on each patch you want to use for spectral play. Amp Envelope still shapes the lifetime of each note, including a frozen tone.</p>
+        <h2 id="memory">BORE MEMORY</h2>
+        <p>Open <strong>BORE MEMORY</strong> after BORE SPECTRAL. For an airy tone over a held pitch, try <strong>SPEC 75%</strong>, <strong>FRZ 100%</strong>, <strong>BEND +12</strong> and <strong>TRAK 0%</strong>. Open a note with the controller centered, then ease off or blow harder. You can hear the live bore change pitch against the held spectrum. In Legato, new fingerings also change the live note while the captured layer stays at its original pitch.</p>
+        <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/bore-memory.svg" alt="BORE MEMORY with pitch tracking, partial drift, frozen air, yaw morph and octave controls"></div></figure>
+        <table class="readout-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>1</td><td>TRAK</td><td>0–100%</td><td>Frozen pitch tracking. At 0% the frozen layer stays at its captured pitch. At 100% it follows the current note and breath bend. Requires FRZ at 100%.</td></tr>
+          <tr><td>2</td><td>DRFT</td><td>0–100%</td><td>Partial drift. Detunes the upper harmonics at different rates. Roll adds more drift while also changing the stereo balance.</td></tr>
+          <tr><td>3</td><td>HAZE</td><td>0–100%</td><td>Frozen air. Adds filtered breath noise beside the harmonics. FRZ at 100% captures its level in three bands. Raise or lower WARBL to shift the emphasis between those bands.</td></tr>
+          <tr><td>4</td><td>MORF</td><td>0–100%</td><td>Yaw memory morph. With FRZ at 100%, turn from center toward the high end of the yaw mapping to blend toward the live tone. Return to center to hear the capture again. For the full blend, set YAW and MORF to 100%.</td></tr>
+          <tr><td>5</td><td>OCT</td><td>−2 to +2 octaves</td><td>Octave transpose for the selected patch. Shifts the live bore and the frozen spectrum together. GLID smooths octave changes on held notes. At 0 the patch uses the played register.</td></tr>
+        </tbody></table>
+        <p>The amp envelope still fades the captured layer when a note releases. Start a new note or turn FRZ down and back up to capture again. Patches saved before BORE MEMORY recall with TRAK at 100% and DRFT, HAZE and MORF at zero. Patches saved before OCT was added recall at OCT 0.</p>
+        <h2 id="warbl">Configure WARBL</h2>
+        <p>Connect WARBL directly to Move’s USB-A port. BORE uses standard MIDI notes, pitch bend and CC messages for breath and motion.</p>
+        <ol>
+          <li>Set USB MIDI notes to channel 1 for part A. In Parts routing, channels 2–4 can play the corresponding part where available.</li>
+          <li>In Pressure Mapping, turn on <strong>Send Pressure as CC</strong> and assign CC 2 to the note channel. Start with the full output range and a linear curve.</li>
+          <li>For WARBL2, enable each mapping under IMU and set the CC and channel using the table. Center roll and yaw in the playing position. Leave pitch bend for slides and finger vibrato. Match its range on Thru’s MIDI Notes page.</li>
+          <li>On Move, open <strong>Capture + Menu → MIDI</strong>, press Up twice and set <strong>WIND</strong> to On.</li>
+        </ol>
+        <table class="readout-table"><thead><tr><th>Input</th><th>MIDI CC</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>Breath pressure</td><td>2</td><td>Excitation, level and pitch when BEND is enabled.</td></tr>
+          <tr><td>Roll</td><td>16</td><td>Changes reed stiffness, spectral spread, partial drift and stereo balance.</td></tr>
+          <tr><td>Elevation</td><td>17</td><td>Changes tube brightness, tilts the spectrum and shifts the frozen air bands.</td></tr>
+          <tr><td>Yaw</td><td>18</td><td>Changes spectral blur and breath noise. When MORF is enabled, it also blends a frozen tone toward the live sound.</td></tr>
+          <tr><td>Optional button or pedal</td><td>19</td><td>Closes the simulated bell. Send 0 to open or 127 to close.</td></tr>
+        </tbody></table>
+        <p>WARBL2 can apply shake to pitch vibrato or breath through its own settings. CC 19 is a mapped control for the simulated bell. WARBL2’s physical bell sensor can still run its own register or closed-pipe behavior.</p>
+        <p>BORE uses the global wind curve and smoothing. DRV and JET shape its breath dynamics. Press Record for a performance clip to capture the gestures and replay them with WARBL disconnected. Sequence triggers BORE from its normal note and duration controls.</p>
+        <h2 id="envelope">Amp envelope</h2>
+        <p><strong>Release</strong> in Amp Envelope sets how long a sounding note fades after Note Off or when breath reaches zero. The tail keeps the last sounding breath level and breath-bent pitch. If you breathe again while the same MIDI note is held, Attack starts again. Attack, Decay and Sustain shape each note as you play.</p>
+        <p>Set <strong>VOICE = Poly</strong> in Pads &amp; Scale to play a new note while earlier notes fade at their own pitches. Releasing a pad also starts its tail. In Sequence mode, the envelope fits within the trig duration.</p>
+        <h2 id="controls">BORE</h2>
+        <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/bore-main.svg" alt="BORE patch page with eight parameter cells"></div><figcaption>Track selects the patch to edit.</figcaption></figure>
+        <table class="readout-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
+          <tr><td>1</td><td>REED</td><td>0–100%</td><td>Reed stiffness. Changes how the tone starts and how its harmonics respond to pressure.</td></tr>
+          <tr><td>2</td><td>TUBE</td><td>0–100%</td><td>Tube brightness. Controls the highs that circulate in the bore and radiate from the bell.</td></tr>
+          <tr><td>3</td><td>LOSS</td><td>0–100%</td><td>Bore damping. Higher loss absorbs more energy each time the sound travels through the tube.</td></tr>
+          <tr><td>4</td><td>AIR</td><td>0–100%</td><td>Amount of breath noise and turbulence.</td></tr>
+          <tr><td>5</td><td>BELL</td><td>0–100%</td><td>Bell closure. Darkens and damps the radiated sound.</td></tr>
+          <tr><td>6</td><td>DRV</td><td>0–100%</td><td>Breath drive. Changes how readily the bore starts to oscillate.</td></tr>
+          <tr><td>7</td><td>GLID</td><td>0–240 ms</td><td>Pitch glide time. A small minimum smooths the bore when fingering or pitch bend changes.</td></tr>
+          <tr><td>8</td><td>WID</td><td>0–100%</td><td>Stereo width of the air and bell radiation. The bore’s center pitch stays centered.</td></tr>
+        </tbody></table>
+        <nav class="page-nav" aria-label="Page navigation">
+          <a class="page-nav-link" href="engine-lowform.html"><span>Previous</span>LOWFORM</a>
+          <a class="page-nav-link next" href="effects.html"><span>Next</span>Effects</a>
+        </nav>
+      </main>
+      <aside class="toc" aria-label="Page navigation"><div class="toc-section"><h2>On this page</h2><a href="#play">Play and edit</a><a href="#exciter">BORE Exciter</a><a href="#spectral">BORE Spectral</a><a href="#memory">BORE Memory</a><a href="#warbl">Configure WARBL</a><a href="#envelope">Amp envelope</a><a href="#controls">BORE controls</a><a href="engines.html">All engines</a></div></aside>
+    </div>
+  </body>
+</html>

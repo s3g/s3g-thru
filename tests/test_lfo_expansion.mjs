@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {newComposition,clone} from '../src/assets/composer/format.mjs';
 import {describeMovePages,modulationInfo} from '../src/assets/composer/move-pages.mjs';
-const engines=['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform'];
+const engines=['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform','bore'];
 const clip=newComposition().clips[0],catalog=JSON.parse(fs.readFileSync(new URL('../controllers/midi/lfo-destinations.json',import.meta.url)));
 for(const engine of engines){
  const c=clone(clip);c.parts[0].engine=engine;
@@ -24,7 +24,7 @@ for(const[engine,keys,settings]of [
 const c=clone(clip);c.parts[0].engine='fm';describeMovePages(c,0,120,{fm_mode:0});assert.equal(modulationInfo('fm_impact',0),null);
 c.parts[0].engine='noise';describeMovePages(c,0,120,{noise_type:0,noise_count:4});assert.equal(modulationInfo('noise_band_5',0),null);
 c.parts[0].engine='partials';describeMovePages(c,0,120,{partials_type:2,partials_count:8});assert.equal(modulationInfo('partials_band_9',0),null);
-console.log('Browser LFO integration: 22 engines, real TRIG/BURST panels, TIME/STEP, curated targets and unavailable controls: PASS');
+console.log('Browser LFO integration: 23 engines, real TRIG/BURST panels, TIME/STEP, curated targets and unavailable controls: PASS');
 
 const {sequencePlayingSlice}=await import('../src/assets/composer/sequence-slices.mjs');
 const liveFrame={activeClip:3,focus:0,document:{clips:[clone(clip)]},sampleMarkers:[{file:[{position:0,label:'A'},{position:.37,label:'B'}]}]};

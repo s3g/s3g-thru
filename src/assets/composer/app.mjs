@@ -7,9 +7,9 @@ import {MoveConnection,PANEL_PROTOCOL,PANEL_BUILD} from './protocol.mjs';
 import {LiveEdits,validatePanelFrame,panelSequenceValues,TRIG_FIELDS,trigAt,trigLocks,trigValues,lockBinding,lockState,setLocalTrigValue,panelEntryTokens,MODE_OPTIONS,stepClickValue} from './live.mjs';
 import {PANEL_PARAMETERS,PARAMETERS} from './catalog.mjs';
 import {ClipWorkspace} from './workspace.mjs';
-import {StepClock,swingPhase,swingClip} from './clock.mjs';
-import {WarpView,WARP_CYCLES} from './warps.mjs';
-import {RATE_BEATS,routeCell} from './format.mjs';
+import {StepClock,swingPhase,swingClip,warpCycleSwing} from './clock.mjs';
+import {WarpView,warpCycleBeats,warpReference} from './warps.mjs';
+import {RATES,RATE_BEATS,routeCell} from './format.mjs';
 import {SampleView,sampleSource} from './sample-view.mjs';
 import {LayersView} from './layers-view.mjs';
 import {MaterialView} from './material-view.mjs';
@@ -20,7 +20,7 @@ const sequenceLfoKeys=new Set(['seq_slice','seq_note','seq_vel','seq_trig_time_m
 const sound=new Set(PARAMETERS.map(p=>p.key)),extras=new Set(['root_note','scale','pad_mode','voice_mode','hold_release_ms']);
 const groups=[['play','Play / Engine'],['sample','Sample'],['fx','Mix / FX'],['performance','Performance']];
 for(const mode of MODE_OPTIONS){const option=document.createElement('option');option.value=mode.value;option.textContent=mode.label;$('mode').append(option);}
-const engines=['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform'];
+const engines=['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform','bore'];
 let connection,edits,frame,version='',loading=false,linked=false,lastStatus=0,minimumRevision=0n,signature='',generation=0,observedClip=null;
 let editNotice='',observedProject=null,observedOwner=null,projectBusy=false;
 let retryTimer, retryDelay=1000, retryOnVisible=false, firstPanelAt=0, suspended=false;
@@ -67,7 +67,7 @@ function updateSampleView(){updateMaterialView();if(!frame)return;updateLayersVi
  const target=`${'ABCD'[frame.focus]} · LANE ${source.lane+1} · `+(step>=0?`STEP ${step+1}${selectedChild?' / HIT '+selectedChild:''} · ${slice?'SLIC':'POS'} ${(slice?slice.own:locked)?'LOCK':'INHERITED'}`:workspace.cursorWriting?'POS AUTOMATION · @ '+workspace.toDisplay(workspace.cursorMs)+' '+workspace.unit():sliceMap?'SLICES · '+sliceMap.kind.toUpperCase()+' · '+sliceMap.count+' REGIONS':'POS / FIELD · LIVE');
  const markers=c.sequence?.tracks[frame.focus].trigs.filter(t=>t.enabled&&t.step!==step).map(t=>({step:t.step,position:sequenceSliceSelection(sliceEditorFrame(),frame.focus,t.step)?.start??t.locks?.position??c.sequence.tracks[frame.focus].defaults.position??c.parts[frame.focus].parameters.locus??.5}))||[];
  waveMarkers.observe();
- sampleView.update({...source,materialWindow,sliceMap,slice,playingSlice,fileMarkers:frame.sampleMarkers?.[source.lane]?.file||[],markerEnabled:linked&&!workspaceExclusive&&!live&&!!source.asset?.frames,visible:!!source.asset||(!['table','scanned','fm','noise','reson','partials','lowform'].includes(engine)&&!live),enabled:linked&&!workspaceExclusive&&!!connection?.connected&&(available||!!slice)&&!live,reason:live?'Live Memory source — edit its memory window':!available&&!slice&&!sliceMap?'POS is unavailable for this engine or editing target':undefined,stamp:editStamp()+':'+(source.asset?.id||'')+':'+(source.asset?.frames||0),pos:slice?.start??(sliceMap?.5:valueFor('locus')),field:sliceMap?1:valueFor('field'),target,locked:slice?slice.own:locked,markers});
+ sampleView.update({...source,materialWindow,sliceMap,slice,playingSlice,fileMarkers:frame.sampleMarkers?.[source.lane]?.file||[],markerEnabled:linked&&!workspaceExclusive&&!live&&!!source.asset?.frames,visible:!!source.asset||(!['table','scanned','fm','noise','reson','partials','lowform','bore'].includes(engine)&&!live),enabled:linked&&!workspaceExclusive&&!!connection?.connected&&(available||!!slice)&&!live,reason:live?'Live Memory source — edit its memory window':!available&&!slice&&!sliceMap?'POS is unavailable for this engine or editing target':undefined,stamp:editStamp()+':'+(source.asset?.id||'')+':'+(source.asset?.frames||0),pos:slice?.start??(sliceMap?.5:valueFor('locus')),field:sliceMap?1:valueFor('field'),target,locked:slice?slice.own:locked,markers});
 }
 let timingTelemetry=null;
 const playbackValues=new Map();let watchSignature='';
@@ -219,15 +219,28 @@ function lfoContextNotice(page){
 }
 function updateWarpView(settings,c){
  const pending={...settings};for(const[k,v]of pendingValues)if(k.startsWith('warp'))pending[k]=v;
- const cycle=WARP_CYCLES[pending.warp_cycle??2],events=[[],[],[],[]];
- if(c.sequence){for(let p=0;p<4;++p){const lane=c.sequence.tracks[p],span=RATE_BEATS[['1/1','1/2','1/4','1/8','1/16','1/16T','1/32','1/32T','1/64'].indexOf(lane.rate)];
+ const cycleIndex=pending.warp_cycle??2,reference=c.mode==='sequence'?warpReference(cycleIndex):-1;
+ const spanOf=lane=>RATE_BEATS[RATES.indexOf(lane.rate)];
+ const referenceTrack=reference>=0?c.sequence?.tracks[reference]:undefined;
+ const referenceStep=referenceTrack?spanOf(referenceTrack):0;
+ const period=referenceTrack?(referenceTrack.length<=1?1:referenceTrack.direction==='ping-pong'?2*(referenceTrack.length-1):referenceTrack.direction==='repeat-ends'?2*referenceTrack.length:referenceTrack.length)*referenceStep:0;
+ const anchor=stepClock.anchor;
+ const applied=anchor?.clip===frame.activeClip&&anchor.warps?.[1]===cycleIndex?anchor:undefined;
+ const cycle=warpCycleBeats(cycleIndex,period?(applied?.warpCycleBeats||period):0),events=[[],[],[],[]];
+ const sharedSwing=referenceStep>0&&pending.warp_enabled&&[1,2,3,4].some(pass=>
+  pending['warp'+pass+'_type']&&(pending['warp'+pass+'_mix']??1)>0);
+ if(c.mode==='sequence'&&c.sequence){for(let p=0;p<4;++p){const lane=c.sequence.tracks[p],span=spanOf(lane);
   if(lane.enabled===false)continue;for(let tick=0;tick*span<cycle&&tick<512;++tick){const step=routeCell(lane,tick),trig=lane.trigs.find(t=>t.step===step);if(!trig?.enabled||trig.probability===0)continue;
-   const phase=swingPhase(tick+(trig.microtime||0),(timingTelemetry?.swing??(settings.tempo_swing??50)/100))*span/cycle;if(phase>=0&&phase<1)events[p].push(phase);}
+   const swing=timingTelemetry?.swing??(settings.tempo_swing??50)/100,at=tick+(trig.microtime||0);
+   const phase=(sharedSwing
+    ?warpCycleSwing(at*span,cycle,applied?.warpStepBeats||referenceStep,swing)
+    :swingPhase(at,swing)*span)/cycle;
+   if(phase>=0&&phase<1)events[p].push(phase);}
  }}else if(workspace.performance?.loop?.timing==='beats'){
   const beatMs=60000/(workspace.performance.loop.recordedTempo||frame.document.tempo||120),span=workspace.span(),swing=timingTelemetry?.swing??.5;
   for(const note of workspace.performance.notes||[]){const time=note.timeMs??note.startMs;if(time>=0&&time<cycle*beatMs){const p=Math.max(0,Math.min(3,note.part||0));events[p].push(swingClip(time,span,beatMs/4,swing)/(cycle*beatMs));}}
  }
- warpView.update(pending,c,events);
+ warpView.update(pending,c,events,cycle);
 }
 function draw(){const c=clip(),part=frame.focus,settings={...frame.settings[part],...panelSequenceValues(c,part)};
  settings.__sampleMarkers=frame.sampleMarkers;settings.__slicePatches=frame.patches;settings.__sliceLane=(frame.patches?.[part]??part)+1;
@@ -239,7 +252,16 @@ function draw(){const c=clip(),part=frame.focus,settings={...frame.settings[part
  for(const[k,v]of pendingValues)settings[k]=v;
  const pages=describeMovePages(displayed,part,frame.document.tempo,settings).filter(page=>page.cells.some(c=>c&&(c.readOnly||meta.has(c.key)&&supported(c.key))));
  if(hasStep())pages.sort((a,b)=>{const rank=p=>p.title==='TRIG'?0:p.title==='BURST'?1:p.cells.some(c=>c&&lockBinding(c.key,part))?2:3;return rank(a)-rank(b);});
- const next=JSON.stringify([part,frame.patches,panelEntryTokens(frame)[part],c.mode,hasStep(),pages.map(p=>[p.title,p.category,p.keys,p.cells.map(c=>c&&[c.min,c.max,c.labels,c.choices,c.shortLabel,c.unit,c.readOnly])])]);
+ // Editing FROM, TO or GRID changes a neighboring control's bounds, so
+ // refresh those bounds in place and keep the active range input mounted.
+ const warpRanges=new Map();
+ const shape=cell=>{
+  if(!cell)return null;
+  const warpRange=/^warp[1-4]_(from|to|pulses)$/.test(cell.key);
+  if(warpRange)warpRanges.set(cell.key,cell);
+  return [warpRange?null:cell.min,warpRange?null:cell.max,cell.labels,cell.choices,cell.shortLabel,cell.unit,cell.readOnly];
+ };
+ const next=JSON.stringify([part,frame.patches,panelEntryTokens(frame)[part],c.mode,hasStep(),pages.map(p=>[p.title,p.category,p.keys,p.cells.map(shape)])]);
  if(next!==signature){signature=next;controls.clear();editing.clear();const panels=$('menu-panels'),nav=$('panel-sections');panels.replaceChildren();nav.replaceChildren();
   groups.forEach(([id,name],category)=>{const visible=pages.filter(p=>p.category===category);if(!visible.length)return;const section=node('section',undefined,'menu-group');section.id='panel-'+id;section.append(node('h2',name));
    const grid=node('div',undefined,'page-grid');for(const page of visible){const card=node('section',undefined,'menu-page');card.dataset.page=page.title;card.append(node('h3',(page.global?'':c.mode==='layers'&&['LAYERS','FX CORNER','FX DETAIL','FX TOOLS'].includes(page.title)?'FX / ':'ABCD'[part]+' / ')+page.title));const notice=lfoContextNotice(page);if(notice)card.append(notice);const cells=node('div',undefined,'control-grid');page.cells.forEach((c,i)=>cells.append(makeControl(c,i)));card.append(cells);grid.append(card);}if(category===3)warpView.mount(grid);if(category===1){const card=node('section',undefined,'menu-page');card.append(node('h3','PROCESS'));const button=node('button','Open Process…');button.onclick=()=>processView.open();card.append(button,node('p','Build and transform sample files; render, audition and save.'));grid.append(card);}section.append(grid);panels.append(section);const tab=node('button',name);tab.type='button';tab.dataset.menuGroup=section.id;tab.dataset.offline='true';tab.setAttribute('role','tab');tab.setAttribute('aria-controls',section.id);tab.onclick=()=>activateMenuSection(section.id);nav.append(tab);
@@ -247,7 +269,17 @@ function draw(){const c=clip(),part=frame.focus,settings={...frame.settings[part
  }
  activateMenuSection(activeMenuGroup,false);
  const watchIds=[...new Set([...controls.values()].map(c=>meta.get(c.key)?.id).filter(Number.isInteger))],watchKey=[frame.activeClip,part,selectedStep,selectedChild,watchIds.join(',')].join(':');if(watchKey!==watchSignature){watchSignature=watchKey;for(const[k,v]of edits.queue)if(v.kind==='watch'||v.kind==='watchtrig')edits.queue.delete(k);const size=hasStep()?16:18;for(let i=0;i<watchIds.length;i+=size)edits.push(hasStep()?'watchtrig':'watch',[part,i===0?1:0,...(hasStep()?[selectedStep,selectedChild]:[]),...watchIds.slice(i,i+size)],'watch:'+i);}
- for(const c of controls.values())updateControl(c,valueFor(c.key));
+ for(const c of controls.values()){
+  const range=warpRanges.get(c.key);
+  if(range&&(range.min!==c.spec.min||range.max!==c.spec.max)){
+   c.spec.min=range.min;c.spec.max=range.max;
+   const step=meta.get(c.key).integer?1:Math.max(.00001,(range.max-range.min)/1000);
+   for(const input of [c.input,c.slider]){
+    input.min=range.min;input.max=range.max;input.step=step;
+   }
+  }
+  updateControl(c,valueFor(c.key));
+ }
  updateWarpView(settings,c);
  for(const page of pages)for(const cell of page.cells)if(cell?.readOnly)for(const output of document.querySelectorAll('[data-slice-readout="'+cell.key+'"]'))output.textContent=cell.labels?.[Math.round(cell.value)]??String(Math.round(cell.value));
  const select=$('part');if(select.options.length!==c.parts.length){select.replaceChildren();c.parts.forEach((_,i)=>{const o=node('option','Part '+'ABCD'[i]);o.value=i;select.append(o);});}select.value=String(part);
@@ -347,7 +379,7 @@ async function connect(cancelPreview=true){
   if(mine!==generation)return;
   firstPanelAt=lastStatus=Date.now();current.live=true;
   edits=new LiveEdits(current,(text,kind)=>{
-   if(kind==='parameter-rejected'){editNotice=text;pendingValues.clear();version='';signature='';workspace.version='';editing.clear();message(text,true);return;}
+   if(kind==='parameter-rejected'){editNotice=text;pendingValues.clear();version='';workspace.version='';editing.clear();message(text,true);return;}
    if(["note","materialnote","materialpad","point","points","at","phrase","cliptool","loop","name","arm","armall","touch","record","recordmode","key","keyboardoff","keysalive","gestureoff","watch","watchtrig"].includes(kind)){
     workspace.version="";message(["note","phrase","loop"].includes(kind)?"Edit was not applied. Check the eight-note overlap limit, clip range, and recording state.":text,true);
    }else fail(text);
@@ -374,7 +406,11 @@ window.addEventListener('keydown',e=>{if(e.target?.closest?.('dialog'))return;if
 window.addEventListener('pointerup',()=>editing.clear());window.addEventListener('pointercancel',()=>editing.clear());window.addEventListener('blur',()=>editing.clear());
 const navSize=new ResizeObserver(()=>document.documentElement.style.setProperty('--menu-nav-height',Math.ceil($('panel-sections').getBoundingClientRect().height)+'px'));
 let animation,watchdog;function animate(){const anchor=stepClock.anchor,now=performance.now();let warpPhase=null;if(anchor&&anchor.clip===frame?.activeClip&&now-anchor.received<750){const elapsed=Math.max(0,now-anchor.localAt),map=stepClock.warp;
- if(anchor.running)warpPhase=(anchor.lanes[0].phase+elapsed/anchor.lanes[0].stepMs)*(anchor.lanes[0].rateBeats||1)/(map?.beats||4);
+ if(anchor.running){
+  const lane=anchor.lanes[0];
+  warpPhase=(anchor.warpStepBeats>0?anchor.warpTime+elapsed*lane.rateBeats/lane.stepMs
+   :(lane.phase+elapsed/lane.stepMs)*(lane.rateBeats||1))/(map?.beats||4);
+ }
  else if(anchor.transport&&anchor.subdivisionMs>0&&map){const span=workspace.span(),physical=map.clip(swingClip(anchor.positionMs,span,anchor.subdivisionMs,anchor.swing??.5),span,anchor.subdivisionMs*4)+elapsed*anchor.speed;warpPhase=(physical%span)/(anchor.subdivisionMs*4*map.beats);}
  }warpView.cursor(warpPhase);const next=stepClock.positions(frame?.activeClip??-1);for(let part=0;part<4;++part)if(next[part]!==cursors[part]){pads.get(part+':'+cursors[part])?.classList.remove('playhead');pads.get(part+':'+next[part])?.classList.add('playhead');}cursors=next;workspace.animate(performance.now());animation=requestAnimationFrame(animate);}
 function checkConnection(){
@@ -410,7 +446,7 @@ document.getElementById('automation-cursor').onchange=e=>workspace.setCursor(wor
 
 async function revealAutomationControl(target,parameter){
  const active=frame.activeClip;const wait=async predicate=>{const start=Date.now();while(Date.now()-start<4000){if(frame?.activeClip!==active)throw Error('Clip changed while selecting the control.');if(predicate()&&!edits.pending&&linked)return;await new Promise(r=>setTimeout(r,25));}throw Error('Wait for the control context, then try Find control again.');};
- const typed=['table-parameter','scanned-parameter','fm-parameter','noise-parameter','reson-parameter','partials-parameter','lowform-parameter'].includes(target.type),part=typed?Math.floor(target.owner/4):target.type==='part-parameter'||target.type==='sequence-lane'||target.type==='sequence-recipe'||target.type==='part-hold'||target.type==='reson-density'?target.owner:frame.focus;
+ const typed=['table-parameter','scanned-parameter','fm-parameter','noise-parameter','reson-parameter','partials-parameter','lowform-parameter','bore-parameter'].includes(target.type),part=typed?Math.floor(target.owner/4):target.type==='part-parameter'||target.type==='sequence-lane'||target.type==='sequence-recipe'||target.type==='part-hold'||target.type==='reson-density'?target.owner:frame.focus;
  if(part!==frame.focus&&part<clip().parts.length){clearSelection();edits.push('f',[part,0],'focus');link('Selecting control…','pending');await wait(()=>frame.focus===part);}
  if(typed&&frame.patches[part]!==target.owner%4){edits.push('v',[part,target.owner%4],'patch');await wait(()=>frame.patches[part]===target.owner%4);}
  if(Number.isInteger(parameter.corner)&&frame.settings[part].layers_corner!==parameter.corner){edits.push('p',[part,meta.get('layers_corner').id,parameter.corner],'layers_corner');await wait(()=>frame.settings[part].layers_corner===parameter.corner);}

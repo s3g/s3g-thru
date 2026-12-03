@@ -123,7 +123,97 @@ static void restoreBaseTimeline(){
  }
  std::cout<<"Warp reference render: empty master is sample-identical; three bypass methods restore baseline RATE/Swing phases, every onset/cursor across odd-length lanes, releases and runtime copies PASS\n";
 }
+
+static void sharedLaneCycles(){
+ using namespace s3g_thru_sequence;
+ auto t=referenceSequence();
+ t->setClipPlaying(false);
+ for(int p=0;p<4;++p){
+  auto& track=t->sequenceLive.tracks[p];
+  track.length=p==0?13:10;
+  track.rate=4;
+ }
+ t->commitSequenceEdit();
+ setParam(t.get(),"warp1_type","1");
+ setParam(t.get(),"warp1_shape","2.5");
+ setParam(t.get(),"warp_enabled","1");
+ setParam(t.get(),"warp_cycle","6");
+ t->setTimingSwing(.66f);
+ t->setClipPlaying(true);
+ std::array<int16_t,256> audio{};
+ for(int i=0;i<10;++i)t->render(audio.data(),128);
+ near(t->sequenceSharedWarp.period,3.25);
+ near(t->sequenceSharedWarp.timeOrigin,0);
+ const auto timing=t->sequenceTiming(t->tempoSwing);
+ near(timing.elapsed(13*.25,0,.25),3.25);
+ near(timing.elapsed(26*.25,0,.25),6.5);
+ assert(std::abs(timing.elapsed(20*.25,0,.25)-timing.elapsed(10*.25,0,.25)-2.5)>.01);
+ near(timing.elapsed(1.5+.25,.25,.25),timing.elapsed(1.5,0,.25));
+ near(timing.elapsed(1.5,0,.25),timing.elapsed(1.5,0,.125));
+ for(double beat=-.6;beat<14;beat+=.013)
+  near(timing.authored(timing.elapsed(beat,.375,.125),.375,.125),beat,1.e-6);
+
+ auto phase=[&](int p){const auto step=rates[t->sequencePlayback.tracks[p].rate];return t->sequenceMusicalBeat(p,step)/step;};
+ const double a=phase(0),b=phase(1);
+ t->selectSplitPart(3,false);
+ assert(t->activeClipSlot()->warps.cycle==6);
+ setParam(t.get(),"warp_cycle","7");
+ near(t->sequenceSharedWarp.period,2.5);
+ near(phase(0),a);near(phase(1),b);
+ t->selectSplitPart(1,false);
+ setParam(t.get(),"seq_rate","3");
+ t->refreshSequencePlayback();
+ t->syncSequenceRatePhases();
+ near(phase(1),b);
+ t->syncSequenceWarpReference();
+ near(t->sequenceSharedWarp.period,5.);
+ near(phase(0),a);near(phase(1),b);
+ const auto ratesBefore=t->sequenceBeatOffsets;
+ t->setTimingSwing(.74f);near(phase(0),a);near(phase(1),b);
+ t->syncSequenceWarpReference();near(phase(0),a);near(phase(1),b);
+ assert(t->sequenceBeatOffsets!=ratesBefore);
+ double energy=0;
+ const auto count=t->sequenceEventCount;
+ setParam(t.get(),"seq_direction","2");
+ for(int i=0;i<550;++i){
+  t->render(audio.data(),128);
+  for(auto sample:audio)energy+=double(sample)*sample;
+ }
+ near(t->sequenceSharedWarp.period,9.);
+ for(int p=0;p<4;++p)assert(t->sequenceEventCount[p]>count[p]+3);
+ assert(energy>1000);
+
+ const auto& clip=*t->activeClipSlot();
+ const auto packed=ThruInstance::composerClip(clip,0);
+ assert(packed.at("warps").at("cycle").string()=="lane-b");
+ const auto doc=ThruInstance::composerObject({{"format","s3g-thrupack"},{"version",1},{"title","Lane warp"},{"tempo",120},
+      {"assets",s3g_thru_json::Value::array()},{"clips",s3g_thru_json::Value::Array{packed}}});
+ s3g_thru_pack::validate(doc);
+ auto restored=std::make_unique<ClipSlot>();
+ ThruInstance::composerDefaultClip(*restored);
+ ThruInstance::composerReadClip(*restored,packed,120);
+ assert(restored->warps.cycle==7&&restored->warpMap.active&&restored->sequence.tracks[1].direction==2);
+ auto loaded=std::make_unique<std::array<ClipSlot,kClipSlotCount>>();
+ std::FILE* file=std::tmpfile();assert(file);
+ assert(t->writeTimingWarps(file,t->clipSlots));std::rewind(file);assert(t->readTimingWarps(file,*loaded));std::fclose(file);
+ assert((*loaded)[t->activeClip].warps.cycle==7);
+ t->composerPanelWatching.store(true);t->composerLease.store(ThruInstance::composerClock()+1000000);
+ t->captureComposerClock();
+ const auto browser=t->composerClockJson();
+ near(browser.at("warpCycleBeats").number(),9.);
+ near(browser.at("warpStepBeats").number(),.5);
+ std::array<char,1024> oled{};
+ assert(t->formatWarpState(oled.data(),oled.size())>0);
+ near(s3g_thru_json::parse(oled.data()).at("cycleBeats").number(),9.);
+ t->setPerformanceMode(0);
+ assert(t->sequenceSharedWarp.period==0);
+ assert(t->activeClipSlot()->warps.cycle==7);
+ near(t->warpDisplayBeats(t->activeClipSlot()->warps),4.);
+ std::cout<<"Shared lane Warp: 13/10-step polymeter, shared swing, live reference/rate/direction changes, audio and native/portable recall PASS\n";
+}
 int main(int argc,char**argv){
+ if(argc>1&&std::string(argv[1])=="--lane"){sharedLaneCycles();return 0;}
+ sharedLaneCycles();
  if(argc>1&&std::string(argv[1])=="--restore"){restoreBaseTimeline();return 0;}
  restoreBaseTimeline();
  if(argc>1&&std::string(argv[1])=="--empty"){emptyMaster();return 0;}

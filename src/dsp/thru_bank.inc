@@ -292,6 +292,8 @@
         voice.bankStart=bankSlots[slot].start;voice.bankEnd=bankSlots[slot].end;voice.bankReverse=bankSlots[slot].reverse;
         voice.bankPosition=0;voice.bankTail=tail;voice.bankTailFrames=stealing?voiceStealFadeFrames:0;
         voice.midiExternal=false;voice.midiGain=1;voice.midiTarget={};voice.midiValue={};
+        voice.windTarget=voice.windValue=kNeutralWind;
+        voice.boreValue=voice.boreTarget=s3g_thru_bore::neutral;
         voice.bankLast={};voice.note=60+slot;voice.sourcePad=pad;voice.velocity=velocity;
         voice.age=noteClock;voice.active=voice.held=true;voice.clipOwned=recorded;voice.clipNoteIndex=noteIndex;
         voice.material={};voice.stealPending=voice.panicRelease=false;voice.engineSlot=voice.assignedAlgorithm=-1;

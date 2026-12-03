@@ -14,6 +14,30 @@ const stopped=status(0);stopped.sequenceClock.running=false;clock.ingest(stopped
 const speed={target:{type:'parameter',key:'speed',index:2,owner:255,take:0},points:[[0,1],[1000,2]],windows:[[100,300]]};assert.equal(curveMeta(speed.target).key,'speed');assert(curveBounds(speed).max>=4);assert.equal(curveMeta({type:'fm-parameter',index:7,owner:4,take:0}).key,'fm_feedback');
 assert.deepEqual(notePayload({part:1,timeMs:10.4,durationMs:200,note:60,velocity:100,pad:255,engineEntry:2},9),[1,9,10,200,60,100,255,0,2]);assert.equal(pointPayload(speed,1,10)[1],10);assert.equal(snapTime(138,{unit:'beats',snap:.25,tempo:120}),125);assert.equal(snapTime(138,{snap:0}),138);assert.equal(displayTime(250,'beats',120),.5);assert.equal(readTime(.5,'beats',120),250);
 const doc=newComposition();doc.clips[0].automation=[speed];validateComposition(doc);const packed=await buildPack(doc,new Map());assert.deepEqual((await openPack(await packed.arrayBuffer())).doc.clips[0].automation[0].windows,[[100,300]]);
+{
+ const wind=clone(doc),target={type:'midi-expression',owner:0,index:4,take:0};
+ const breath={target,points:[[0,.1],[400,.9]]};
+ wind.clips[0].automation=[breath];
+ assert.match(curveLabel(target),/Part A.*Breath Amp/);
+ assert.equal(curveBounds(breath).min,0);
+ assert.equal(curveBounds(breath).max,1);
+ const packed=await buildPack(wind,new Map());
+ const [reopened]=(await openPack(await packed.arrayBuffer())).doc.clips[0].automation;
+ assert.deepEqual({...reopened.target},target);
+ assert.deepEqual(reopened.points,breath.points);
+ const boreTarget={...target,index:11};
+ assert.match(curveLabel(boreTarget),/Part A.*Bore Yaw/);
+ const bore=clone(wind);
+ bore.clips[0].automation.push({target:boreTarget,points:[[0,.5],[400,1]]});
+ const borePack=await buildPack(bore,new Map());
+ const boreReopened=(await openPack(await borePack.arrayBuffer())).doc.clips[0].automation;
+ assert.deepEqual({...boreReopened[1].target},boreTarget);
+ for(const override of [{owner:255},{index:13},{key:'speed'}]){
+  const invalid=clone(wind);
+  Object.assign(invalid.clips[0].automation[0].target,override);
+  assert.throws(()=>validateComposition(invalid),/invalid wind expression target/);
+ }
+}
 const bad=clone(doc);bad.clips[0].automation[0].windows=[[100,0]];assert.throws(()=>validateComposition(bad));
 const perf={clip:0,notes:[{note:60}],noteIds:[1],automation:[speed],pointIds:[[2,3]],loop:{durationMs:2000}};validPerformance(perf);assert.throws(()=>validPerformance({...perf,noteIds:[1,1]}));assert.throws(()=>validPerformance({...perf,pointIds:[[2]]}));
 // Reject delayed older status replies, and re-anchor immediately on rate edits.

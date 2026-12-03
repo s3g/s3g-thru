@@ -160,6 +160,8 @@
         v.material={};v.engineSlot=-1;v.assignedAlgorithm=static_cast<int>(Engine::PlaybackAlgorithm::slices);v.entryVariation={};
         v.variantLane=selectedLane;v.sliceAudition=true;v.sliceCached=false;v.midiExternal=false;
         v.midiInput=v.midiChannel=-1;v.midiGain=1;v.midiTarget={};v.midiValue={};
+        v.windTarget=v.windValue=kNeutralWind;
+        v.boreValue=v.boreTarget=s3g_thru_bore::neutral;
         v.pressureTarget=v.pressureState=0;v.pressureBrakeHeld=false;v.laneOffset=0;v.cutLanePressure=0;
         v.liveStackPhaseValid=v.recordedStackPhaseValid=false;v.panicRelease=false;
         if(!reusing){v.stealPending=false;v.stealFadeRemaining=0;v.panState=0;v.gainState=outputGain;

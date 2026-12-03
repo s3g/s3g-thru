@@ -3,16 +3,16 @@
 #include <array>
 #include <cstdint>
 namespace s3g_thru_lfo {
-inline constexpr int engineCount=22;
+inline constexpr int engineCount=23;
 enum class Domain {off,engine,insert,mixer,shared,layers};
 struct DestinationInfo {const char *key,*page,*name;Domain domain;std::uint32_t engines;std::uint8_t modes;int parameter;float low,high,octaves;std::uint8_t condition;bool stepped=false;};
-inline constexpr std::array<DestinationInfo,389> destinations{{
+inline constexpr std::array<DestinationInfo,395> destinations{{
   {"off","Off","Off",Domain::off,0,127,-99,0.0f,1.0f,0.0f,0,false},
   {"speed","ENGINE","Speed",Domain::engine,32767,127,2,0.05f,4.0f,2.0f,0,false},
-  {"part_level","MIXER","Level",Domain::mixer,4194303,127,-1,0.0f,2.0f,0.0f,0,false},
-  {"part_pan","MIXER","Pan",Domain::mixer,4194303,127,-2,-1.0f,1.0f,0.0f,0,false},
-  {"part_delay","FX SENDS","Delay Send",Domain::mixer,4194303,94,-3,0.0f,1.0f,0.0f,0,false},
-  {"part_reverb","FX SENDS","Reverb Send",Domain::mixer,4194303,94,-4,0.0f,1.0f,0.0f,0,false},
+  {"part_level","MIXER","Level",Domain::mixer,8388607,127,-1,0.0f,2.0f,0.0f,0,false},
+  {"part_pan","MIXER","Pan",Domain::mixer,8388607,127,-2,-1.0f,1.0f,0.0f,0,false},
+  {"part_delay","FX SENDS","Delay Send",Domain::mixer,8388607,94,-3,0.0f,1.0f,0.0f,0,false},
+  {"part_reverb","FX SENDS","Reverb Send",Domain::mixer,8388607,94,-4,0.0f,1.0f,0.0f,0,false},
   {"effect_tone","PART COLOR","Tone",Domain::insert,32767,95,97,-1.0f,1.0f,0.0f,0,false},
   {"effect_drive","PART COLOR","Drive",Domain::insert,32767,95,98,0.0f,1.0f,0.0f,0,false},
   {"effect_bits","PART COLOR","Bit Reduction",Domain::insert,32767,95,99,0.0f,1.0f,0.0f,0,false},
@@ -309,10 +309,10 @@ inline constexpr std::array<DestinationInfo,389> destinations{{
   {"lowform_low_return","LOWFORM SHAPE","Foundation Low Return",Domain::engine,2097152,127,733,0.0f,100.0f,0.0f,0,false},
   {"lowform_texture_decay","LOWFORM TEXTURE","Texture Decay",Domain::engine,2097152,127,734,20.0f,12000.0f,1.0f,0,false},
   {"seq_slice","TRIG / BURST","Slice Number",Domain::engine,32,64,-7,1.0f,128.0f,0.0f,20,false},
-  {"seq_note","TRIG / BURST","Note Offset",Domain::engine,4194303,64,-8,-48.0f,48.0f,0.0f,23,false},
-  {"seq_vel","TRIG / BURST","Trigger Velocity",Domain::engine,4194303,64,-9,1.0f,127.0f,0.0f,23,false},
-  {"seq_trig_time_ms","TRIG / BURST","Duration (ms)",Domain::engine,4194303,64,-10,10.0f,30000.0f,2.0f,21,false},
-  {"seq_trig_gate","TRIG / BURST","Duration (steps)",Domain::engine,4194303,64,-11,0.01f,32.0f,2.0f,22,false},
+  {"seq_note","TRIG / BURST","Note Offset",Domain::engine,8388607,64,-8,-48.0f,48.0f,0.0f,23,false},
+  {"seq_vel","TRIG / BURST","Trigger Velocity",Domain::engine,8388607,64,-9,1.0f,127.0f,0.0f,23,false},
+  {"seq_trig_time_ms","TRIG / BURST","Duration (ms)",Domain::engine,8388607,64,-10,10.0f,30000.0f,2.0f,21,false},
+  {"seq_trig_gate","TRIG / BURST","Duration (steps)",Domain::engine,8388607,64,-11,0.01f,32.0f,2.0f,22,false},
   {"reson_tune","RESON","Transpose",Domain::engine,524288,127,545,-48.0f,48.0f,0.0f,0,false},
   {"noise_tune","NOISE","Transpose",Domain::engine,262144,127,449,-48.0f,48.0f,0.0f,0,false},
   {"partials_tune","PARTIALS","Transpose",Domain::engine,1048576,127,577,-48.0f,48.0f,0.0f,0,false},
@@ -395,6 +395,12 @@ inline constexpr std::array<DestinationInfo,389> destinations{{
   {"partials_band_30","PARTIALS BANDS","Partial 30 Level",Domain::engine,1048576,127,661,-1.0f,1.0f,0.0f,27,false},
   {"partials_band_31","PARTIALS BANDS","Partial 31 Level",Domain::engine,1048576,127,662,-1.0f,1.0f,0.0f,27,false},
   {"partials_band_32","PARTIALS BANDS","Partial 32 Level",Domain::engine,1048576,127,663,-1.0f,1.0f,0.0f,27,false},
-  {"tempo_bpm","TIMING","Tempo",Domain::shared,4194303,127,-12,1.0f,999.0f,1.0f,0,false},
+  {"tempo_bpm","TIMING","Tempo",Domain::shared,8388607,127,-12,1.0f,999.0f,1.0f,0,false},
+  {"bore_reed","BORE","Reed Stiffness",Domain::engine,4194304,127,736,0.0f,100.0f,0.0f,0,false},
+  {"bore_tube","BORE","Tube Brightness",Domain::engine,4194304,127,737,0.0f,100.0f,0.0f,0,false},
+  {"bore_loss","BORE","Bore Damping",Domain::engine,4194304,127,738,0.0f,100.0f,0.0f,0,false},
+  {"bore_air","BORE","Air Noise",Domain::engine,4194304,127,739,0.0f,100.0f,0.0f,0,false},
+  {"bore_bell","BORE","Bell Closure",Domain::engine,4194304,127,740,0.0f,100.0f,0.0f,0,false},
+  {"bore_drive","BORE","Breath Drive",Domain::engine,4194304,127,741,0.0f,100.0f,0.0f,0,false},
 }};
 }

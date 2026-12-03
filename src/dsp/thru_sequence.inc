@@ -11,7 +11,7 @@ void resetSequenceClock() {
   if(sequenceSoundEditClip!=activeClip){sequenceEditStep=-1;sequenceSoundEditPart=sequenceSoundEditClip=-1;}
   resetSequenceSoundRuntime();
   sequenceBeat = 0;sequenceClockPrimed=false;
-  sequenceBeatOffsets.fill(0);sequenceWarpOffsets.fill(0);
+  sequenceBeatOffsets.fill(0);sequenceWarpOffsets.fill(0);sequenceSharedWarp={};
   sequenceEventCount = {};sequenceWindowStarts={};sequenceLastHits={};
   sequenceCursor.fill(-1);
   for (auto &cursor : sequencePublishedCursor)
@@ -28,6 +28,7 @@ void resetSequenceClock() {
   sequencePlayback = sequenceLive;
   refreshSequenceGeneratePlayback();
   publishSequenceRates();
+  syncSequenceWarpReference();
   for (auto &lane : sequenceLastEvent)
     for (auto &step : lane)
       step.fill(-1);
@@ -57,10 +58,9 @@ void sequenceChanged(bool undo = true) {
   ensureSequenceClip();
 }
 std::int64_t sequenceLaneTick(int part, int rate) const {
-  const double localBeat = sequenceLocalBeat(part);
-  return std::max<std::int64_t>(
-      0, std::int64_t(std::floor(s3g_thru_swing::unwarp(sequenceWarpBeat(localBeat,true) / s3g_thru_sequence::rates[rate], tempoSwing) +
-                                 1e-9)));
+  const double span=s3g_thru_sequence::rates[rate];
+  return std::max<std::int64_t>(0,
+      std::int64_t(std::floor(sequenceMusicalBeat(part,span)/span+1e-9)));
 }
 int sequenceLaneCursor(int part, const s3g_thru_sequence::Lane &lane) const {
   const auto tick=sequenceLaneTick(part,lane.rate);
@@ -77,10 +77,11 @@ void syncSequenceRatePhases() {
       // Keep the absolute lane step number and fraction through a RATE edit.
       // Each lane may change independently, including recorded RATE gestures.
       const double base=sequenceBeat+sequenceBeatOffsets[part];
-      const double phase=s3g_thru_swing::unwarp(sequenceWarpBeat(sequenceLocalBeat(part),true)/s3g_thru_sequence::rates[previous],tempoSwing);
+      const double phase=sequenceMusicalBeat(part,s3g_thru_sequence::rates[previous])/s3g_thru_sequence::rates[previous];
       const double unwarped=s3g_thru_swing::unwarp(base/s3g_thru_sequence::rates[previous],tempoSwing);
       sequenceBeatOffsets[part]=s3g_thru_swing::warp(std::max(0.0,unwarped),tempoSwing)*s3g_thru_sequence::rates[rate]-sequenceBeat;
-      sequenceWarpOffsets[part]=sequenceWarpMap()?sequenceWarpBeat(s3g_thru_swing::warp(std::max(0.0,phase),tempoSwing)*s3g_thru_sequence::rates[rate])-sequenceBeat-sequenceBeatOffsets[part]:0;
+      retainSequenceWarpPhase(part,std::max(0.0,phase)*s3g_thru_sequence::rates[rate],
+          s3g_thru_sequence::rates[rate],tempoSwing);
 
     }
     sequenceLastRate[part] = rate;
@@ -232,6 +233,8 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   voice.midiExternal = false;
   voice.midiGain = velocity / 127.f;
   voice.midiValue = voice.midiTarget = {};
+  voice.windValue = voice.windTarget = kNeutralWind;
+  voice.boreValue=voice.boreTarget=s3g_thru_bore::neutral;
   voice.pressureTarget = voice.pressureState = 0;
   voice.pressureBrakeHeld = false;
   voice.sliceCached = voice.sliceAudition = false;
@@ -455,9 +458,10 @@ std::size_t serviceSequenceBeforeBlock(std::size_t maximum) {
     return maximum;
   for(int p=0;p<4;++p)sequenceDirections[p].synchronize(sequencePlayback.tracks[p],
       sequenceLaneTick(p,sequencePlayback.tracks[p].rate),sequenceEmittedTick[p]);
+  syncSequenceWarpReference();
   s3g_thru_sequence::schedule(sequencePlayback, sequenceBeat, increment,
                               int(maximum), sequenceEvents,
-                              sequenceSchedulingOffsets(),&sequenceDirections,tempoSwing,sequenceWarpMap());
+                              sequenceSchedulingOffsets(),&sequenceDirections,tempoSwing,sequenceWarpMap(),sequenceSharedWarp);
   return serviceSequenceEvents(maximum);
 }
 void refreshSequencePlayback(){
@@ -1146,6 +1150,7 @@ void copySequenceRuntimeTo(ThruInstance &other) const {
   other.sequenceClockPrimed=sequenceClockPrimed;
   other.sequenceBeatOffsets = sequenceBeatOffsets;
   other.sequenceWarpOffsets = sequenceWarpOffsets;
+  other.sequenceSharedWarp = sequenceSharedWarp;
   other.sequenceLastEvent = sequenceLastEvent;
   other.sequenceWindowStarts=sequenceWindowStarts;
   other.sequenceLastRate = sequenceLastRate;

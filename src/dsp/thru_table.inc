@@ -45,14 +45,14 @@ static bool readTableExtension(std::FILE *file,
   return true;
 }
 void captureTablePrograms(ClipSlot &clip) const {
-  captureSourcePrograms(clip);captureScannedPrograms(clip);captureFmPrograms(clip);captureNoisePrograms(clip);captureResonPrograms(clip);captureLowformPrograms(clip);capturePartialsPrograms(clip);
+  captureSourcePrograms(clip);captureScannedPrograms(clip);captureFmPrograms(clip);captureNoisePrograms(clip);captureResonPrograms(clip);captureLowformPrograms(clip);captureBorePrograms(clip);capturePartialsPrograms(clip);
   clip.tablePrograms[0] =
       splitEnabled ? splitSingleControls.table : controls.table;
   for (int part = 0; part < 4; ++part)
     clip.tablePrograms[part + 1] = liveControlsForPart(part).table;
 }
 void restoreTablePrograms(const ClipSlot &clip) {
-  restoreSourcePrograms(clip);restoreScannedPrograms(clip);restoreFmPrograms(clip);restoreNoisePrograms(clip);restoreResonPrograms(clip);restoreLowformPrograms(clip);restorePartialsPrograms(clip);
+  restoreSourcePrograms(clip);restoreScannedPrograms(clip);restoreFmPrograms(clip);restoreNoisePrograms(clip);restoreResonPrograms(clip);restoreLowformPrograms(clip);restoreBorePrograms(clip);restorePartialsPrograms(clip);
   splitSingleControls.table = clip.tablePrograms[0];
   if (splitEnabled) {
     for (int part = 0; part < 4; ++part)
@@ -189,12 +189,31 @@ int formatTableScopes(char *out, int capacity) const {
   }
   if (at < 0 || at >= capacity)
     return -1;
-  at += std::snprintf(out + at, capacity - at, "]}");
+  using namespace s3g_thru_bore;
+  const int selected=splitEnabled?splitFocus:0;
+  const bool configured=borePartActive(selected);
+  auto meters=configured&&windInput.value[WindInputSettings::enabled]?borePartGesture[selected]:neutral;
+  meters[breath]=0.f;
+  const PlaybackVoice* gestureVoice=nullptr;
+  bool active=false;
+  if(windModeAllows(selected))for(const auto& voice:voices) {
+    if(!voice.active||!voice.held||voice.part!=selected||!boreVoice(voice))continue;
+    active=true;
+    meters[breath]=std::max(meters[breath],voice.boreValue[breath]);
+    if((voice.midiExternal||voice.clipOwned)&&(!gestureVoice||voice.age>gestureVoice->age))
+      gestureVoice=&voice;
+  }
+  if(gestureVoice)for(int field=roll;field<=yaw;++field)meters[field]=gestureVoice->boreValue[field];
+  if(configured||active)
+    at += std::snprintf(out + at, capacity - at, "],\"bore\":[%d,%d,%.5g,%.5g,%.5g,%.5g]}",
+                       activeClip,selected,double(meters[breath]),double(meters[roll]),double(meters[tilt]),double(meters[yaw]));
+  else
+    at += std::snprintf(out + at, capacity - at, "]}");
   return at >= capacity ? -1 : at;
 }
 
 void seedTableRecording() {
-  seedSourceRecording();seedScannedRecording();seedFmRecording();seedNoiseRecording();seedResonRecording();seedLowformRecording();seedPartialsRecording();
+  seedSourceRecording();seedScannedRecording();seedFmRecording();seedNoiseRecording();seedResonRecording();seedLowformRecording();seedBoreRecording();seedPartialsRecording();
   if (!clipRecording)
     return;
   const int count = splitEnabled ? partCount() : 1;

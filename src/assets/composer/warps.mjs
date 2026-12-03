@@ -1,11 +1,19 @@
 // The same bounded ramp and inverse as include/thru_timing_warp.h.
-export const WARP_CYCLES=[1,2,4,8,16,32];
+export const WARP_CYCLES=[1,2,4,8,16,32,'lane-a','lane-b','lane-c','lane-d'];
+export function warpReference(cycle){return cycle>=6&&cycle<WARP_CYCLES.length?cycle-6:-1;}
+export function warpCycleBeats(cycle,period=0){
+ return warpReference(cycle)>=0?(period>0?period:4):WARP_CYCLES[cycle]||4;
+}
+export function warpCycleLabel(cycle,beats){
+ const lane=warpReference(cycle);
+ return (lane>=0?'LANE '+'ABCD'[lane]+' · ':'')+Number(beats.toFixed(3))+' BEAT'+(beats===1?'':'S');
+}
 export const WARP_FIELDS=['type','from','to','div','shape','grid','pulses','mix'];
 export function warpValues(settings={}){
  return [settings.warp_enabled||0,settings.warp_cycle??2,...Array.from({length:4},(_,p)=>WARP_FIELDS.map((f,i)=>settings['warp'+(p+1)+'_'+f]??[0,0,1,2,1.36,8,5,1][i])).flat()];
 }
-export function compileWarp(values=warpValues()){
- const n=512,ramp=new Float32Array(n+1);let active=false;const beats=WARP_CYCLES[values[1]]||4;
+export function compileWarp(values=warpValues(),cycleBeats=0){
+ const n=512,ramp=new Float32Array(n+1);let active=false;const beats=warpCycleBeats(values[1],cycleBeats);
  const sample=x=>{const at=Math.max(0,Math.min(1,x))*n,i=Math.min(n-1,Math.floor(at));return ramp[i]+(ramp[i+1]-ramp[i])*(at-i);};
  for(let i=0;i<=n;++i)ramp[i]=i/n;
  if(values[0]){
@@ -46,9 +54,9 @@ export class WarpView{
   this.resize=new ResizeObserver(()=>this.paint());this.resize.observe(section);
  }
  selectPanel(){this.panels?.forEach((p,i)=>p.hidden=i!==this.selected);}
- update(settings,clip,events=[]){const values=warpValues(settings),key=values.join(',');if(key!==this.key){this.key=key;this.map=compileWarp(values);}this.values=values;this.clip=clip;this.events=events;this.paint();}
+ update(settings,clip,events=[],cycleBeats=0){const values=warpValues(settings),key=[cycleBeats,...values].join(',');if(key!==this.key){this.key=key;this.map=compileWarp(values,cycleBeats);}this.values=values;this.clip=clip;this.events=events;this.paint();}
  paint(){if(!this.svg||!this.map||!this.values)return;const w=this.svg.clientWidth;if(w<1)return;const h=260,L=32,R=w-12,T=12,B=150,W=R-L,H=B-T,s=this.values.slice(2+this.selected*8,10+this.selected*8);
-  this.status.textContent=(this.values[0]?'ON':'OFF')+' · '+this.map.beats+' BEAT'+(this.map.beats===1?'':'S');this.buttons.forEach((b,p)=>b.setAttribute('aria-pressed',String(p===this.selected)));
+  this.status.textContent=(this.values[0]?'ON':'OFF')+' · '+warpCycleLabel(this.clip?.mode==='sequence'?this.values[1]:2,this.map.beats);this.buttons.forEach((b,p)=>b.setAttribute('aria-pressed',String(p===this.selected)));
   this.geometry={L,R,T,B};
   this.svg.setAttribute('viewBox',`0 0 ${w} ${h}`);this.svg.replaceChildren();
   const add=(tag,attrs,text)=>this.svg.append(mark(tag,attrs,text)),label=(x,y,text,anchor='start')=>add('text',{x,y,'text-anchor':anchor,fill:'currentColor'},text);

@@ -2,7 +2,7 @@
 
 s3g Thru is a stereo sample and synthesis instrument for
 [Ableton Move](https://www.ableton.com/move/). It runs as a
-[Schwung](https://github.com/charlesvestal/schwung) takeover module, with four lanes, 22 playback and synthesis engines, eight
+[Schwung](https://github.com/charlesvestal/schwung) takeover module, with four lanes, 23 playback and synthesis engines, eight
 polyphonic voices, and performance-data looping. Single uses one four-lane stack; Split and Shared Dual offer
 two independent instruments; Quad offers four instruments with one lane each.
 Bank pairs a four-lane instrument with sixteen saved stereo sample pads.
@@ -32,9 +32,9 @@ press **Step 2** for Global Settings. **Shift + main encoder click** opens its
 section picker: choose **System → Help → Modules → s3g Thru**. Inside Thru,
 **Shift + Menu** opens the diagnostic reports and shortcut reminder.
 
-Version 0.35.0 adds Material mode, 128-slice sample banks, named projects,
-and shared timing with Warps. Version 0.35.1 fixes browser connections and
-recording-arm visibility. See the [release notes](release-notes/RELEASE_NOTES_0.35.1.md).
+Version 0.35.2 adds the BORE synthesis engine, Wind Input for MIDI breath
+controllers, and Sequence lane references for Timing Warps. See the
+[release notes](release-notes/RELEASE_NOTES_0.35.2.md).
 Use the manual's [Projects guide](https://s3g.github.io/s3g-thru/projects.html)
 for backup and restore.
 

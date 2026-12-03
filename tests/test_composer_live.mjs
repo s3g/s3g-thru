@@ -10,11 +10,11 @@ const edits=new LiveEdits(connection,e=>errors.push(e));edits.reset(before,5);ed
 const receipts=writes.map(w=>Number(w.value.split('|')[1])*2+1);assert(edits.acknowledge(receipts));assert(!edits.pending);assert.equal(errors.length,0);
 const changed=clone(after);changed.clips[0].parts[0].parameters.speed=.75;edits.update(changed);edits.flush();const last=writes.at(-1);assert(last.value.includes('|p|5|0|'));assert.equal(edits.acknowledge([Number(last.value.split('|')[1])*2]),true);assert(errors[0].includes('rejected'));edits.close();
 // Use the same native page declarations across all engines and layout families.
-for(const engine of ['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform']){
+for(const engine of ['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform','bore']){
  const c=clone(before.clips[0]);c.parts[0].engine=engine;for(const mode of ['sequence','quad','single','split','shared-dual','layers']){c.mode=mode;if(mode!=='sequence')delete c.sequence;const pages=describeMovePages(c,0);assert(pages.some(p=>p.title==='ENGINE'));if(mode!=='layers')assert(pages.some(p=>p.title==='TAPE'));assert(pages.every(p=>p.keys.length===8&&p.cells.length===8));}
 }
 const doc=clone(before);doc.clips.push({...clone(doc.clips[0]),id:'other'});doc.chains=[{id:'chain',name:'Chain',end:'loop',entries:[{clip:doc.clips[0].id,repeats:1,enabled:true,fade:{mode:'default'}}]}];assert.equal(selectComposition(doc,[doc.clips[0].id]).clips.length,1);assert.equal(selectComposition(doc,['other']).chains.length,0);assert.throws(()=>selectComposition(doc,['other'],true),/every clip/);
-console.log('Live panel: direct bounded edit packets, coalescing/receipts, stale-context recovery, selected imports, and actual Move menu layouts across 22 engines: PASS');
+console.log('Live panel: direct bounded edit packets, coalescing/receipts, stale-context recovery, selected imports, and actual Move menu layouts across 23 engines: PASS');
 
 const frame={editSequence:0,protocol:2,build:'test',client:connection.client,epoch:'same',revision:'1',activeClip:0,focus:0,patches:[0,1,2,3],settings:[{},{},{},{}],document:clone(before)};
 frame.document.assets=[{id:'sample',name:'sample.wav',frames:128,sampleRate:44100,waveform:[-.5,.5]}];frame.document.clips[0].sources[0].asset='sample';
@@ -69,6 +69,23 @@ console.log('Engine LIST menu exposure, entry tokens and discarded stale-clip wr
  pending.reset(before,0);pending.push('mode',[0,6,0],'mode');pending.flush();const id=Number(sent[0].split('|')[1]);assert(sent[0].endsWith('|mode|0|0|6|0'));
  pending.acknowledge([id*2],[[id,'Stop recording before changing mode']]);assert.equal(failures[0].kind,'parameter-rejected');assert(!pending.pending);pending.close();
  console.log('Browser mode requests and step clicks: native enum order, safe selection, repeat toggles, direct context click and acknowledged refusal: PASS');
+}
+
+{
+ const notices=[],packets=[];
+ const wire={client:'warp-test',connected:true,pending:false,send:(key,value)=>packets.push(value)};
+ const edits=new LiveEdits(wire,(message,kind)=>notices.push({message,kind}));
+ edits.reset(before,0);
+ edits.push('p',[0,5314,.32],'warp1_shape');edits.flush();
+ const rejected=Number(packets.at(-1).split('|')[1]);
+ assert(edits.acknowledge([rejected*2]));
+ assert.equal(notices[0].kind,'parameter-rejected','An unnamed refusal is a control error, not a link error');
+ assert(!edits.pending&&wire.connected);
+ edits.push('p',[0,5314,1.4],'warp1_shape');edits.flush();
+ const accepted=Number(packets.at(-1).split('|')[1]);
+ assert(edits.acknowledge([accepted*2+1]));
+ assert(!edits.pending&&accepted>rejected);edits.close();
+ console.log('Warp acknowledgement: a rejected value keeps live editing available for the next change: PASS');
 }
 
 {

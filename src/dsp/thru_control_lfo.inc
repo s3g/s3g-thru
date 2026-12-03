@@ -365,6 +365,7 @@ void applyControlLfoControls(Engine::Controls &c, int part,
   for (std::size_t i = 1; i < amounts.size(); ++i)
     if (i!=127 && i!=128 && (amounts[i].base != 0 || amounts[i].automatic != 0 || amounts[i].span > 0)) {
       const auto &d = destinations[i];
+      if(d.parameter>=s3g_thru_bore::controlOffset&&d.parameter<s3g_thru_bore::controlOffset+s3g_thru_bore::fields){const int field=d.parameter-s3g_thru_bore::controlOffset;for(auto& patch:c.bore.patches)s3g_thru_bore::set(patch,field,mapped(d,patch.v[field],amounts[i]));continue;}
       if(d.parameter>=s3g_thru_lowform::controlOffset&&d.parameter<s3g_thru_lowform::controlOffset+s3g_thru_lowform::fields){const int field=d.parameter-s3g_thru_lowform::controlOffset;
         for(auto& patch:c.lowform.patches)if(s3g_thru_lowform::applicable(patch,field))s3g_thru_lowform::set(patch,field,mapped(d,patch.v[field],amounts[i]));
       }else if(d.parameter>=s3g_thru_reson::controlOffset&&d.parameter<s3g_thru_reson::controlOffset+s3g_thru_reson::fields){const int field=d.parameter-s3g_thru_reson::controlOffset;
@@ -745,6 +746,7 @@ float controlLfoManualBase(int target, int dest) const {
   if (d.parameter == int(LockParameter::splitBlend))
     return lockedValue(effectiveSplitMixer(clipControls), outputGain,
                        d.parameter);
+  if(d.parameter>=s3g_thru_bore::controlOffset&&d.parameter<s3g_thru_bore::controlOffset+s3g_thru_bore::fields)return c.bore.patches[tableEditLane(target)].v[d.parameter-s3g_thru_bore::controlOffset];
   if(d.parameter>=s3g_thru_lowform::controlOffset&&d.parameter<s3g_thru_lowform::controlOffset+s3g_thru_lowform::fields)return c.lowform.patches[tableEditLane(target)].v[d.parameter-s3g_thru_lowform::controlOffset];
   if(d.parameter>=s3g_thru_reson::controlOffset&&d.parameter<s3g_thru_reson::controlOffset+s3g_thru_reson::fields)return c.reson.patches[tableEditLane(target)].v[d.parameter-s3g_thru_reson::controlOffset];
   if(d.parameter>=s3g_thru_partials::controlOffset&&d.parameter<s3g_thru_partials::controlOffset+s3g_thru_partials::fields)return c.partials.patches[tableEditLane(target)].v[d.parameter-s3g_thru_partials::controlOffset];

@@ -3,12 +3,20 @@
     int midiSyncSource=0,midiSyncTransport=0;
     float midiBendRange=2,midiVelocityDepth=0;
     struct MidiKey {bool down=false,pedal=false;};
-    struct MidiChannel {float bend=0,wheel=0,pressure=0;bool sustain=false,pressureSeen=false;};
+    struct MidiChannel {
+        float bend=0,wheel=0,pressure=0,breath=0;
+        bool sustain=false,pressureSeen=false,breathSeen=false;
+        s3g_thru_bore::Gesture bore=s3g_thru_bore::neutral;
+    };
+    WindInputSettings windInput{};
+    std::array<WindExpression,4> midiPartWind{kNeutralWind,kNeutralWind,kNeutralWind,kNeutralWind};
+    std::array<s3g_thru_bore::Gesture,4> borePartGesture{
+        s3g_thru_bore::neutral,s3g_thru_bore::neutral,s3g_thru_bore::neutral,s3g_thru_bore::neutral};
     std::array<std::array<MidiChannel,4>,2> midiChannels {};
     std::array<std::array<std::array<std::array<MidiKey,128>,4>,4>,2> midiKeys {};
     std::array<std::array<std::array<std::uint8_t,128>,4>,2> midiKeyOwner {};
     std::array<std::array<float,3>,4> midiPartExpression {};
-    std::array<std::array<float,4>,4> midiRecordInitial {};
+    std::array<std::array<float,kAllMidiExpressionFields>,4> midiRecordInitial {};
     std::array<std::uint64_t,24> midiClockHistory {};
     std::uint64_t midiClockLast=0,midiClockCount=0;
     int midiClockInputSource=-1;
@@ -24,13 +32,132 @@
         if(midiNoteRoute)return channel==midiNoteChannel-1?(splitEnabled?splitFocus:0):-1;
         return channel<(splitEnabled?partCount():1)?channel:-1;
     }
+    bool windModeAllows(int part)const{
+        return !sequenceMode()&&!materialMode&&part>=0&&part<(splitEnabled?partCount():1)&&(!bankMode||part==0);
+    }
+    bool windRouteActive(int source,int channel)const{
+        if(windModeAllows(midiNotePart(channel)))return true;
+        // Focus may have changed while a note still belongs to its old part.
+        for(const auto& voice:voices)
+            if(voice.active&&voice.held&&!voice.clipOwned&&voice.midiExternal
+               &&voice.midiInput==source&&voice.midiChannel==channel&&windModeAllows(voice.part))return true;
+        return false;
+    }
+    bool windMidiCc(int status,int number,int source)const{
+        const int input=midiSourceIndex(source),channel=status&15;
+        return windInput.value[WindInputSettings::enabled]>0&&input>=0&&channel<4
+            &&(status&0xf0)==0xb0&&number==2&&windRouteActive(input,channel);
+    }
+    bool boreVoice(const PlaybackVoice& voice)const{
+        if(voice.assignedAlgorithm>=0&&!sequenceMode())
+            return voice.assignedAlgorithm==int(Engine::PlaybackAlgorithm::bore);
+        const auto& c=voice.clipOwned?(splitEnabled?splitClipControls[voice.part]:clipControls):liveControlsForPart(voice.part);
+        return c.algorithm==Engine::PlaybackAlgorithm::bore;
+    }
+    float windOutputGain(const PlaybackVoice& voice)const{
+        // BORE uses pressure in the reed calculation itself.
+        return boreVoice(voice)?1.f:voice.windValue[windGain];
+    }
+    bool borePartActive(int part)const{
+        if(!windModeAllows(part))return false;
+        if(liveControlsForPart(part).algorithm==Engine::PlaybackAlgorithm::bore)return true;
+        const auto cfg=settingsForPart(part).engines;
+        if(cfg.enabled&&cfg.configured)
+            for(int i=0;i<engineSlotCount();++i)
+                if(cfg.engines[i]==int(Engine::PlaybackAlgorithm::bore))return true;
+        return false;
+    }
+    bool boreMidiCc(int status,int number,int source)const{
+        const int input=midiSourceIndex(source),channel=status&15;
+        if((status&0xf0)!=0xb0||number<16||number>19||input<0||channel>=4
+           ||!windInput.value[WindInputSettings::enabled])return false;
+        if(borePartActive(midiNotePart(channel)))return true;
+        for(const auto& voice:voices)
+            if(voice.active&&voice.held&&voice.midiExternal&&!voice.clipOwned
+               &&voice.midiInput==input&&voice.midiChannel==channel&&boreVoice(voice)&&windModeAllows(voice.part))return true;
+        return false;
+    }
+    s3g_thru_bore::Gesture boreForSource(int source,int channel,int part)const{
+        using namespace s3g_thru_bore;
+        if(source<0||channel<0||!windModeAllows(part)||!windInput.value[WindInputSettings::enabled])return neutral;
+        const auto& input=midiChannels[source][channel];
+        auto gesture=input.bore;
+        if(input.breathSeen){
+            const int curve=int(windInput.value[WindInputSettings::curve]);
+            const float pressure=input.breath;
+            gesture[breath]=curve==1?std::sqrt(pressure):curve==2?pressure*pressure:pressure;
+        }
+        return gesture;
+    }
+    void captureBorePart(int part,const s3g_thru_bore::Gesture& gesture){
+        borePartGesture[part]=gesture;
+        if(clipRecording)
+            for(int f=0;f<s3g_thru_bore::gestureFields;++f)captureMidiExpression(part,kBoreExpressionStart+f,gesture[f]);
+    }
+    void refreshBoreChannel(int source,int channel){
+        std::array<bool,4> targets{};
+        const int part=midiNotePart(channel);
+        if(borePartActive(part))targets[part]=true;
+        for(auto& voice:voices){
+            if(!voice.active||!voice.held||voice.clipOwned||!voice.midiExternal
+               ||voice.midiInput!=source||voice.midiChannel!=channel||!windModeAllows(voice.part)||!boreVoice(voice))continue;
+            voice.boreTarget=boreForSource(source,channel,voice.part);
+            targets[voice.part]=true;
+        }
+        for(int p=0;p<4;++p)if(targets[p])captureBorePart(p,boreForSource(source,channel,p));
+    }
+    WindExpression windForSource(int source,int channel,int part)const{
+        const auto& config=windInput.value;
+        if(source<0||channel<0||!windModeAllows(part)||!config[WindInputSettings::enabled])return kNeutralWind;
+        const auto& input=midiChannels[source][channel];
+        if(!input.breathSeen||(!config[WindInputSettings::amp]&&
+           (!config[WindInputSettings::color]||!config[WindInputSettings::depth])))return kNeutralWind;
+        const float x=input.breath;
+        const int curve=int(config[WindInputSettings::curve]),color=int(config[WindInputSettings::color]);
+        const float breath=curve==1?std::sqrt(x):curve==2?x*x:x;
+        const float amount=breath*config[WindInputSettings::depth]*.01f;
+        return {1.f-config[WindInputSettings::amp]*.01f*(1.f-breath),
+            color==1?amount:0.f,color==2?amount:0.f,config[WindInputSettings::smooth]*.01f};
+    }
+    void captureWindPart(int part,const WindExpression& expression){
+        midiPartWind[part]=expression;
+        if(!clipRecording)return;
+        for(int field=0;field<windFieldCount;++field)
+            captureMidiExpression(part,kMidiExpressionFields+field,expression[field]);
+    }
+    void refreshWindChannel(int source,int channel){
+        std::array<bool,4> targets{};
+        const int part=midiNotePart(channel);
+        if(windModeAllows(part))targets[part]=true;
+        for(auto& voice:voices){
+            if(!voice.active||!voice.held||voice.clipOwned||!voice.midiExternal
+               ||voice.midiInput!=source||voice.midiChannel!=channel||!windModeAllows(voice.part))continue;
+            voice.windTarget=windForSource(source,channel,voice.part);
+            targets[voice.part]=true;
+        }
+        for(int p=0;p<4;++p)if(targets[p])captureWindPart(p,windForSource(source,channel,p));
+        refreshBoreChannel(source,channel);
+    }
+    bool setWindInputParam(const char* key,const char* text){
+        for(int field=0;field<WindInputSettings::count;++field)if(!std::strcmp(key,WindInputSettings::keys[field])){
+            const float before=windInput.value[field];
+            windInput.set(field,parseFloat(text,before));
+            if(before!=windInput.value[field]){
+                for(int source=0;source<2;++source)for(int channel=0;channel<4;++channel)
+                    if(midiChannels[source][channel].breathSeen||midiChannels[source][channel].bore!=s3g_thru_bore::neutral)refreshWindChannel(source,channel);
+                markPersistentStateDirty();
+            }
+            return true;
+        }
+        return false;
+    }
     void clearMidiKeyState(int part=-1) {
         for(auto& input:midiKeys)for(auto& channel:input)for(int p=0;p<4;++p)
             if(part<0||p==part)channel[p]={};
         for(auto& input:midiKeyOwner)for(auto& channel:input)for(auto& owner:channel)
             if(part<0||owner==part+1)owner=0;
-        if(part<0){midiChannels={};midiPartExpression={};}
-        else midiPartExpression[part]={};
+        if(part<0){midiChannels={};midiPartExpression={};midiPartWind.fill(kNeutralWind);borePartGesture.fill(s3g_thru_bore::neutral);}
+        else {midiPartExpression[part]={};midiPartWind[part]=kNeutralWind;borePartGesture[part]=s3g_thru_bore::neutral;}
     }
     bool midiKeyActive(int part,int note) const {
         for(const auto& input:midiKeys)for(const auto& channel:input) {
@@ -71,10 +198,10 @@
     }
     void captureMidiExpression(int part,int parameter,float value) {
         if(!clipRecording)return;
-        const auto lane=kClipMidiExpressionOffset+static_cast<std::size_t>(part*4+parameter);
+        const auto lane=midiExpressionLane(part,parameter);
         if(clipLastPointIndices[lane]<0) {
             const float initial=midiRecordInitial[part][parameter];
-            if(value==0&&initial==0)return;
+            if(value==midiExpressionDefault(parameter)&&initial==value)return;
             captureClipPoint(ClipPointType::midiExpression,parameter,part,initial,0);
         }
         const auto* clip=activeClipSlot();const int previous=clipLastPointIndices[lane];
@@ -91,9 +218,13 @@
             for(int field=0;field<3;++field)midiRecordInitial[part][field]=midiPartExpression[part][field];
             midiRecordInitial[part][3]=midiVelocityDepth;
             const auto* clip=activeClipSlot();
-            for(int field=0;field<4;++field) {
-                const auto lane=kClipMidiExpressionOffset+part*4+field;
-                if(midiRecordInitial[part][field]!=0||(!clipReplacing&&clip&&clip->clipPointCounts[lane]))
+            for(int field=0;field<windFieldCount;++field)
+                midiRecordInitial[part][kMidiExpressionFields+field]=windModeAllows(part)?midiPartWind[part][field]:kNeutralWind[field];
+            for(int field=0;field<s3g_thru_bore::gestureFields;++field)
+                midiRecordInitial[part][kBoreExpressionStart+field]=borePartActive(part)?borePartGesture[part][field]:s3g_thru_bore::neutral[field];
+            for(int field=0;field<kAllMidiExpressionFields;++field) {
+                const auto lane=midiExpressionLane(part,field);
+                if(midiRecordInitial[part][field]!=midiExpressionDefault(field)||(!clipReplacing&&clip&&clip->clipPointCounts[lane]))
                     captureClipPoint(ClipPointType::midiExpression,field,part,midiRecordInitial[part][field],clipReplacing?0:clipCaptureTimeMs());
             }
         }
@@ -123,24 +254,34 @@
     void initializeMidiVoice(PlaybackVoice& voice,const ClipSlot* clip=nullptr,double position=0) {
         voice.midiExternal=voice.sourcePad<0;
         voice.midiTarget={};voice.midiValue={};voice.midiGain=1;
+        voice.windTarget=voice.windValue=kNeutralWind;
+        voice.boreTarget=voice.boreValue=s3g_thru_bore::neutral;
         voice.midiInput=voice.midiChannel=-1;
         if(!voice.midiExternal)return;
         float depth=0;
         if(clip) {
             for(int field=0;field<3;++field)
                 sampleClipCurve(*clip,kClipMidiExpressionOffset+voice.part*4+field,position,true,voice.midiTarget[field]);
-            sampleClipCurve(*clip,kClipMidiExpressionOffset+voice.part*4+3,position,false,depth);
+            sampleClipCurve(*clip,midiExpressionLane(voice.part,3),position,false,depth);
+            if(windModeAllows(voice.part))for(int field=0;field<windFieldCount;++field)
+                sampleClipCurve(*clip,midiExpressionLane(voice.part,kMidiExpressionFields+field),
+                    position,field!=windSmooth,voice.windTarget[field]);
+            if(windModeAllows(voice.part))for(int field=0;field<s3g_thru_bore::gestureFields;++field)
+                sampleClipCurve(*clip,midiExpressionLane(voice.part,kBoreExpressionStart+field),position,true,voice.boreTarget[field]);
         } else {
             voice.midiTarget=midiPartExpression[voice.part];depth=midiVelocityDepth;
             for(int input=0;input<2;++input)for(int channel=0;channel<4;++channel) {
                 const auto& key=midiKeys[input][channel][voice.part][voice.note];
                 if(key.down||key.pedal){voice.midiInput=input;voice.midiChannel=channel;}
             }
+            voice.windTarget=windForSource(voice.midiInput,voice.midiChannel,voice.part);
+            voice.boreTarget=boreForSource(voice.midiInput,voice.midiChannel,voice.part);
         }
+        voice.windValue=voice.windTarget;voice.boreValue=voice.boreTarget;
         voice.midiGain=1-clampValue(depth,0.f,1.f)*(1-midiUnit(voice.velocity));
         voice.midiValue=voice.midiTarget;
         if(!voice.stealPending&&voice.envelopeStageFrames==0)
-            voice.gainState=(voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain;
+            voice.gainState=(voice.clipOwned?clipOutputGain:outputGain)*voice.midiGain*windOutputGain(voice);
     }
     bool handleNoteMidi(const std::uint8_t* message,int length,int source) {
         const int input=midiSourceIndex(source);if(input<0)return false;
@@ -148,6 +289,18 @@
         const bool notes=type==0x80||type==0x90,expression=type==0xa0||type==0xd0||type==0xe0;
         const int number=length>1?message[1]:0,value=length>2?message[2]:0;
         const bool control=type==0xb0&&(number==1||number==64||number==120||number==121||number==123);
+        if(boreMidiCc(message[0],number,source)){
+            const int field=s3g_thru_bore::roll+number-16;
+            midiChannels[input][channel].bore[field]=(field!=s3g_thru_bore::closure&&value==64)?.5f:midiUnit(value);
+            refreshBoreChannel(input,channel);
+            return true;
+        }
+        if(windMidiCc(message[0],number,source)){
+            auto& state=midiChannels[input][channel];
+            state.breath=midiUnit(value);state.breathSeen=true;
+            refreshWindChannel(input,channel);
+            return true;
+        }
         if(!notes&&!expression&&!control)return false;
         if(channel>=4)return notes||expression||(control&&number>=120); // No fallback panic on control channels.
         auto& state=midiChannels[input][channel];
@@ -165,10 +318,19 @@
                 noteOn(number,value);
                 if(auto* voice=findHeldVoiceForNote(number,-1)) {
                     // A legato pitch change keeps the existing expression slew.
-                    const auto values=voice->midiValue;const bool legato=voice->midiExternal&&settingsForPart(part).voiceMode==2;
+                    const auto values=voice->midiValue;const auto wind=voice->windValue;const auto bore=voice->boreValue;
+                    const bool legato=voice->midiExternal&&settingsForPart(part).voiceMode==2;
                     initializeMidiVoice(*voice);
                     voice->midiInput=input;voice->midiChannel=channel;
+                    voice->windTarget=windForSource(input,channel,part);
+                    voice->windValue=legato?wind:voice->windTarget;
+                    voice->boreTarget=boreForSource(input,channel,part);
+                    voice->boreValue=legato?bore:voice->boreTarget;
                     if(legato)voice->midiValue=values;
+                    if(!voice->stealPending&&voice->envelopeStageFrames==0)
+                        voice->gainState=outputGain*voice->midiGain*windOutputGain(*voice);
+                    if(windModeAllows(part))captureWindPart(part,voice->windTarget);
+                    if(windModeAllows(part)&&boreVoice(*voice))captureBorePart(part,voice->boreTarget);
                     if(state.pressureSeen)aftertouch(number,static_cast<int>(std::lround(state.pressure*127)));
                 }
                 captureMidiExpression(part,3,midiVelocityDepth);
@@ -205,6 +367,7 @@
                 auto& key=midiKeys[input][channel][part][note];if(key.pedal){key.pedal=false;midiReleaseKey(part,note);}
             }
             updateMidiChannel(input,channel,true);
+            refreshWindChannel(input,channel);
         } else releaseMidiChannel(input,channel,number==120);
         return true;
     }
@@ -329,6 +492,11 @@
         else if(!std::strcmp(key,"midi_sync_transport"))value=midiSyncTransport;
         else if(!std::strcmp(key,"midi_bend_range"))value=midiBendRange;
         else if(!std::strcmp(key,"midi_velocity_depth"))value=midiVelocityDepth*100;
+        else if(!std::strncmp(key,"wind_",5)){
+            for(int field=0;field<WindInputSettings::count;++field)if(!std::strcmp(key,WindInputSettings::keys[field]))
+                return std::snprintf(buffer,size,"%.6g",double(windInput.value[field]));
+            return -2;
+        }
         else if(!std::strcmp(key,"midi_clock_state"))return std::snprintf(buffer,size,"%d,%d,%.2f",midiClockLocked?1:0,midiClockStopped?1:0,tempoBpm);
         else return -2;
         return std::snprintf(buffer,size,"%.6g",static_cast<double>(value));

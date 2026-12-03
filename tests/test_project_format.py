@@ -12,15 +12,22 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         'manifest.json', 'thru-state.json', 'thru-clips.bin', 'assets/a000000.wav'}
     manifest = json.loads(archive.read('manifest.json'))
     assert manifest == {'format': 's3g-thru-project', 'version': 1,
-                        'clip_format': 73, 'assets': 1}
+                        'clip_format': 79, 'assets': 1}
     state = json.loads(archive.read('thru-state.json'))
     clips = archive.read('thru-clips.bin')
     version, generation = struct.unpack_from('<IQ', clips, 8)
-    assert version == 73 and generation == state['generation']
+    assert version == 79 and generation == state['generation']
     checksum = 2166136261
     for value in clips[:-4]:
         checksum = ((checksum ^ value) * 16777619) & 0xffffffff
     assert checksum == struct.unpack('<I', clips[-4:])[0]
+    bore_size=4+64*5*4*22*4
+    bore_at=len(clips)-4-bore_size
+    assert clips[bore_at:bore_at+4]==b'BRE1'
+    for patch in struct.iter_unpack('<22f',clips[bore_at+4:-4]):
+        assert all({12:-24,16:-100,21:-2}.get(field,0)<=value<={6:240,12:24,21:2}.get(field,100)
+                   for field,value in enumerate(patch))
+    clips=clips[:bore_at]+clips[-4:]
     program_size=struct.unpack_from('<I',clips,len(clips)-8)[0]
     program_at=len(clips)-8-program_size
     assert clips[program_at:program_at+4]==b'MPR1'

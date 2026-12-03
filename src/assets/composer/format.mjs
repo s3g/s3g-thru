@@ -1,4 +1,5 @@
 import {PARAMETERS,PANEL_PARAMETERS} from './catalog.mjs';
+import {WARP_CYCLES} from './warps.mjs';
 // Trig locks include routed mixer controls that are not plain sound bases.
 const TRIG_BY_KEY = new Map(PANEL_PARAMETERS.filter(p => p.lockable).map(p => [p.key, p]));
 export {PARAMETERS};
@@ -6,7 +7,7 @@ export const ENGINES = [
   'motion',  'lanes',      'grains',   'cutups', 'sample',  'slices',
   'glitch',  'weave',      'wavesets', 'prism',  'morph',   'texture',
   'formant', 'stochastic', 'pulsar',   'table',  'scanned', 'fm',
-  'noise',   'reson',      'partials', 'lowform'
+  'noise',   'reson',      'partials', 'lowform', 'bore'
 ];
 export const MODES =
     [ 'single', 'split', 'shared-dual', 'quad', 'bank', 'layers', 'sequence', 'material' ];
@@ -26,11 +27,11 @@ export const POINT_TYPES = [
   'sequence-recipe',   'control-lfo',       'pooled-lfo',
   'table-parameter',   'scanned-parameter', 'fm-parameter',
   'noise-parameter',   'reson-parameter',   'partials-parameter',
-  'lowform-parameter', 'reson-density', 'source-parameter', 'timing'
+  'lowform-parameter', 'reson-density', 'source-parameter', 'timing', 'bore-parameter'
 ];
 export const BY_KEY = new Map(PARAMETERS.map(p => [p.key, p]));
 export const SOURCE_FREE = new Set(
-    [ 'table', 'scanned', 'fm', 'noise', 'reson', 'partials', 'lowform' ]);
+    [ 'table', 'scanned', 'fm', 'noise', 'reson', 'partials', 'lowform', 'bore' ]);
 export const LIMITS = {
   clips : 64,
   assets : 512,
@@ -433,12 +434,18 @@ export function validateComposition(doc) {
     }
     for (const p of list(field(c, 'parts', 'clip'), 'clip.parts', parts,
                          parts)) {
-      keys(p, 'part', [ 'engine', 'root', 'scale', 'parameters' ]);
+      keys(p, 'part', [ 'engine', 'root', 'scale', 'parameters', 'borePatches' ]);
       choice(field(p, 'engine', 'part'), 'part.engine', ENGINES);
       optNum(p, 'root', 'part', 60, 0, 127, true);
       optNum(p, 'scale', 'part', 0, 0, 24, true);
       if (p.parameters !== undefined)
         parameters(p.parameters, 'part.parameters');
+      if(p.borePatches!==undefined)
+        for(const patch of list(p.borePatches,'part.borePatches',4,4)){
+          const values=list(patch,'bore.patch',8,22);
+          need([8,9,17,21,22].includes(values.length),'bore.patch','invalid field count');
+          values.forEach((value,f)=>num(value,'bore.patch.value',f===12?-24:f===16?-100:f===21?-2:0,f===6?240:f===12?24:f===21?2:100,f===21));
+        }
     }
     if (c.parameters !== undefined)
       parameters(c.parameters, 'clip.parameters');
@@ -457,7 +464,7 @@ export function validateComposition(doc) {
         if(lane.parameters!==undefined)parameters(lane.parameters,'material.lane.parameters');
       }
     }
-    if(c.warps!==undefined){const w=c.warps;keys(w,'clip.warps',['enabled','cycle','passes']);bool(field(w,'enabled','warps'),'warps.enabled');need([1,2,4,8,16,32].includes(w.cycle),'warps.cycle','unsupported cycle');
+    if(c.warps!==undefined){const w=c.warps;keys(w,'clip.warps',['enabled','cycle','passes']);bool(field(w,'enabled','warps'),'warps.enabled');need(WARP_CYCLES.includes(w.cycle),'warps.cycle','unsupported cycle');
       for(const p of list(w.passes,'warps.passes',4,4)){
        keys(p,'warps.pass',['type','from','to','divisions','shape','grid','pulses','mix']);choice(p.type,'pass.type',['off','curve','euclidean']);
        num(p.from,'pass.from',0,.99);num(p.to,'pass.to',.01,1);need(p.to-p.from>=.00999,'pass.to','region too small');num(p.divisions,'pass.divisions',1,16,true);num(p.shape,'pass.shape',.3299999,3);num(p.grid,'pass.grid',2,64,true);num(p.pulses,'pass.pulses',1,p.grid,true);num(p.mix,'pass.mix',0,1);
@@ -535,7 +542,8 @@ export function validateComposition(doc) {
         optNum(t, 'index', 'curve.target', 0, 0, 255, true);
         optNum(t, 'owner', 'curve.target', 255, 0, 255, true);
         optNum(t, 'take', 'curve.target', 0, 0, 255, true);
-        const timing=t.type==='timing';
+        const timing=t.type==='timing',wind=t.type==='midi-expression'&&t.index>=4;
+        if(wind)need(t.index<=12&&t.owner>=0&&t.owner<4&&t.key===undefined,'curve.target','invalid wind expression target');
         if(timing)need((t.index??0)===0&&t.owner===0&&(t.key===undefined||t.key==='tempo_bpm'),'curve.target','invalid shared timing target');
         const points =
             list(field(curve, 'points', 'curve'), 'curve.points', 8192, 1);
@@ -546,7 +554,7 @@ export function validateComposition(doc) {
           const at = num(p[0], 'curve.timeMs', 0, 86400000, true);
           need(at >= previous, 'curve.timeMs', 'points must be sorted');
           previous = at;
-          num(p[1], 'curve.value', timing?1:-1000000, timing?999:1000000);
+          num(p[1], 'curve.value', timing?1:wind?0:-1000000, timing?999:wind?1:1000000);
         }
       }
       need(perClip <= 8192, 'clip.automation', 'too many control points');

@@ -68,7 +68,12 @@ bool handleComposerEdit(ThruInstance& t,const char* key,const char* value){
   if(!std::strcmp(fields[2],"p")&&(n==7||n==8||n==9)){
     if(!integer(a[2],0,16383)){finish(false);return true;}
     const MidiParameter* parameter=nullptr;for(const auto& p:s3g_thru_midi::parameters)if(p.id==int(a[2]))parameter=&p;
-    if(!parameter||parameter->action||a[3]<parameter->minimum||a[3]>midiMaximum(t,*parameter,part)||(parameter->integer&&a[3]!=std::floor(a[3]))){finish(false);return true;}
+    if(!parameter||parameter->action){finish(false);return true;}
+    // The setter consumes float values. Compare in the same representation
+    // so a decimal endpoint such as .33 reaches its advertised float bound.
+    if(std::abs(a[3])>std::numeric_limits<float>::max()){finish(false,"Parameter value out of range");return true;}
+    const float value=float(a[3]);
+    if(value<parameter->minimum||value>midiMaximum(t,*parameter,part)||(parameter->integer&&a[3]!=std::floor(a[3]))){finish(false,"Parameter value out of range");return true;}
     // Selection and routing are separate from sound edits; these controls are not panel parameters.
     const bool materialPan = t.materialMode && ThruInstance::outputMixerPanIndex(parameter->key)>=0;
     if(!materialPan&&!s3g_thru_pack::soundParameter(*parameter)&&!ThruInstance::composerPanelSetting(parameter->key)
@@ -89,7 +94,7 @@ bool handleComposerEdit(ThruInstance& t,const char* key,const char* value){
     const int token=(cfg.enabled?16:0)+std::clamp(cfg.edit,0,t.engineSlotCount()-1)+1;
     if(n==9&&(!integer(a[5],-1,24)||(a[5]>=0&&int(a[5])!=token))){finish(false);return true;}
     if(t.engineSlotKey(parameter->key)>=t.engineSlotCount()){finish(false);return true;}
-    const auto selected=t.selectedLane;const int held=t.sequenceEditStep;t.sequenceEditStep=-1;t.clearError();midiWrite(t,*parameter,part,a[3]);t.sequenceEditStep=held;t.selectedLane=selected;finish(!t.lastError[0],t.lastError.data());return true;
+    const auto selected=t.selectedLane;const int held=t.sequenceEditStep;t.sequenceEditStep=-1;t.clearError();midiWrite(t,*parameter,part,value);t.sequenceEditStep=held;t.selectedLane=selected;finish(!t.lastError[0],t.lastError.data());return true;
   }
   if(!std::strcmp(fields[2],"root")&&n==6){
     if(!integer(a[2],24,96)){finish(false);return true;}

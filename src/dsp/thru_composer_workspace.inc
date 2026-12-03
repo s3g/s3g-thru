@@ -72,10 +72,19 @@ static bool writeTouchExtension(std::FILE* f,const std::array<ClipSlot,kClipSlot
     for(const auto& c:clips){if(!writeU32(f,c.touchCount))return false;for(int i=0;i<c.touchCount;++i){const auto& w=c.touchSpans[i];if(!writeU32(f,w.lane)||!writeU32(f,w.take)||!writeU32(f,w.startMs)||!writeU32(f,w.durationMs)||!writeU32(f,0))return false;}}
     return writeU32(f,bytes);
 }
-static bool readTouchExtension(std::FILE* f,std::array<ClipSlot,kClipSlotCount>& clips){
+static bool readTouchExtension(std::FILE* f,std::array<ClipSlot,kClipSlotCount>& clips,std::uint32_t version){
+    const auto boreFields=std::uint32_t(boreFieldsForClipVersion(version));
+    const auto storedLaneCount=kClipBoreOffset+16*boreFields;
     std::uint32_t magic=0,bytes=8;if(!readU32(f,magic)||magic!=0x31484354u)return false;
     for(auto& c:clips){std::uint32_t count=0;if(!readU32(f,count)||count>c.touchSpans.size())return false;c.touchCount=std::uint16_t(count);bytes+=4+20*count;
-        for(int i=0;i<c.touchCount;++i){std::uint32_t lane,take,start,length,reserved;if(!readU32(f,lane)||!readU32(f,take)||!readU32(f,start)||!readU32(f,length)||!readU32(f,reserved)||reserved||lane>=kClipCurveLaneCount||take>=std::uint32_t(std::max(1,int(c.takeCount)))||start>=c.clipDurationMs||!length||length>kClipMaximumDurationMs)return false;c.touchSpans[i]={std::uint16_t(lane),std::uint8_t(take),start,length};}rebuildTouchLanes(c);
+        for(int i=0;i<c.touchCount;++i){std::uint32_t lane,take,start,length,reserved;if(!readU32(f,lane)||!readU32(f,take)||!readU32(f,start)||!readU32(f,length)||!readU32(f,reserved)||reserved||lane>=storedLaneCount||take>=std::uint32_t(std::max(1,int(c.takeCount)))||start>=c.clipDurationMs||!length||length>kClipMaximumDurationMs)return false;
+            if(lane>=kClipBoreOffset&&boreFields!=s3g_thru_bore::fields) {
+                const auto oldRoute=lane-kClipBoreOffset;
+                lane=std::uint32_t(kClipBoreOffset+oldRoute/boreFields*s3g_thru_bore::fields+oldRoute%boreFields);
+            }
+            c.touchSpans[i]={std::uint16_t(lane),std::uint8_t(take),start,length};
+        }
+        rebuildTouchLanes(c);
     }std::uint32_t length=0;return readU32(f,length)&&length==bytes;
 }
 bool composerNotePoint(ClipPointType type)const{return type==ClipPointType::pressure||type==ClipPointType::notePressure||type==ClipPointType::midiExpression||type==ClipPointType::stackPosition||type==ClipPointType::rollPosition||type==ClipPointType::rollLanePosition;}
@@ -90,7 +99,7 @@ void composerRestoreTouchBase(const ClipPoint& point,float value){
     if(point.type==ClipPointType::parameter||local){applyLockedValue(base,outputGain,field,value);if(splitMixerParameter(field))splitMixerOverrides[field]=false;return;}
     const int part=owner/4,lane=owner%4;auto& sound=splitEnabled&&part!=splitFocus?splitParts[part].controls:controls;
 #define TOUCH_RESTORE(pointType,member,ns,overrides) if(point.type==ClipPointType::pointType&&owner<16&&field<ns::fields){ns::set(sound.member.patches[lane],field,value);overrides.reset(owner*ns::fields+field);captureTablePrograms(*activeClipSlot());return;}
-    TOUCH_RESTORE(tableParameter,table,s3g_thru_table,tableOverrides) TOUCH_RESTORE(scannedParameter,scanned,s3g_thru_scanned,scannedOverrides) TOUCH_RESTORE(fmParameter,fm,s3g_thru_fm,fmOverrides) TOUCH_RESTORE(noiseParameter,noise,s3g_thru_noise,noiseOverrides) TOUCH_RESTORE(resonParameter,reson,s3g_thru_reson,resonOverrides) TOUCH_RESTORE(partialsParameter,partials,s3g_thru_partials,partialsOverrides) TOUCH_RESTORE(lowformParameter,lowform,s3g_thru_lowform,lowformOverrides)
+    TOUCH_RESTORE(tableParameter,table,s3g_thru_table,tableOverrides) TOUCH_RESTORE(scannedParameter,scanned,s3g_thru_scanned,scannedOverrides) TOUCH_RESTORE(fmParameter,fm,s3g_thru_fm,fmOverrides) TOUCH_RESTORE(noiseParameter,noise,s3g_thru_noise,noiseOverrides) TOUCH_RESTORE(resonParameter,reson,s3g_thru_reson,resonOverrides) TOUCH_RESTORE(partialsParameter,partials,s3g_thru_partials,partialsOverrides) TOUCH_RESTORE(lowformParameter,lowform,s3g_thru_lowform,lowformOverrides) TOUCH_RESTORE(boreParameter,bore,s3g_thru_bore,boreOverrides)
 #undef TOUCH_RESTORE
     if(point.type==ClipPointType::sourceParameter&&owner<4&&field<s3g_thru_source::fields){auto& c=splitEnabled&&owner!=splitFocus?splitParts[owner].controls:controls;s3g_thru_source::set(c.sourceMotion,field,value);sourceMotionOverrides.reset(owner*s3g_thru_source::fields+field);captureSourcePrograms(*activeClipSlot());return;}
     if(point.type==ClipPointType::resonDensity&&owner<4){auto& c=splitEnabled&&owner!=splitFocus?splitParts[owner].controls:controls;c.reson.density=value;resonDensityOverrides[owner]=false;return;}
@@ -108,7 +117,7 @@ static float composerBaseline(const ClipSlot& c,const ClipPoint& p){
     if(p.type==ClipPointType::parameter&&field<kLockParameterCount)return c.baseValues[field];
     if(p.type==ClipPointType::partParameter&&owner<4&&field<kLockParameterCount)return c.splitValues[owner][field];
 #define TOUCH_BASE(pointType,member,ns) if(p.type==ClipPointType::pointType&&owner<16&&field<ns::fields)return c.member[c.splitEnabled?owner/4+1:0].patches[owner%4].v[field];
-    TOUCH_BASE(tableParameter,tablePrograms,s3g_thru_table) TOUCH_BASE(scannedParameter,scannedPrograms,s3g_thru_scanned) TOUCH_BASE(fmParameter,fmPrograms,s3g_thru_fm) TOUCH_BASE(noiseParameter,noisePrograms,s3g_thru_noise) TOUCH_BASE(resonParameter,resonPrograms,s3g_thru_reson) TOUCH_BASE(partialsParameter,partialsPrograms,s3g_thru_partials) TOUCH_BASE(lowformParameter,lowformPrograms,s3g_thru_lowform)
+    TOUCH_BASE(tableParameter,tablePrograms,s3g_thru_table) TOUCH_BASE(scannedParameter,scannedPrograms,s3g_thru_scanned) TOUCH_BASE(fmParameter,fmPrograms,s3g_thru_fm) TOUCH_BASE(noiseParameter,noisePrograms,s3g_thru_noise) TOUCH_BASE(resonParameter,resonPrograms,s3g_thru_reson) TOUCH_BASE(partialsParameter,partialsPrograms,s3g_thru_partials) TOUCH_BASE(lowformParameter,lowformPrograms,s3g_thru_lowform) TOUCH_BASE(boreParameter,borePrograms,s3g_thru_bore)
 #undef TOUCH_BASE
     if(p.type==ClipPointType::sourceParameter&&owner<4&&field<s3g_thru_source::fields)return c.sourcePrograms[c.splitEnabled?owner+1:0].v[field];
     return p.value;
@@ -118,7 +127,7 @@ void composerBeginTouch(const ClipPoint& point,bool explicitTouch=false,bool kno
     // Note expression and Layers gestures keep their native held/latching
     // behavior. Engine selection and patch starters also keep their new choice.
     const auto type=point.type;const int field=point.parameter&255u;
-    if(type!=ClipPointType::sourceParameter&&type!=ClipPointType::parameter&&type!=ClipPointType::partParameter&&type!=ClipPointType::tableParameter&&type!=ClipPointType::scannedParameter&&type!=ClipPointType::fmParameter&&type!=ClipPointType::noiseParameter&&type!=ClipPointType::resonParameter&&type!=ClipPointType::partialsParameter&&type!=ClipPointType::lowformParameter&&type!=ClipPointType::resonDensity&&type!=ClipPointType::sequenceLane&&type!=ClipPointType::sequenceRecipe)return;
+    if(type!=ClipPointType::sourceParameter&&type!=ClipPointType::parameter&&type!=ClipPointType::partParameter&&type!=ClipPointType::tableParameter&&type!=ClipPointType::scannedParameter&&type!=ClipPointType::fmParameter&&type!=ClipPointType::noiseParameter&&type!=ClipPointType::resonParameter&&type!=ClipPointType::partialsParameter&&type!=ClipPointType::lowformParameter&&type!=ClipPointType::boreParameter&&type!=ClipPointType::resonDensity&&type!=ClipPointType::sequenceLane&&type!=ClipPointType::sequenceRecipe)return;
     if((type==ClipPointType::parameter||type==ClipPointType::partParameter)&&(field>=int(kLockParameterCount)||kComposerDiscreteLocks[field]))return;
     if((type==ClipPointType::tableParameter||type==ClipPointType::scannedParameter||type==ClipPointType::fmParameter||type==ClipPointType::noiseParameter||type==ClipPointType::resonParameter||type==ClipPointType::partialsParameter||type==ClipPointType::lowformParameter)&&field==0)return;
 
@@ -218,7 +227,7 @@ bool composerApplyPointEdits(){
 bool composerPointPart(const ClipPoint& p,int part,bool all)const{
     if(all||!splitEnabled)return true;
     switch(p.type){case ClipPointType::sourceParameter:case ClipPointType::partParameter:case ClipPointType::partHold:case ClipPointType::notePressure:case ClipPointType::midiExpression:case ClipPointType::resonDensity:case ClipPointType::sequenceLane:case ClipPointType::sequenceRecipe:return p.sourcePad==part;
-    case ClipPointType::tableParameter:case ClipPointType::scannedParameter:case ClipPointType::fmParameter:case ClipPointType::noiseParameter:case ClipPointType::resonParameter:case ClipPointType::lowformParameter:case ClipPointType::partialsParameter:return p.sourcePad/4==part;default:return part==0;}
+    case ClipPointType::tableParameter:case ClipPointType::scannedParameter:case ClipPointType::fmParameter:case ClipPointType::noiseParameter:case ClipPointType::resonParameter:case ClipPointType::lowformParameter:case ClipPointType::boreParameter:case ClipPointType::partialsParameter:return p.sourcePad/4==part;default:return part==0;}
 }
 void composerPrepareEmptyClip(){
     auto* c=activeClipSlot();if(!c)return;

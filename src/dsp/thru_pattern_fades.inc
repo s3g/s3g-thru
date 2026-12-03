@@ -263,6 +263,7 @@
         s.bankSelected=bankSelected;s.voiceMode=voiceMode;s.heldKeys=heldKeys;
         s.midiKeys=midiKeys;s.midiKeyOwner=midiKeyOwner;s.midiChannels=midiChannels;s.midiPartExpression=midiPartExpression;
         s.midiNoteRoute=midiNoteRoute;s.midiNoteChannel=midiNoteChannel;s.midiBendRange=midiBendRange;s.midiModTarget=midiModTarget;s.midiVelocityDepth=midiVelocityDepth;
+        s.windInput=windInput;s.midiPartWind=midiPartWind;s.borePartGesture=borePartGesture;
         s.midiSyncSource=0;
         for(int index:s.bankAssets)if(index>=0)bankPool->assets[index].pins.fetch_add(1,std::memory_order_acq_rel);
         s.engine=engine;voices.swap(s.voices);liveMemories.swap(s.liveMemories);s.sourceMotionOverrides=sourceMotionOverrides;s.stochasticPartMeters=stochasticPartMeters;

@@ -34,10 +34,25 @@ int main(){
  choose(6);send("q|0|0|4|0|0|0|0");assert(!t->sequenceLive.tracks[0].trigs[4].enabled);
  assert(t->sequenceLive.tracks[0].trigs[4].locks.mask==3&&t->sequenceLive.tracks[0].trigs[4].locks.values[0]==.7f&&t->sequenceLive.soundLocks.find(0,4,0,3913)->value==3);
  send("q|0|0|4|0|0|1|0");assert(t->sequenceLive.tracks[0].trigs[4].enabled);
+ // The browser sends decimal values, including the exact slider endpoints.
+ // Exercise the live setter while playback owns the warped timeline.
+ const auto editWarp=[&](const char* key,const char* value,bool accepted=true){
+  const auto* p=midiParameterForKey(key);assert(p);
+  send("p|0|0|"+std::to_string(p->id)+"|"+value+"|0|1",accepted);
+ };
+ editWarp("warp_enabled","1");editWarp("warp1_type","1");
+ t->setClipPlaying(true);
+ editWarp("warp1_shape","0.33");
+ assert(t->activeClipSlot()->warps.stages[0].shape==.33f);
+ editWarp("warp1_shape","0.32",false);
+ assert(t->activeClipSlot()->warps.stages[0].shape==.33f);
+ editWarp("warp1_from","0.63");editWarp("warp1_to","0.73");editWarp("warp1_shape","1.44");
+ assert(t->activeClipSlot()->warpMap.active&&t->activeClipSlot()->warps.stages[0].shape==1.44f);
+ t->setClipPlaying(false);
  assert(t->savePersistentState());
  auto reopened=std::make_unique<ThruInstance>();assert(reopened->prepare(folder));reopened->stopBackgroundWork();
  assert(reopened->performanceMode()==6&&reopened->sequenceLive.tracks[0].length==9);
  assert(reopened->sequenceLive.tracks[0].trigs[4].enabled&&reopened->sequenceLive.soundLocks.find(0,4,0,3913)->value==3);
  t.reset();reopened.reset();std::filesystem::remove_all(folder);
- std::cout<<"Browser navigation: eight native modes, focus/transport/clip retention, stale and busy rejection, idempotent replies, non-destructive trig toggles and restart: PASS\n";
+ std::cout<<"Browser navigation: eight native modes, focus/transport/clip retention, stale and busy rejection, idempotent replies, non-destructive trig toggles, live Warp endpoints and restart: PASS\n";
 }

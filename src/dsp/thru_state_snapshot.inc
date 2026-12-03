@@ -36,6 +36,7 @@
         decltype(ThruInstance::midiVelocityDepth) midiVelocityDepth {};
         decltype(ThruInstance::midiSyncSource) midiSyncSource {};
         decltype(ThruInstance::midiSyncTransport) midiSyncTransport {};
+        WindInputSettings windInput{};
         decltype(ThruInstance::nextCaptureId) nextCaptureId {};
         decltype(ThruInstance::persistenceGeneration) persistenceGeneration {};
         decltype(ThruInstance::splitEnabled) splitEnabled {};
@@ -96,6 +97,7 @@
             midiVelocityDepth=source.midiVelocityDepth;
             midiSyncSource=source.midiSyncSource;
             midiSyncTransport=source.midiSyncTransport;
+            windInput=source.windInput;
             nextCaptureId=source.nextCaptureId;
             persistenceGeneration=source.persistenceGeneration;
             splitEnabled=source.splitEnabled;
@@ -216,6 +218,14 @@
           if(!append("%s",",\"scanned_programs\":["))return -1;
           for(int group=0;group<5;++group){const auto& program=group==0?(splitEnabled?splitSingleControls.scanned:controls.scanned):(splitEnabled&&group-1==splitFocus?controls.scanned:splitParts[group-1].controls.scanned);
             for(int lane=0;lane<4;++lane)for(int f=0;f<s3g_thru_scanned::legacyFields;++f)if(!append(group||lane||f?",%.9g":"%.9g",double(program.patches[lane].v[f])))return -1;}
+          return append("%s","]}")?at:-1;
+        }
+        int appendBoreJson(char* out,int capacity,int length)const {
+          if(length<=0||length>=capacity||out[length-1]!='}')return -1;
+          int at=length-1;const auto append=[&](const char* boret,auto... values){if(at<0||at>=capacity)return false;const int n=std::snprintf(out+at,capacity-at,boret,values...);if(n<0||n>=capacity-at){at=-1;return false;}at+=n;return true;};
+          if(!append("%s",",\"bore_programs\":["))return -1;
+          for(int group=0;group<5;++group){const auto& program=group==0?(splitEnabled?splitSingleControls.bore:controls.bore):(splitEnabled&&group-1==splitFocus?controls.bore:splitParts[group-1].controls.bore);
+            for(int lane=0;lane<4;++lane)for(int f=0;f<s3g_thru_bore::fields;++f)if(!append(group||lane||f?",%.9g":"%.9g",double(program.patches[lane].v[f])))return -1;}
           return append("%s","]}")?at:-1;
         }
         int appendLowformJson(char* out,int capacity,int length)const {
@@ -377,6 +387,7 @@
                 "\"midi_cc_channel\":%d,\"midi_cc_base\":%d,"
                 "\"midi_takeover\":%d,\"midi_control_part\":%d,"
                 "\"midi_note_route\":%d,\"midi_note_channel\":%d,\"midi_bend_range\":%.4f,\"midi_mod_target\":%d,\"midi_velocity_depth\":%.4f,\"midi_sync_source\":%d,\"midi_sync_transport\":%d,"
+                "\"wind_enabled\":%.0f,\"wind_amp\":%.0f,\"wind_curve\":%.0f,\"wind_smooth\":%.0f,\"wind_color\":%.0f,\"wind_depth\":%.0f,"
                 "\"next_capture_id\":%llu,"
                 "\"generation\":%llu,\"complete\":1}",
                 controls.locus, controls.field, controls.speed,
@@ -487,16 +498,17 @@
                 midiControlMode, midiCcChannel, midiCcBase,
                 midiTakeover, midiControlPart,
                 midiNoteRoute,midiNoteChannel,midiBendRange,midiModTarget,midiVelocityDepth*100,midiSyncSource,midiSyncTransport,
+                windInput.value[0],windInput.value[1],windInput.value[2],windInput.value[3],windInput.value[4],windInput.value[5],
                 static_cast<unsigned long long>(nextCaptureId),
                 static_cast<unsigned long long>(generation == kAnyPersistenceGeneration
                     ? persistenceGeneration : generation));
             int result=appendLayersJson(buffer,bufferLength,appendPatternFadeJson(buffer,bufferLength,appendSplitJson(buffer,bufferLength,length)));
             if(result<=0||result>=bufferLength)return -1;
             const int extra=std::snprintf(buffer+result-1,bufferLength-result+1,",\"sequence_mode\":%d}",sequenceMode()?1:0);
-            return extra<0||extra>=bufferLength-result+1?-1:appendLowformJson(buffer,bufferLength,appendPartialsJson(buffer,bufferLength,appendResonJson(buffer,bufferLength,appendNoiseJson(buffer,bufferLength,appendFmExtraJson(buffer,bufferLength,appendFmJson(buffer,bufferLength,appendScannedAmpJson(buffer,bufferLength,appendScannedHitJson(buffer,bufferLength,appendScannedJson(buffer,bufferLength,appendTableJson(buffer,bufferLength,result-1+extra))))))))));
+            return extra<0||extra>=bufferLength-result+1?-1:appendBoreJson(buffer,bufferLength,appendLowformJson(buffer,bufferLength,appendPartialsJson(buffer,bufferLength,appendResonJson(buffer,bufferLength,appendNoiseJson(buffer,bufferLength,appendFmExtraJson(buffer,bufferLength,appendFmJson(buffer,bufferLength,appendScannedAmpJson(buffer,bufferLength,appendScannedHitJson(buffer,bufferLength,appendScannedJson(buffer,bufferLength,appendTableJson(buffer,bufferLength,result-1+extra)))))))))));
         }
     };
     static_assert(std::is_trivially_copyable<PersistentStateSnapshot>::value,
         "metadata snapshot must be an owned plain value");
-    static_assert(sizeof(PersistentStateSnapshot)<=57344u,
+    static_assert(sizeof(PersistentStateSnapshot)<=60u*1024u,
         "metadata capture must stay bounded independently of clip content");

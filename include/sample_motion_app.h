@@ -17,6 +17,7 @@
 #include "thru_reson_voice.h"
 #include "thru_partials_voice.h"
 #include "thru_lowform_voice.h"
+#include "thru_bore_voice.h"
 #include "thru_fm_starts.h"
 
 #include <algorithm>
@@ -56,16 +57,16 @@ public:
         glitch,
         longGrains,
         wavesets,
-        prism, morph, texture, formant, stochastic, pulsar, table, scanned, fm, noise, reson, partials, lowform,
+        prism, morph, texture, formant, stochastic, pulsar, table, scanned, fm, noise, reson, partials, lowform, bore,
     };
 
-    static constexpr std::size_t kPlaybackAlgorithmCount = 22u;
+    static constexpr std::size_t kPlaybackAlgorithmCount = 23u;
     static constexpr bool supportsLiveMemory(PlaybackAlgorithm a) {
         return a == PlaybackAlgorithm::grains || a == PlaybackAlgorithm::longGrains
             || a == PlaybackAlgorithm::glitch || a == PlaybackAlgorithm::cutups
             || a == PlaybackAlgorithm::pulsar || a == PlaybackAlgorithm::texture;
     }
-    static constexpr bool sourceFree(PlaybackAlgorithm a){return a==PlaybackAlgorithm::table||a==PlaybackAlgorithm::scanned||a==PlaybackAlgorithm::fm||a==PlaybackAlgorithm::noise||a==PlaybackAlgorithm::reson||a==PlaybackAlgorithm::partials||a==PlaybackAlgorithm::lowform;}
+    static constexpr bool sourceFree(PlaybackAlgorithm a){return a==PlaybackAlgorithm::table||a==PlaybackAlgorithm::scanned||a==PlaybackAlgorithm::fm||a==PlaybackAlgorithm::noise||a==PlaybackAlgorithm::reson||a==PlaybackAlgorithm::partials||a==PlaybackAlgorithm::lowform||a==PlaybackAlgorithm::bore;}
 
     enum class SampleMode : std::uint8_t {
         forward,
@@ -419,6 +420,8 @@ public:
         s3g_thru_noise::Program noise;
         s3g_thru_reson::Program reson;
         s3g_thru_lowform::Program lowform;
+        s3g_thru_bore::Program bore;
+        s3g_thru_bore::Gesture boreGesture=s3g_thru_bore::neutral;
         s3g_thru_partials::Program partials;
         float scannedPressure=0;
         int tableEditor=0; // Physical patch lane; transient editor identity.
@@ -548,6 +551,7 @@ public:
         float cutTempoBpm = 120.0f;
         float cutSwing = 0.5f;
         const s3g_thru_warp::Map* timingWarp = nullptr;
+        double timingWarpBeats = 0;
         float cutTimeVariation = 0.0f;
         float cutGate = 1.0f;
         float cutJoinMs = 10.0f;
@@ -1254,6 +1258,10 @@ public:
         if(controls.algorithm==PlaybackAlgorithm::partials||currentAlgorithm_==PlaybackAlgorithm::partials)partialsInstrument_.beginBlock(controls.partials.patches);
         if(controls.algorithm==PlaybackAlgorithm::reson||currentAlgorithm_==PlaybackAlgorithm::reson)resonInstrument_.beginBlock(controls.reson.patches);
         if(controls.algorithm==PlaybackAlgorithm::lowform||currentAlgorithm_==PlaybackAlgorithm::lowform)lowformInstrument_.beginBlock(controls.lowform.patches);
+        if(controls.algorithm==PlaybackAlgorithm::bore||currentAlgorithm_==PlaybackAlgorithm::bore){
+            const auto range=synthPatchRange(controls);
+            boreInstrument_.setPatchRange(range[0],range[1]);
+        }
         std::size_t laneControlCountdown = 0u;
         for (std::size_t frame = 0u; frame < frames; ++frame) {
             liveFrameOffset_=double(frame);
@@ -1356,6 +1364,7 @@ public:
                 case PlaybackAlgorithm::partials: renderPartialsFrame(controls,wetOutput,frame);break;
                 case PlaybackAlgorithm::reson: renderResonFrame(controls,wetOutput,frame);break;
                 case PlaybackAlgorithm::lowform: renderLowformFrame(controls,wetOutput,frame);break;
+                case PlaybackAlgorithm::bore: renderBoreFrame(controls,wetOutput,frame);break;
                 case PlaybackAlgorithm::texture: renderTextureFrame(preparedControls,wetOutput);break;
                 case PlaybackAlgorithm::wavesets:
                     // Wavesets glides continuous controls without rebuilding
@@ -1393,7 +1402,7 @@ public:
                         * recordGain;
             }
             if(liveBridge_)--liveBridge_;
-            if(currentAlgorithm_==PlaybackAlgorithm::table||currentAlgorithm_==PlaybackAlgorithm::fm||currentAlgorithm_==PlaybackAlgorithm::noise||currentAlgorithm_==PlaybackAlgorithm::reson||currentAlgorithm_==PlaybackAlgorithm::partials||currentAlgorithm_==PlaybackAlgorithm::lowform){
+            if(currentAlgorithm_==PlaybackAlgorithm::table||currentAlgorithm_==PlaybackAlgorithm::fm||currentAlgorithm_==PlaybackAlgorithm::noise||currentAlgorithm_==PlaybackAlgorithm::reson||currentAlgorithm_==PlaybackAlgorithm::partials||currentAlgorithm_==PlaybackAlgorithm::lowform||currentAlgorithm_==PlaybackAlgorithm::bore){
                 float gain=algorithmGain*retriggerGain*motionSoundGain*motionSeedGain*sampleTransition*dryWet*recordGain;
                 if(retriggerFadeRemaining_!=0u)gain*=smoothStep(1-float(retriggerFadeRemaining_)/float(retriggerFadeFrames_));
                 for(auto& lane:tableScope_)lane[frame%128]*=gain;
@@ -2573,7 +2582,7 @@ private:
 
     void resetPlaybackForAlgorithm()
     {
-        tableInstrument_.reset();scannedInstrument_.reset();fmInstrument_.reset();noiseInstrument_.reset();partialsInstrument_.reset();resonInstrument_.reset();lowformInstrument_.reset();
+        tableInstrument_.reset();scannedInstrument_.reset();fmInstrument_.reset();noiseInstrument_.reset();partialsInstrument_.reset();resonInstrument_.reset();lowformInstrument_.reset();boreInstrument_.reset();
         noteStartPending_=true;
         phase_ = 0.0;
         windowFadeRemaining_ = 0u;
@@ -2663,7 +2672,7 @@ private:
     void resetReader()
     {
         sourceTravel_.reset();
-        tableInstrument_.reset();scannedInstrument_.reset();fmInstrument_.reset();noiseInstrument_.reset();partialsInstrument_.reset();resonInstrument_.reset();lowformInstrument_.reset();
+        tableInstrument_.reset();scannedInstrument_.reset();fmInstrument_.reset();noiseInstrument_.reset();partialsInstrument_.reset();resonInstrument_.reset();lowformInstrument_.reset();boreInstrument_.reset();
         noteStartPending_=true;
         phase_ = 0.0;
         lanePhase_ = 0.0f;
@@ -5643,6 +5652,13 @@ private:
         for(std::size_t ch=0;ch<kChannels;++ch)wet[ch]=out[ch&1u];
         for(int lane=0;lane<4;++lane)tableScope_[lane][frame%128]=lowformInstrument_.laneOutput[lane];
     }
+    void renderBoreFrame(const Controls& c,float* wet,std::size_t frame) {
+        const auto out=boreInstrument_.tick(c.bore,c.boreGesture,tableLaneTarget_,
+            c.tableNoteHz,outputSampleRate_,c.laneSlewMs,activeControlsLaneGains_,c.tableNoteSeed);
+        lanePosition_=boreInstrument_.position;
+        for(std::size_t ch=0;ch<kChannels;++ch)wet[ch]=out[ch&1u];
+        for(int lane=0;lane<4;++lane)tableScope_[lane][frame%128]=boreInstrument_.laneOutput[lane];
+    }
     void renderTableFrame(const Controls& c,float* wet,std::size_t frame) {
         if(!tableInstrument_.started){tableInstrument_.identity=c.tableNoteSeed;const auto range=synthPatchRange(c);tableInstrument_.setPatchRange(range[0],range[1]);}
         const auto audio=tableInstrument_.tick(c.table.patches,tableLaneTarget_,c.tableNoteHz,outputSampleRate_,c.laneSlewMs,activeControlsLaneGains_);
@@ -5787,7 +5803,9 @@ private:
                 cutSwingPhase_ = !cutSwingPhase_;
                 const double beatFrames=static_cast<double>(outputSampleRate_)*60.0/clamp(controls.cutTempoBpm,1.0f,999.0f);
                 const double length=interval/beatFrames;
-                if(controls.timingWarp)interval=(controls.timingWarp->map(cutWarpBeat_+length)-controls.timingWarp->map(cutWarpBeat_))*beatFrames;
+                if(controls.timingWarp)interval=(
+                    controls.timingWarp->map(cutWarpBeat_+length,false,controls.timingWarpBeats)
+                    -controls.timingWarp->map(cutWarpBeat_,false,controls.timingWarpBeats))*beatFrames;
                 cutWarpBeat_+=length;
             } else {
                 interval = static_cast<double>(outputSampleRate_)
@@ -7436,6 +7454,7 @@ private:
     s3g_thru_partials::Instrument partialsInstrument_;
     s3g_thru_reson::Instrument resonInstrument_;
     s3g_thru_lowform::Instrument lowformInstrument_;
+    s3g_thru_bore::Instrument boreInstrument_;
     float tableLaneTarget_=0;
     std::array<std::array<float,128>,4> tableScope_{};
     bool playing_ = false;

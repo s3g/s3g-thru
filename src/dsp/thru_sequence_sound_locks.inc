@@ -86,7 +86,8 @@ bool setSequenceSoundParameter(const char* key,const char* text){
 void applySequenceVoiceSound(Engine::Controls& c,const s3g_thru_sequence::SoundLockSet& set,int part)const {
   float ignored=1;
   for(int n=0;n<set.count;++n){const auto& x=set.values[n];const auto* d=s3g_thru_sequence::soundDescriptor(x.id);if(!d||d->lane)continue;
-    if(x.id>=5000&&x.id<5000+s3g_thru_lowform::fields){if(c.algorithm==Engine::PlaybackAlgorithm::lowform)s3g_thru_lowform::set(c.lowform.patches[part],x.id-5000,x.value);}
+    if(x.id>=5400&&x.id<5400+s3g_thru_bore::fields){if(c.algorithm==Engine::PlaybackAlgorithm::bore)s3g_thru_bore::set(c.bore.patches[part],x.id-5400,x.value);}
+    else if(x.id>=5000&&x.id<5000+s3g_thru_lowform::fields){if(c.algorithm==Engine::PlaybackAlgorithm::lowform)s3g_thru_lowform::set(c.lowform.patches[part],x.id-5000,x.value);}
     else if(x.id>=4800&&x.id<4800+s3g_thru_partials::fields){if(c.algorithm==Engine::PlaybackAlgorithm::partials)s3g_thru_partials::set(c.partials.patches[part],x.id-4800,x.value);}
     else if(x.id>=4600&&x.id<4600+s3g_thru_reson::fields){if(c.algorithm==Engine::PlaybackAlgorithm::reson)s3g_thru_reson::set(c.reson.patches[part],x.id-4600,x.value);}
     else if(x.id>=4500&&x.id<4500+s3g_thru_noise::fields){if(c.algorithm==Engine::PlaybackAlgorithm::noise)s3g_thru_noise::set(c.noise.patches[part],x.id-4500,x.value);}

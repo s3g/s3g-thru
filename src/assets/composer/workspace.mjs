@@ -351,7 +351,7 @@ export class ClipWorkspace {
  canCapture(p){
   return p&&!p.action&&(p.lock>=0||this.binding(p)||
     /^layers_(?:fx[0-9]+|glide|depth|z_mode|z|return)$/.test(p.key)||
-    /^(table|scanned|fm|noise|reson|partials|lowform|seq_recipe)_/.test(p.key)||
+    /^(table|scanned|fm|noise|reson|partials|lowform|bore|seq_recipe)_/.test(p.key)||
     ['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate',
       'seq_scale','seq_duration_mode','seq_time_ms','seq_direction','seq_path'].includes(p.key));
  }

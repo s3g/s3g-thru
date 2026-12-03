@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 // Scheduling adapted from s3g Opps src/core/engine.cpp and model.h,
 // d3f4ed8d6e3b1c3d5299bc23212308cf932813aa (BSD-3-Clause, Shawn Greenlee).
@@ -20,6 +21,34 @@ constexpr std::array<double, 9> rates{4,       2,    1,        .5,   .25,
                                       1.0 / 6, .125, 1.0 / 12, .0625};
 constexpr std::array<const char *, 9> rateNames{
     "1/1", "1/2", "1/4", "1/8", "1/16", "1/16T", "1/32", "1/32T", "1/64"};
+// Fixed cycles retain lane-local swing and phase offsets. A reference cycle
+// swings and warps one shared grid, then applies each lane's authored offset.
+struct SharedWarp {
+  double period=0, step=0, beatOrigin=0, timeOrigin=0;
+};
+struct Timing {
+  const s3g_thru_warp::Map* map=nullptr;
+  SharedWarp shared{};
+  double swing=.5;
+  double swingCycle(double beat,bool inverse) const {
+    if(swing==.5)return beat;
+    const double start=std::floor(beat/shared.period)*shared.period;
+    return start+s3g_thru_swing::clip(beat-start,shared.period,shared.step,swing,inverse);
+  }
+  double authored(double beat,double offset,double span) const {
+    if(shared.period>0)return shared.beatOrigin+
+        swingCycle(map->map(beat-shared.timeOrigin,true,shared.period),true)+offset;
+    const double local=beat+offset;
+    const double authored=map?map->map(local,true):local;
+    return swing==.5?authored:s3g_thru_swing::unwarp(authored/span,swing)*span;
+  }
+  double elapsed(double beat,double offset,double span) const {
+    if(shared.period>0)return shared.timeOrigin+
+        map->map(swingCycle(beat-offset-shared.beatOrigin,false),false,shared.period);
+    const double shifted=swing==.5?beat:s3g_thru_swing::warp(beat/span,swing)*span;
+    return (map?map->map(shifted):shifted)-offset;
+  }
+};
 struct Values {
   std::uint8_t mask = 0;
   std::array<float, 4> values{
@@ -181,6 +210,11 @@ class DirectionTraversal {
     return directionPosition(route.length,route.rotation,route.seed,tick,route.direction,
         std::max<std::int64_t>(0,tick-route.tick+route.phase),route.cycle,route.path);
   }
+  std::pair<std::int64_t,int> cycleGrid(const Lane& lane,std::int64_t tick) const {
+    if(!count_)return {0,directionPeriod(lane,lane.direction)};
+    const auto& route=routeAt(tick);
+    return {route.tick-route.phase,directionPeriod(route.length,route.direction)};
+  }
   void synchronize(const Lane& lane,std::int64_t tick,std::int64_t emitted) {
     if(!count_){reset(lane);return;}
     const auto& target=routes_[count_-1];
@@ -281,18 +315,19 @@ inline void schedule(const Pattern &pattern, double start, double increment,
                      int frames, EventList &out,
                      std::array<double, lanes> beatOffsets = {},
                      const std::array<DirectionTraversal,lanes>* traversal = nullptr,
-                     double swing = .5, const s3g_thru_warp::Map* warp = nullptr) {
+                     double swing = .5, const s3g_thru_warp::Map* warp = nullptr,
+                     SharedWarp sharedWarp = {}) {
   out.size = 0;
   out.overflow = false;
+  const Timing timing{warp,sharedWarp,swing};
   for (int t = 0; t < lanes; ++t) {
     const auto &track = pattern.tracks[t];
     if (!track.enabled)
       continue;
     const double span = rates[track.rate];
-    const double localStart = start + beatOffsets[t];
-    const auto musical=[&](double beat){return s3g_thru_swing::unwarp((warp?warp->map(beat,true):beat)/span,swing);};
-    const auto first = std::int64_t(std::floor(musical(localStart))) - 2;
-    const auto last = std::int64_t(std::ceil(musical(localStart + frames * increment))) + 1;
+    const auto musical=[&](double beat){return timing.authored(beat,beatOffsets[t],span)/span;};
+    const auto first = std::int64_t(std::floor(musical(start))) - 2;
+    const auto last = std::int64_t(std::ceil(musical(start + frames * increment))) + 1;
     for (auto n = std::max<std::int64_t>(0, first); n <= last; ++n) {
       const auto position=traversal?(*traversal)[t].at(track,n):directionPosition(track,n);
       const int row=position.step;
@@ -307,11 +342,10 @@ inline void schedule(const Pattern &pattern, double start, double increment,
         continue;
       for (int c = 0; c < step.count; ++c) {
         const double authored = (n + step.micro + step.events[c].when) * span;
-        const double shifted = swing == .5 ? authored
-            : s3g_thru_swing::warp(authored / span, swing) * span;
-        const double warped = warp ? warp->map(shifted) : shifted;
-        const double onset = n == 0 ? std::max(0.0, warped) : warped;
-        const double relative = (onset - localStart) / increment;
+        const double warped = timing.elapsed(authored,beatOffsets[t],span);
+        const double onset = n == 0 ? std::max(warped,sharedWarp.period>0
+            ?timing.elapsed(0,beatOffsets[t],span):-beatOffsets[t]) : warped;
+        const double relative = (onset - start) / increment;
         if (relative < -1 || relative > frames + 1)
           continue;
         const int offset = int(std::floor(relative + .5 + 1e-7));

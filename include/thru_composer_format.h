@@ -3,6 +3,7 @@
 #include "thru_fm_parameters.h"
 #include "thru_source_motion.h"
 #include "thru_lowform_parameters.h"
+#include "thru_bore_parameters.h"
 #include "thru_midi_parameters.h"
 #include "thru_noise_parameters.h"
 #include "thru_partials_parameters.h"
@@ -10,6 +11,7 @@
 #include "thru_scanned_parameters.h"
 #include "thru_sequence_lock_catalog.h"
 #include "thru_table_parameters.h"
+#include "thru_timing_warp.h"
 #include <set>
 namespace s3g_thru_pack {
 using J = s3g_thru_json::Value;
@@ -17,7 +19,7 @@ inline constexpr const char *engines[]{
     "motion",  "lanes",      "grains",   "cutups", "sample",  "slices",
     "glitch",  "weave",      "wavesets", "prism",  "morph",   "texture",
     "formant", "stochastic", "pulsar",   "table",  "scanned", "fm",
-    "noise",   "reson",      "partials", "lowform"};
+    "noise",   "reson",      "partials", "lowform", "bore"};
 inline constexpr const char* materialEngines[]{
     "sample", "grains", "weave", "pulsar", "texture", "cutups", "glitch", "wavesets"};
 inline constexpr const char *modes[]{"single", "split",  "shared-dual", "quad",
@@ -31,7 +33,7 @@ inline constexpr const char *pointTypes[]{
     "sequence-recipe",   "control-lfo",       "pooled-lfo",
     "table-parameter",   "scanned-parameter", "fm-parameter",
     "noise-parameter",   "reson-parameter",   "partials-parameter",
-    "lowform-parameter", "reson-density", "source-parameter", "timing"};
+    "lowform-parameter", "reson-density", "source-parameter", "timing", "bore-parameter"};
 inline constexpr const char *rates[]{"1/1",   "1/2",  "1/4",   "1/8", "1/16",
                                      "1/16T", "1/32", "1/32T", "1/64"};
 inline constexpr const char *directions[]{"forward", "backward", "ping-pong",
@@ -162,7 +164,8 @@ inline bool programParameter(const s3g_thru_midi::Parameter &p) {
           (p.id >= 4500 && p.id < 4500 + s3g_thru_noise::fields) ||
           (p.id >= 4600 && p.id < 4600 + s3g_thru_reson::fields) ||
           (p.id >= 4800 && p.id < 4800 + s3g_thru_partials::fields) ||
-          (p.id >= 5000 && p.id < 5000 + s3g_thru_lowform::fields));
+          (p.id >= 5000 && p.id < 5000 + s3g_thru_lowform::fields) ||
+          (p.id >= 5400 && p.id < 5400 + s3g_thru_bore::fields));
 }
 inline bool soundParameter(const s3g_thru_midi::Parameter &p) {
   return !p.action && (p.lock >= 0 || programParameter(p) || p.id == 5091 || (p.id>=5200&&p.id<5213));
@@ -391,12 +394,19 @@ inline void validate(const J &doc) {
     const auto &partArray =
         array(field(c, "parts", "clip"), "clip.parts", parts, parts);
     for (const auto &p : partArray) {
-      keys(p, "part", {"engine", "root", "scale", "parameters"});
+      keys(p, "part", {"engine", "root", "scale", "parameters", "borePatches"});
       choice(field(p, "engine", "part"), "part.engine", engines);
       optNumber(p, "root", "part", 60, 0, 127, true);
       optNumber(p, "scale", "part", 0, 0, 24, true);
       if (const auto *x = p.find("parameters"))
         parameters(*x, "part.parameters");
+      if(const auto* patches=p.find("borePatches"))
+        for(const auto& patch:array(*patches,"part.borePatches",4,4)){
+          const auto& values=array(patch,"bore.patch",s3g_thru_bore::legacyFields,s3g_thru_bore::fields);
+          need(s3g_thru_bore::storedFields(int(values.size()))!=0,"bore.patch","invalid field count");
+          for(std::size_t f=0;f<values.size();++f)
+            number(values[f],"bore.patch.value",s3g_thru_bore::low[f],s3g_thru_bore::high[f],s3g_thru_bore::discrete(int(f)));
+        }
     }
     if (const auto *x = c.find("parameters"))
       parameters(*x, "clip.parameters");
@@ -421,8 +431,12 @@ inline void validate(const J &doc) {
     }
     if(const auto* w=c.find("warps")){
       keys(*w,"clip.warps",{"enabled","cycle","passes"});boolean(field(*w,"enabled","warps"),"warps.enabled");
-      const double cycle=number(field(*w,"cycle","warps"),"warps.cycle",1,32,true);
-      need(cycle==1||cycle==2||cycle==4||cycle==8||cycle==16||cycle==32,"warps.cycle","unsupported cycle");
+      const auto& cycle=field(*w,"cycle","warps");
+      using namespace s3g_thru_warp;
+      if(cycle.isString())
+        need(std::find(referenceCycles.begin(),referenceCycles.end(),cycle.string())!=referenceCycles.end(),"warps.cycle","unsupported lane");
+      else
+        need(std::find(cycles.begin(),cycles.end(),number(cycle,"warps.cycle",1,32,true))!=cycles.end(),"warps.cycle","unsupported cycle");
       for(const auto& p:array(field(*w,"passes","warps"),"warps.passes",4,4)){
        keys(p,"warps.pass",{"type","from","to","divisions","shape","grid","pulses","mix"});
        const auto& type=string(field(p,"type","pass"),"pass.type");need(type=="off"||type=="curve"||type=="euclidean","pass.type","unknown warp");
@@ -532,6 +546,9 @@ inline void validate(const J &doc) {
         optNumber(target, "owner", "curve.target", 255, 0, 255, true);
         optNumber(target, "take", "curve.target", 0, 0, 255, true);
         const bool timing=target.at("type").string()=="timing";
+        const auto expressionIndex=optNumber(target,"index","curve.target",0,0,255,true);
+        const bool wind=target.at("type").string()=="midi-expression"&&expressionIndex>=4;
+        if(wind)need(expressionIndex<=12&&optNumber(target,"owner","curve.target",255,0,255,true)<4&&!target.find("key"),"curve.target","invalid wind expression target");
         if(timing)need(optNumber(target,"index","curve.target",0,0,255,true)==0 && optNumber(target,"owner","curve.target",255,0,255,true)==0 && (!target.find("key")||target.at("key").string()=="tempo_bpm"),"curve.target","invalid shared timing target");
         const auto &points =
             array(field(curve, "points", "curve"), "curve.points", 8192, 1);
@@ -544,7 +561,7 @@ inline void validate(const J &doc) {
           const auto at = number(pair[0], "curve.timeMs", 0, 86400000, true);
           need(at >= previous, "curve.timeMs", "points must be sorted");
           previous = at;
-          number(pair[1], "curve.value", timing?1:-1000000, timing?999:1000000);
+          number(pair[1],"curve.value",timing?1:wind?0:-1000000,timing?999:wind?1:1000000);
         }
       }
     }

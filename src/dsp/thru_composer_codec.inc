@@ -44,6 +44,7 @@ static float *composerProgramValue(ClipSlot &c, int id, int group, int lane) {
   COMPOSER_PROGRAM(4600, reson);
   COMPOSER_PROGRAM(4800, partials);
   COMPOSER_PROGRAM(5000, lowform);
+  COMPOSER_PROGRAM(5400, bore);
 #undef COMPOSER_PROGRAM
   if(id>=5200&&id<5213)return &c.sourcePrograms[group].v[id-5200];
   if (id == 5091)
@@ -384,12 +385,22 @@ static void composerReadSequence(ClipSlot &c, const ComposerJson &j) {
 static ComposerJson composerWarps(const s3g_thru_warp::Config& config){
  auto stages=ComposerJson::array();const char* types[]{"off","curve","euclidean"};
  for(const auto& p:config.stages)stages.push(composerObject({{"type",types[p.type]},{"from",composerBoundary(p.from)},{"to",composerBoundary(p.to)},{"divisions",composerBoundary(p.div)},{"shape",composerBoundary(p.shape)},{"grid",composerBoundary(p.grid)},{"pulses",composerBoundary(p.pulses)},{"mix",composerBoundary(p.mix)}}));
- return composerObject({{"enabled",config.enabled},{"cycle",s3g_thru_warp::cycles[config.cycle]},{"passes",std::move(stages)}});
+ const int lane=s3g_thru_warp::referenceLane(config.cycle);
+ ComposerJson cycle=lane>=0?ComposerJson(s3g_thru_warp::referenceCycles[lane]):
+     ComposerJson(s3g_thru_warp::fixedBeats(config.cycle));
+ return composerObject({{"enabled",config.enabled},{"cycle",std::move(cycle)},{"passes",std::move(stages)}});
 }
 static void composerReadWarps(ClipSlot& clip,const ComposerJson* json){
  clip.warps={};
- if(json){auto& cfg=clip.warps;cfg.enabled=json->at("enabled").boolean();const double cycle=json->at("cycle").number();
-  for(int i=0;i<6;++i)if(cycle==s3g_thru_warp::cycles[i])cfg.cycle=i;
+ if(json){auto& cfg=clip.warps;cfg.enabled=json->at("enabled").boolean();
+  const auto& cycle=json->at("cycle");
+  using namespace s3g_thru_warp;
+  if(cycle.isString()){
+   for(int i=0;i<int(referenceCycles.size());++i)
+    if(cycle.string()==referenceCycles[i])cfg.cycle=int(cycles.size())+i;
+  }else{
+   for(int i=0;i<int(cycles.size());++i)if(cycle.number()==cycles[i])cfg.cycle=i;
+  }
   int i=0;for(const auto& p:json->at("passes").arrayValue()){
    auto& s=cfg.stages[i++];const auto& type=p.at("type").string();s.type=type=="curve"?1:type=="euclidean"?2:0;
    s.from=p.at("from").number();s.to=p.at("to").number();s.div=p.at("divisions").number();s.shape=p.at("shape").number();s.grid=p.at("grid").number();s.pulses=p.at("pulses").number();s.mix=p.at("mix").number();
@@ -439,12 +450,27 @@ static ComposerJson composerClip(const ClipSlot &c, int index) {
     const auto &setting =
         c.splitEnabled ? c.splitSettings[p] : c.singleSettings;
     const auto &v = c.splitEnabled ? c.splitValues[p] : c.baseValues;
-    ps.push(composerObject(
+    auto part=composerObject(
         {{"engine",
-          engines[std::clamp(int(v[int(LockParameter::algorithm)]), 0, 21)]},
+          engines[std::clamp(int(v[int(LockParameter::algorithm)]), 0, int(Engine::kPlaybackAlgorithmCount)-1)]},
          {"root", setting.root},
          {"scale", setting.scale},
-         {"parameters", composerParameters(c, p)}}));
+         {"parameters", composerParameters(c, p)}});
+    const auto& program=c.borePrograms[c.splitEnabled?p+1:0];
+    const s3g_thru_bore::Program defaults{};
+    bool usesBore=int(v[int(LockParameter::algorithm)])==int(Engine::PlaybackAlgorithm::bore);
+    for(std::size_t lane=0;lane<program.patches.size();++lane)
+        usesBore|=program.patches[lane].v!=defaults.patches[lane].v;
+    if(usesBore){
+      auto patches=ComposerJson::array();
+      for(const auto& patch:program.patches){
+        auto fields=ComposerJson::array();
+        for(float value:patch.v)fields.push(value);
+        patches.push(std::move(fields));
+      }
+      part["borePatches"]=std::move(patches);
+    }
+    ps.push(std::move(part));
   }
   for (int n = 0; n < c.clipNoteCount; ++n) {
     const auto &x = c.clipNotes[n];
@@ -457,7 +483,7 @@ static ComposerJson composerClip(const ClipSlot &c, int index) {
          {"part", x.part ? int(x.part) - 1 : 0},
          {"take", int(x.take)},
          {"engineEntry", int(x.engineSlot)},
-         {"engine", x.engineAlgorithm < 22
+         {"engine", x.engineAlgorithm < Engine::kPlaybackAlgorithmCount
                         ? ComposerJson(engines[x.engineAlgorithm])
                         : ComposerJson()},
          {"pressure", x.initialPressure},
@@ -547,6 +573,7 @@ static bool composerValidPoint(const ClipPoint &x, int takes) {
   COMPOSER_POINT(resonParameter, reson)
   COMPOSER_POINT(partialsParameter, partials);
   COMPOSER_POINT(lowformParameter, lowform);
+  COMPOSER_POINT(boreParameter, bore);
 #undef COMPOSER_POINT
   if(x.type==ClipPointType::timing)return x.sourcePad==0&&f==0&&value>=1&&value<=999;
   if(x.type==ClipPointType::sourceParameter)return f<s3g_thru_source::fields&&value>=s3g_thru_source::low[f]&&value<=s3g_thru_source::high[f]&&(!s3g_thru_source::discrete(f)||value==std::floor(value));
@@ -611,8 +638,21 @@ static void composerReadClip(ClipSlot &c, const ComposerJson &j, float tempo) {
   const auto &parts = j.at("parts").arrayValue();
   for (int p = 0; p < int(parts.size()); ++p) {
     const auto &part = parts[p];
+    if(const auto* patches=part.find("borePatches")){
+      auto& program=c.borePrograms[c.splitEnabled?p+1:0];
+      for(std::size_t lane=0;lane<program.patches.size();++lane)
+        s3g_thru_bore::fillUnstoredFields(program.patches[lane],int(patches->arrayValue()[lane].arrayValue().size()));
+    }
     if (const auto *v = part.find("parameters"))
       composerReadParameters(c, *v, p);
+    if(const auto* patches=part.find("borePatches")){
+      auto& program=c.borePrograms[c.splitEnabled?p+1:0];
+      for(std::size_t lane=0;lane<program.patches.size();++lane){
+        const auto& patch=patches->arrayValue()[lane].arrayValue();
+        for(std::size_t field=0;field<patch.size();++field)
+          s3g_thru_bore::set(program.patches[lane],int(field),float(patch[field].number()));
+      }
+    }
     auto &setting = c.splitEnabled ? c.splitSettings[p] : c.singleSettings;
     setting.root = int(composerNumber(part, "root", 60));
     setting.scale = int(composerNumber(part, "scale", 0));

@@ -347,6 +347,18 @@
             lowformOverrides.set(group);copiedLowformCurves[lane*s3g_thru_lowform::fields+field]=kClipLowformOffset+group;
             captureClipPoint(ClipPointType::lowformParameter,field,target*4+physical,to.controls.lowform.patches[physical].v[field]);}}
         if(sequenceMode()&&!clipRecording)replaceSequenceAutomation(copiedLowformCurves,true);
+        std::array<std::size_t,4*s3g_thru_bore::fields> copiedBoreCurves;copiedBoreCurves.fill(kClipCurveLaneCount);
+        for(int lane=0;lane<tableCount;++lane){
+          const int physical=targetFirst+lane;
+          auto& patch=to.controls.bore.patches[physical];
+          patch=from.controls.bore.patches[sourceFirst+lane];
+          for(int field=0;field<s3g_thru_bore::fields;++field){
+            const auto index=(target*4+physical)*s3g_thru_bore::fields+field;
+            boreOverrides.set(index);copiedBoreCurves[lane*s3g_thru_bore::fields+field]=kClipBoreOffset+index;
+            captureClipPoint(ClipPointType::boreParameter,field,target*4+physical,patch.v[field]);
+          }
+        }
+        if(sequenceMode()&&!clipRecording)replaceSequenceAutomation(copiedBoreCurves,true);
         to.controls.stackPath=from.controls.stackPath;
         // Copy the sound, preserving the destination's intentional mute.
         const int destinationMute = to.settings.muted;

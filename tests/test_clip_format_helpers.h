@@ -1,6 +1,14 @@
 #pragma once
 inline void stripMaterialPrograms(std::vector<unsigned char>& bytes) {
- if (bytes.size()<12 || (bytes[8]<71 || bytes[8]>73)) return;
+ if(bytes.size()>12&&(bytes[8]>=75&&bytes[8]<=79)) {
+  const std::size_t boreSize=4+64*5*4*(bytes[8]==79?22:bytes[8]==78?21:bytes[8]==77?17:bytes[8]==76?9:8)*4;
+  assert(bytes.size()>boreSize+12);
+  const auto at=bytes.size()-boreSize;
+  assert(bytes[at]=='B'&&bytes[at+1]=='R'&&bytes[at+2]=='E'&&bytes[at+3]=='1');
+  bytes.resize(at);
+  bytes[8]=74;
+ }
+ if (bytes.size()<12 || (bytes[8]<71 || bytes[8]>74)) return;
  const auto end=bytes.size()-4;
  std::uint32_t size=0;
  for (int i=0;i<4;++i) size|=std::uint32_t(bytes[end+i])<<(8*i);

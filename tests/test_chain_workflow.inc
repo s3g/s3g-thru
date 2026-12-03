@@ -107,12 +107,13 @@ void testFormerTransitionTakeMigration() {
     constexpr long pathBytes=4+64*4*4;
     constexpr long lfoBytes=4+64*(10*124+4*2*32*24)+4+64*(8*200+4*2*32*72)+4+64*8*72+4+64*5*4*40*4;
     // Count every extension after the touch-window footer.
+    constexpr long boreProgramBytes=4+64*5*4*s3g_thru_bore::fields*4;
     std::uint32_t materialProgramBytes=0;
-    assert(std::fseek(file,-8,SEEK_END)==0 && readU32(file,materialProgramBytes));
+    assert(std::fseek(file,-8-boreProgramBytes,SEEK_END)==0 && readU32(file,materialProgramBytes));
     assert(materialProgramBytes>=4u+64u*4u*4u);
     constexpr long fixedSourceBytes=4+64*5*13*4+4+64*5*2*4+4+64*(8+4*8*4)
         +4+64*4+4+64*4*4; // TLV1, ERG1, WRP1, MAT1 and FLW1.
-    const long sourceBytes=fixedSourceBytes+materialProgramBytes+4;
+    const long sourceBytes=fixedSourceBytes+materialProgramBytes+4+boreProgramBytes;
     assert(std::fseek(file,-8-sourceBytes,SEEK_END)==0);std::uint32_t touchBytes=0;assert(readU32(file,touchBytes));assert(touchBytes>=264);
     const long scannedBytes=sourceBytes+touchBytes+4+64*5*4+4+64*5*4*32*4+4+64*5*4*104*4+4+64*5*4*32*4+4+64*5*4*88*4+4+64*5*4*9*4+4+64*5*4*16*4+4+64*5*4*7*4+4+64*5*4*8*4+4+64*5*4*23*4;
     assert(std::fseek(file,-8-scannedBytes,SEEK_END)==0);std::uint32_t soundLockTailBytes=0;assert(readU32(file,soundLockTailBytes));

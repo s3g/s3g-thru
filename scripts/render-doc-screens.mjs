@@ -220,8 +220,10 @@ globalThis.host_module_get_param = (key) => {
     }
 
     if(key==='ui_editor_state'||key.startsWith('ui_editor_chunk:')) {
+        const detailed=/^(travel|live|layers|seq|table|scanned|fm|noise|reson|partials|lowform|bore)_/;
         const values=Object.fromEntries(Object.entries(globalThis.__docSplit.params)
-            .filter(([,p])=>!p.readOnly&&!p.momentary).map(([key,p])=>[key,Number(params[key]??p.value)]));
+            .filter(([key,p])=>!p.readOnly&&!p.lfoField&&!p.momentary&&!detailed.test(key)&&key!=='mix_mute')
+            .map(([key,p])=>[key,Number(params[key]??p.value)]));
         const split=JSON.parse(params.split_state||'{"enabled":0,"focus":0,"blend":0.5,"parts":[{},{}]}');
         values.split_mode=split.bank?4:split.enabled?(split.quad?3:split.shared?2:1):0;values.split_focus=split.focus;
         values.part_mute=split.parts[split.focus]?.mute||0;
@@ -264,7 +266,7 @@ globalThis.__thruMidi=await import('../src/midi-map.mjs');
 globalThis.__thruWarps=await import('../src/assets/composer/warps.mjs');
 let source = fs.readFileSync(path.join(repoRoot, 'src', 'ui.js'), 'utf8');
 source = source.replace(/import \* as thruMidi[^;]+;/,'const thruMidi=globalThis.__thruMidi;');
-source=source.replace(/import \{compileWarp,warpValues\}[^;]+;/,'const {compileWarp,warpValues}=globalThis.__thruWarps;');
+source=source.replace(/import \{compileWarp,warpValues,warpReference\}[^;]+;/,'const {compileWarp,warpValues,warpReference}=globalThis.__thruWarps;');
 source = source.replace(
     /import \* as moveConstants[^;]+;/,
     'const moveConstants = globalThis.__moveConstants;');
@@ -374,6 +376,15 @@ function moveSettingsPage(delta) {
     doc.redraw();
 }
 
+function showSettingsPage(title) {
+    const doc=globalThis.__docSplit;
+    const index=doc.pages().findIndex(page=>page.title===title);
+    if(index<0)throw new Error('Missing settings page '+title);
+    doc.state.settingsPage=index;
+    doc.state.actionMessageTicks=0;
+    doc.redraw();
+}
+
 function selectAlgorithm(algorithm) {
     const target = Math.max(0, Math.min(8, algorithm | 0));
     for (let guard = 0; guard < 64
@@ -400,19 +411,14 @@ function selectCurrentIntegerParam(key, target, control = 71) {
 
 function captureEnginePages(algorithm, pages) {
     selectAlgorithm(algorithm);
-    moveSettingsPage(1); // Shared Pads & Scale page.
-    moveSettingsPage(1); // Shared MIDI Control page.
-    moveSettingsPage(1); // Shared MIDI Notes page.
-    moveSettingsPage(1); // Shared MIDI Maps page.
-    moveSettingsPage(1); // Shared Amp Envelope page.
-    moveSettingsPage(1); // Shared Play Gain page.
+    showSettingsPage('PLAY GAIN');
     for (const page of pages) {
         moveSettingsPage(1);
         if (page.filename) {
             capture(page.filename, page.title, page.heading);
         }
     }
-    moveSettingsPage(-(pages.length + 6));
+    showSettingsPage('ENGINE');
 }
 
 globalThis.init();
@@ -474,11 +480,21 @@ capture('midi-control.svg', 'Selectable MIDI controller mode page',
     'MIDI CONTROL');
 moveSettingsPage(1);
 capture('midi-notes.svg', 'Keyboard and sequencer MIDI Notes page', 'MIDI NOTES');
-moveSettingsPage(1); // MIDI Maps is captured with a populated profile below.
-moveSettingsPage(1);
-capture('amp-envelope.svg', 'Shared breakpoint amplitude envelope page',
-    'AMP ENVELOPE');
-moveSettingsPage(-5);
+{
+    const doc=globalThis.__docSplit;
+    doc.params.wind_enabled.value=1;
+    doc.params.wind_color.value=2;
+    doc.state.settingsPage=doc.pages().findIndex(page=>page.windInput);
+    doc.redraw();
+    capture('wind-input.svg','Wind Input with CC 2 amp and character controls','WIND INPUT');
+    doc.params.wind_enabled.value=0;
+    doc.params.wind_color.value=0;
+    doc.state.settingsPage=doc.pages().findIndex(page=>page.title==='AMP ENVELOPE');
+    doc.redraw();
+    capture('amp-envelope.svg','Shared breakpoint amplitude envelope page','AMP ENVELOPE');
+    doc.state.settingsPage=doc.pages().findIndex(page=>page.title==='ENGINE');
+    doc.redraw();
+}
 
 // Engine List is an optional page; restore ONE before the standard engine examples.
 {
@@ -501,7 +517,7 @@ captureEnginePages(0, [
     { filename: 'motion-path.svg', title: 'Motion Path parameter page', heading: 'MOTION PATH' },
     { filename: 'motion-sound.svg', title: 'Motion Sound parameter page', heading: 'MOTION SOUND' },
 ]);
-moveSettingsPage(9);
+showSettingsPage('MOTION SOUND');
 selectCurrentIntegerParam('motion_sound', 1);
 moveSettingsPage(1);
 capture('motion-packets.svg', 'Motion Packets parameter page', 'PACKETS');
@@ -517,7 +533,7 @@ capture('motion-event-clock.svg', 'Motion Event Clock parameter page',
 moveSettingsPage(1);
 capture('motion-event-shape.svg', 'Motion Event Shape parameter page',
     'EVENT SHAPE');
-moveSettingsPage(-11);
+showSettingsPage('ENGINE');
 captureEnginePages(1, [
     {},
     { filename: 'lanes-play.svg', title: 'Lanes Play parameter page', heading: 'LANES PLAY' },
@@ -1151,12 +1167,33 @@ resonDoc.model.start=2;resonDoc.model.renderKey=null;resonDoc.draw();capture('re
 const partialsDoc=globalThis.__docPartials,partialsExample=JSON.parse(fs.readFileSync(path.join(repoRoot,'tests/partials_scope_fixture.json'),'utf8'));
 seqDoc.state.view='main';seqDoc.state.algorithm=20;seqDoc.state.splitEnabled=false;seqDoc.state.sharedDual=false;seqDoc.state.quadMode=false;seqDoc.state.bankMode=false;seqDoc.state.splitFocus=0;seqDoc.state.lane=1;seqDoc.params.algorithm.value=20;seqDoc.params.split_mode.value=0;seqDoc.params.voice_engine_mode.value=0;partialsExample.state.edit=0;partialsExample.state.revision=999999;params.partials_state=JSON.stringify(partialsExample.state);params.table_scope=JSON.stringify(partialsExample.scope);partialsDoc.read(false);tableDoc.scopes(false);seqDoc.redraw();capture('partials-scope.svg','Four PARTIALS live patch scopes',seqDoc.tag()+' PARTIALS');
 for(const [title,file,type,group] of [['PARTIALS','partials-main',0,0],['PARTIALS TONE','partials-tone',1,0],['PARTIALS PACKET','partials-packet',2,0],['PART 1-4','partials-bands',0,0],['PART 29-32','partials-dividers',1,7]]){partialsExample.state.patches[0][0]=type;partialsExample.state.patches[0][4]=type===2?8:16;partialsExample.state.group=group;params.partials_state=JSON.stringify(partialsExample.state);partialsDoc.read(false);seqDoc.state.view='settings';seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title===title);seqDoc.redraw();capture(file+'.svg',title+' controls',title);}
-globalThis.__docEnginePicker.ui.selected=20;globalThis.__docEnginePicker.ui.renderKey=null;globalThis.__docEnginePicker.draw();capture('engine-picker.svg','Twenty-two playback engines','PLAYBACK ENGINE');
+globalThis.__docEnginePicker.ui.selected=22;globalThis.__docEnginePicker.ui.renderKey=null;globalThis.__docEnginePicker.draw();capture('engine-picker.svg','Twenty-three playback engines','PLAYBACK ENGINE');
 
 const lowformDoc=globalThis.__docLowform,lowformExample=JSON.parse(fs.readFileSync(path.join(repoRoot,'tests/lowform_scope_fixture.json'),'utf8'));
 Object.assign(seqDoc.state,{view:'main',algorithm:21,splitEnabled:false,sharedDual:false,quadMode:false,bankMode:false,splitFocus:0,lane:1});seqDoc.params.algorithm.value=21;seqDoc.params.split_mode.value=0;seqDoc.params.voice_engine_mode.value=0;globalThis.__docSequence.model.active=false;globalThis.__docLayers.model.active=false;lowformExample.state.edit=0;lowformExample.state.revision=999999;params.lowform_state=JSON.stringify(lowformExample.state);params.table_scope=JSON.stringify(lowformExample.scope);lowformDoc.read(false);tableDoc.scopes(false);seqDoc.redraw();capture('lowform-scope.svg','Four Lowform live patch scopes',seqDoc.tag()+' LOWFORM');
 for(const [title,file] of [['LOWFORM','lowform-main'],['LOWFORM BODY','lowform-body'],['LOWFORM SHAPE','lowform-shape'],['LOWFORM TEXTURE','lowform-texture']]){if(file==='lowform-texture'){lowformExample.state.patches[0][14]=2;lowformExample.state.patches[0][15]=35;params.lowform_state=JSON.stringify(lowformExample.state);lowformDoc.read(false);}seqDoc.state.view='settings';seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title===title);seqDoc.redraw();capture(file+'.svg',title+' patch controls',title);}
 lowformDoc.model.start=2;lowformDoc.model.renderKey=null;lowformDoc.draw();capture('lowform-starts.svg','Lowform starting sounds','LOWFORM START');
+{
+  const boreState={algorithm:seqDoc.state.algorithm,page:seqDoc.state.settingsPage,value:seqDoc.params.algorithm.value};
+  Object.assign(seqDoc.state,{view:'settings',algorithm:22});
+  seqDoc.params.algorithm.value=22;
+  seqDoc.state.settingsPage=seqDoc.pages().findIndex(page=>page.title==='BORE');
+  seqDoc.redraw();
+  capture('bore-main.svg','BORE reed, tube, loss, air, bell, drive, glide and width controls','BORE');
+  seqDoc.params.bore_jet_mix.value=100;
+  seqDoc.state.settingsPage=seqDoc.pages().findIndex(page=>page.title==='BORE EXCITER');
+  seqDoc.redraw();
+  capture('bore-exciter.svg','BORE EXCITER with Jet Mix at 100 percent','BORE EXCITER');
+  seqDoc.params.bore_jet_mix.value=0;
+  seqDoc.state.settingsPage=seqDoc.pages().findIndex(page=>page.title==='BORE SPECTRAL');
+  seqDoc.redraw();
+  capture('bore-spectral.svg','BORE SPECTRAL freeze, blur and expression controls','BORE SPECTRAL');
+  seqDoc.state.settingsPage=seqDoc.pages().findIndex(page=>page.title==='BORE MEMORY');
+  seqDoc.redraw();
+  capture('bore-memory.svg','BORE MEMORY pitch tracking, drift, air, yaw morph and octave','BORE MEMORY');
+  Object.assign(seqDoc.state,{algorithm:boreState.algorithm,settingsPage:boreState.page});
+  seqDoc.params.algorithm.value=boreState.value;
+}
 // Render Actions using the actual list and confirmation drawing.
 Object.assign(seqDoc.state,{view:'settings',algorithm:17,splitEnabled:false,sharedDual:false,quadMode:false,bankMode:false,splitFocus:0,lane:1});
 seqDoc.params.algorithm.value=17;seqDoc.params.voice_engine_mode.value=0;

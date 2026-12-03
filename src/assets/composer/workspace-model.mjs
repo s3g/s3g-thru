@@ -3,11 +3,15 @@ import {PANEL_PARAMETERS} from './catalog.mjs';
 import {describeLayersAutomation,moveScale} from './move-pages.mjs';
 export const TYPES=POINT_TYPES;
 const byKey=new Map(PANEL_PARAMETERS.map(p=>[p.key,p]));
-const domains=[['table-parameter',4200,40],['scanned-parameter',4300,31],['fm-parameter',4400,32],['noise-parameter',4500,88],['reson-parameter',4600,32],['partials-parameter',4800,104],['lowform-parameter',5000,32]];
+const domains=[['table-parameter',4200,40],['scanned-parameter',4300,31],['fm-parameter',4400,32],['noise-parameter',4500,88],['reson-parameter',4600,32],['partials-parameter',4800,104],['lowform-parameter',5000,32],['bore-parameter',5400,22]];
 const byLock=new Map(PANEL_PARAMETERS.filter(p=>p.lock>=0).map(p=>[p.lock,p]));
 const laneKeys=['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate','seq_scale','seq_duration_mode','seq_time_ms','seq_direction','seq_path'];
 const recipeKeys=['seq_type','seq_recipe_hits','seq_recipe_map','seq_recipe_order','seq_recipe_repeat','seq_recipe_write','seq_recipe_amount','seq_recipe_seed','seq_recipe_regions','seq_recipe_preroll','seq_recipe_from','seq_recipe_to','seq_recipe_pitch','seq_recipe_span','seq_recipe_accents','seq_recipe_depth','seq_recipe_duration','seq_recipe_min','seq_recipe_max','seq_recipe_human','seq_recipe_probability','seq_recipe_shift'];
 export function curveMeta(target,context={}){
+ if(target.type==='midi-expression'&&target.index>=4&&target.index<=7)
+  return {name:['Breath Amp','Breath Stack','Breath Character','Breath Smoothing'][target.index-4],min:0,max:1,integer:false};
+ if(target.type==='midi-expression'&&target.index>=8&&target.index<=12)
+  return {name:['Bore Breath','Bore Roll','Bore Elevation','Bore Yaw','Bore Bell'][target.index-8],min:0,max:1,integer:false};
  if(target.type==='timing')return {...byKey.get('tempo_bpm'),context:'Global timing'};
  if(target.key&&byKey.has(target.key))return byKey.get(target.key);
  if(['parameter','part-parameter'].includes(target.type))return byLock.get(target.index)||null;

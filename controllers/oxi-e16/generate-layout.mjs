@@ -9,7 +9,7 @@ const source=fs.readFileSync(path.join(root,'src/ui.js'),'utf8');
 // Evaluate only the declarative page block, never the UI or its host imports.
 const block=source.slice(source.indexOf('const TRAVEL_PAGE='),source.indexOf('const FX_ORDER_PAGE ='));
 // Offline layouts describe lane defaults; there is no held-trig context.
-const context=vm.createContext({PARAMS:{stochastic_law:{value:0},table_type:{value:0},live_source:{value:0}},sequenceSoundValue:(_key,fallback)=>fallback});
+const context=vm.createContext({uiPolling:{cached:false},PARAMS:{stochastic_law:{value:0},table_type:{value:0},live_source:{value:0}},sequenceSoundValue:(_key,fallback)=>fallback});
 vm.runInContext(source.match(/const LIVE_MEMORY_ENGINES=\[[^\]]+\];/)[0]+block+';globalThis.defs={ENGINE_PAGE,STACK_PATH_PAGE,PLAYBACK_PAGES,PART_COLOR_PAGE,STEREO_ROTARY_PAGE,DELAY_RETURN_PAGE,REVERB_PAGE,TAPE_PAGE,SPLIT_MIX_PAGE,QUAD_SEND_PAGE};',context);
 const d=context.defs,registry=JSON.parse(fs.readFileSync(path.join(root,'controllers/midi/parameters.json')));
 const byKey=new Map(registry.parameters.map(p=>[p.key,p]));

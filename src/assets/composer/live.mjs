@@ -16,7 +16,7 @@ export function liveDiff(before,after){
  b.parts.forEach((p,l)=>{
   const old=a.parts[l];parameters(old.parameters,p.parameters,l);
   for(const [key,id]of[['root',3],['scale',4]])if(p[key]!==old[key]){const meta=PANEL_KEYS.get(key==='root'?'root_note':'scale');if(meta)put('p:'+l+':'+meta.id,'p',[l,meta.id,p[key]]);}
-  if(p.engine!==old.engine){const meta=BY_KEY.get('algorithm');put('p:'+l+':algo','p',[l,meta.id,['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform'].indexOf(p.engine)]);}
+  if(p.engine!==old.engine){const meta=BY_KEY.get('algorithm');put('p:'+l+':algo','p',[l,meta.id,['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform','bore'].indexOf(p.engine)]);}
  });
  if(b.sequence){for(let p=0;p<4;p++){
   const old=a.sequence.tracks[p],lane=b.sequence.tracks[p];
@@ -49,7 +49,22 @@ export class LiveEdits {
  }
  wire(packet){return this.scope?{key:'composer_edit_scoped',value:this.scope.project+','+this.scope.owner+'|'+packet}:{key:'composer_edit',value:packet};}
  sendDirect(packet){const w=this.wire(packet);this.connection.send(w.key,w.value);}
- acknowledge(receipts=[],errors=[]){const reasons=new Map(errors);let changed=false;for(const value of receipts){const id=Math.floor(value/2);if(this.inflight.has(id)){changed=true;this.acknowledged=Math.max(this.acknowledged,id);}const kind=this.inflight.get(id)?.kind;if(this.inflight.delete(id)&&value%2===0){this.queue.clear();const reason=reasons.get(id);this.onError(reason||'Move rejected an edit: its context changed or a recording/file operation is active. Finish the operation, then reconnect.',((kind==='p'||kind==='s')&&reason||kind==='mode'||(kind==='materialnote'||kind==='materialpad'||kind==='record')&&reason)?'parameter-rejected':kind);}}return changed;}
+ acknowledge(receipts=[],errors=[]){
+  const reasons=new Map(errors);let changed=false;
+  for(const value of receipts){
+   const id=Math.floor(value/2),entry=this.inflight.get(id);
+   if(!entry)continue;
+   changed=true;this.acknowledged=Math.max(this.acknowledged,id);this.inflight.delete(id);
+   if(value%2!==0)continue;
+   this.queue.clear();
+   const reason=reasons.get(id),{kind}=entry;
+   const parameter=kind==='p'||kind==='s'||kind==='mode';
+   const explained=reason&&['materialnote','materialpad','record'].includes(kind);
+   this.onError(reason||'Move rejected an edit. Check the current clip or recording state, then try again.',
+    parameter||explained?'parameter-rejected':kind);
+  }
+  return changed;
+ }
  invalidate(){this.queue.clear();this.inflight.clear();this.baseline=null;this.active=-1;}
  get pending(){return this.queue.size>0||this.inflight.size>0;}
  close(){clearInterval(this.timer);}

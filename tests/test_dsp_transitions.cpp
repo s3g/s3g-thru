@@ -325,6 +325,7 @@ void testPreviewIsolation()
 #include "test_mode_state.inc"
 #include "test_midi.inc"
 #include "test_midi_notes.inc"
+#include "test_bore.inc"
 #include "test_midi_voice_modes.inc"
 #include "test_midi_custom.inc"
 #include "test_sample_lane_display.inc"
@@ -396,6 +397,8 @@ int main(int argc,char** argv)
     if(argc==2&&std::strcmp(argv[1],"--naming")==0){testNaming();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--page-actions")==0){testPageActions();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--density-eight")==0){testResonDensityEightVoices();return 0;}
+    if(argc==2&&std::strcmp(argv[1],"--bore")==0){testBore();return 0;}
+    if(argc==2&&std::strcmp(argv[1],"--wind-input")==0){testWindInput();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--reson-density")==0){testResonDensity();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--reson-release")==0){testResonReleaseTails();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--synth-mix")==0){testSequenceSynthMix();return 0;}
@@ -457,10 +460,10 @@ int main(int argc,char** argv)
     if(argc==2&&std::strcmp(argv[1],"--lane-display")==0){testSampleLaneIndicators();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--midi-slices")==0){testMidiSlices();return 0;}
     if(argc==2&&std::strcmp(argv[1],"--midi-gates")==0){testSequencerMidiGates();testMidiPlayheadParity();return 0;}
-    if(argc==2&&std::strcmp(argv[1],"--midi-notes")==0){testStandardNoteRoutingAndSustain();testStandardNoteExpression();testStandardNoteClock();testStandardNoteRecordingAndRecall();testStandardNoteBankAndEngines();testMidiSlices();testMidiVoiceModesAcrossPadLayouts();testDirectEngineReservedRate();testSampleLaneIndicators();testExclusiveMidiInbox();testSequencerMidiGates();testMidiPlayheadParity();return 0;}
+    if(argc==2&&std::strcmp(argv[1],"--midi-notes")==0){testStandardNoteRoutingAndSustain();testStandardNoteExpression();testWindInput();testStandardNoteClock();testStandardNoteRecordingAndRecall();testStandardNoteBankAndEngines();testMidiSlices();testMidiVoiceModesAcrossPadLayouts();testDirectEngineReservedRate();testSampleLaneIndicators();testExclusiveMidiInbox();testSequencerMidiGates();testMidiPlayheadParity();return 0;}
     testCustomMidiRoutingAndPickup();testCustomMidiLearnAndConflicts();testCustomMidiBanksAndButtons();testCustomMidiStorage();
     testSliceMarkersAndMaps();testSliceEditorVoicesAndUndo();testSliceEditorOverlap();testSliceEditorBackgroundZoom();testSliceEditorPersistence();testSliceSampleEditAlignment();
-    testStandardNoteRoutingAndSustain();testStandardNoteExpression();testStandardNoteClock();testStandardNoteRecordingAndRecall();testStandardNoteBankAndEngines();testMidiSlices();testMidiVoiceModesAcrossPadLayouts();testDirectEngineReservedRate();testSampleLaneIndicators();testExclusiveMidiInbox();testSequencerMidiGates();testMidiPlayheadParity();
+    testBore();testStandardNoteRoutingAndSustain();testStandardNoteExpression();testWindInput();testStandardNoteClock();testStandardNoteRecordingAndRecall();testStandardNoteBankAndEngines();testMidiSlices();testMidiVoiceModesAcrossPadLayouts();testDirectEngineReservedRate();testSampleLaneIndicators();testExclusiveMidiInbox();testSequencerMidiGates();testMidiPlayheadParity();
     if(argc==2 && std::strcmp(argv[1],"--background")==0) {
         testBoundedBackgroundPersistence();
         std::puts("s3g Thru focused background persistence regression: PASS");

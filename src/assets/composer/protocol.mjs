@@ -1,4 +1,4 @@
-export const PANEL_PROTOCOL=2, PANEL_BUILD='0.35.1';
+export const PANEL_PROTOCOL=2, PANEL_BUILD='0.35.2';
 import {uniqueId} from './format.mjs';
 
 const HELLO_TIMEOUT = 6000;

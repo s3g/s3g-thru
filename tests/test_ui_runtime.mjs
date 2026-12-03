@@ -33,7 +33,7 @@ try{
  let ui=expected.get('ui.js').replace(/import \* as moveConstants[^;]+;/,'const moveConstants={};').replace(/import \* as moveInputFilter[^;]+;/,'const moveInputFilter={setLED(){},setButtonLED(){}};').replace(/import \* as os[^;]+;/,'const os={};');
  ui+=`\nglobalThis.__menuProbe={init:globalThis.init,run(onlyAction){
   let draws=0;
-  for(let mode=0;mode<8;mode++)for(let algorithm=0;algorithm<22;algorithm++)for(const playing of [false,true])for(const action of ['main','menu','captureMenu']){
+  for(let mode=0;mode<8;mode++)for(let algorithm=0;algorithm<23;algorithm++)for(const playing of [false,true])for(const action of ['main','menu','captureMenu']){
    if(onlyAction&&action!==onlyAction)continue;
    Object.assign(state,{view:'main',algorithm,splitEnabled:[1,2,3,4,6].includes(mode),quadMode:mode===3||mode===6,sharedDual:mode===2,bankMode:mode===4,splitFocus:0,lane:1,activeClip:0,clipPlaying:playing,clipRecording:false,recording:false,editorReady:true,shiftHeld:false,deleteHeld:false,focusButtonHeld:false,performanceArmed:false,performanceVisible:false,settingsPage:0,pageReturn:null,pageDestinationReturn:null,fxMenuReturn:false});
    PARAMS.algorithm.value=algorithm;PARAMS.split_mode.value=mode;
@@ -58,10 +58,10 @@ await import('./probe.mjs');globalThis.__menuProbe.init();const count=globalThis
  const nodeHarness=harness.replace("import * as std from 'std';","import fs from 'node:fs';").replace(/const f=std\.open\([\s\S]*?f\.close\(\);/,'fs.writeFileSync('+JSON.stringify(oldFile)+','+JSON.stringify(original)+');');
  fs.writeFileSync(path.join(stage,'node.mjs'),nodeHarness);
  const run=spawnSync(process.execPath,[path.join(stage,'node.mjs')],{encoding:'utf8',timeout:60000});
- assert.equal(run.status,0,run.stderr||run.stdout);assert.match(run.stdout,/PASS: 1061 menu drawings/);
+ assert.equal(run.status,0,run.stderr||run.stdout);assert.match(run.stdout,/PASS: 1109 menu drawings/);
  if(process.env.S3G_THRU_QUICKJS){fs.writeFileSync(oldFile,legacy);fs.writeFileSync(path.join(stage,'qjs.mjs'),harness);
   const qjs=spawnSync(process.env.S3G_THRU_QUICKJS,['-m',path.join(stage,'qjs.mjs')],{encoding:'utf8',timeout:60000});
-  assert.equal(qjs.status,0,qjs.stderr||qjs.stdout);assert.match(qjs.stdout,/PASS: 1061 menu drawings/);assert.equal(qjs.stderr,'');console.log('QuickJS cached-upgrade menu paths: PASS');
+  assert.equal(qjs.status,0,qjs.stderr||qjs.stdout);assert.match(qjs.stdout,/PASS: 1109 menu drawings/);assert.equal(qjs.stderr,'');console.log('QuickJS cached-upgrade menu paths: PASS');
  }
- console.log('UI packaging: deterministic/transitive fingerprints, tamper rejection, cached pre-Warps upgrade and all three menu paths across 8 modes / 22 engines / stopped and playing: PASS');
+ console.log('UI packaging: deterministic/transitive fingerprints, tamper rejection, cached pre-Warps upgrade and all three menu paths across 8 modes / 23 engines / stopped and playing: PASS');
 }finally{fs.rmSync(temp,{recursive:true,force:true});}

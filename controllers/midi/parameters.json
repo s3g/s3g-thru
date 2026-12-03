@@ -413,13 +413,14 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ],
       "default": 0,
       "scope": "part",
       "group": "Core",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "integer": true,
       "action": false,
       "id": 4
@@ -5194,7 +5195,7 @@
       "name": "Engine Slot 1",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5222,7 +5223,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -5231,7 +5233,7 @@
       "name": "Engine Slot 2",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5259,7 +5261,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -5268,7 +5271,7 @@
       "name": "Engine Slot 3",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5296,7 +5299,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -5305,7 +5309,7 @@
       "name": "Engine Slot 4",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5333,7 +5337,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -5342,7 +5347,7 @@
       "name": "Engine Slot 5",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5370,7 +5375,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -5379,7 +5385,7 @@
       "name": "Engine Slot 6",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5407,7 +5413,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -5416,7 +5423,7 @@
       "name": "Engine Slot 7",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5444,7 +5451,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -5453,7 +5461,7 @@
       "name": "Engine Slot 8",
       "type": "enum",
       "min": 0,
-      "max": 21,
+      "max": 22,
       "default": 0,
       "integer": true,
       "action": false,
@@ -5481,7 +5489,8 @@
         "Noise",
         "Reson",
         "Partials",
-        "Lowform"
+        "Lowform",
+        "Bore"
       ]
     },
     {
@@ -14899,7 +14908,7 @@
       "group": "Timing Warps",
       "scope": "global",
       "min": 0,
-      "max": 5,
+      "max": 9,
       "default": 2,
       "integer": true,
       "action": false,
@@ -14909,7 +14918,11 @@
         "1 BAR",
         "2 BARS",
         "4 BARS",
-        "8 BARS"
+        "8 BARS",
+        "LANE A",
+        "LANE B",
+        "LANE C",
+        "LANE D"
       ]
     },
     {
@@ -15347,6 +15360,314 @@
       "default": 1,
       "integer": false,
       "action": false
+    },
+    {
+      "id": 5400,
+      "key": "bore_reed",
+      "name": "Reed Stiffness",
+      "short_name": "REED",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 48,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5401,
+      "key": "bore_tube",
+      "name": "Tube Brightness",
+      "short_name": "TUBE",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 48,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5402,
+      "key": "bore_loss",
+      "name": "Bore Damping",
+      "short_name": "LOSS",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 26,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5403,
+      "key": "bore_air",
+      "name": "Air Noise",
+      "short_name": "AIR",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 18,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5404,
+      "key": "bore_bell",
+      "name": "Bell Closure",
+      "short_name": "BELL",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5405,
+      "key": "bore_drive",
+      "name": "Breath Drive",
+      "short_name": "DRV",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 45,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5406,
+      "key": "bore_glide",
+      "name": "Pitch Glide",
+      "short_name": "GLID",
+      "scope": "part",
+      "min": 0,
+      "max": 240,
+      "default": 12,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "ms"
+    },
+    {
+      "id": 5407,
+      "key": "bore_width",
+      "name": "Radiation Width",
+      "short_name": "WID",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 25,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5408,
+      "key": "bore_jet_mix",
+      "name": "Jet Mix",
+      "short_name": "JET",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5409,
+      "key": "bore_spectral_mix",
+      "name": "Spectral Mix",
+      "short_name": "SPEC",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 92,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5410,
+      "key": "bore_spectral_freeze",
+      "name": "Spectral Freeze",
+      "short_name": "FRZ",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5411,
+      "key": "bore_spectral_blur",
+      "name": "Spectral Blur",
+      "short_name": "BLUR",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 62,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5412,
+      "key": "bore_breath_bend",
+      "name": "Breath Bend",
+      "short_name": "BEND",
+      "scope": "part",
+      "min": -24,
+      "max": 24,
+      "default": 12,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "st"
+    },
+    {
+      "id": 5413,
+      "key": "bore_roll_depth",
+      "name": "Roll Depth",
+      "short_name": "ROLL",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 75,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5414,
+      "key": "bore_elevation_depth",
+      "name": "Elevation Depth",
+      "short_name": "ELEV",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 85,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5415,
+      "key": "bore_yaw_depth",
+      "name": "Yaw Depth",
+      "short_name": "YAW",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 80,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5416,
+      "key": "bore_spectral_tilt",
+      "name": "Spectral Tilt",
+      "short_name": "TILT",
+      "scope": "part",
+      "min": -100,
+      "max": 100,
+      "default": 0,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5417,
+      "key": "bore_pitch_track",
+      "name": "Frozen Pitch Tracking",
+      "short_name": "TRAK",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 25,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5418,
+      "key": "bore_partial_drift",
+      "name": "Partial Drift",
+      "short_name": "DRFT",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 55,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5419,
+      "key": "bore_frozen_air",
+      "name": "Frozen Air",
+      "short_name": "HAZE",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 40,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5420,
+      "key": "bore_memory_morph",
+      "name": "Yaw Memory Morph",
+      "short_name": "MORF",
+      "scope": "part",
+      "min": 0,
+      "max": 100,
+      "default": 85,
+      "integer": false,
+      "action": false,
+      "group": "Bore",
+      "unit": "%"
+    },
+    {
+      "id": 5421,
+      "key": "bore_octave",
+      "name": "Bore Octave",
+      "short_name": "OCT",
+      "scope": "part",
+      "min": -2,
+      "max": 2,
+      "default": 0,
+      "integer": true,
+      "action": false,
+      "group": "Bore",
+      "unit": "oct"
     }
   ],
   "reserved_ids": [

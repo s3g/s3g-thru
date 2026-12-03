@@ -43,7 +43,7 @@
             if((packet[0]>>4)!=2||type<0x80||type>0xe0||cin!=(type>>4))continue;
             const int length=type==0xc0||type==0xd0?2:3;
             if(packet[2]>=128||(length==3&&packet[3]>=128))continue;
-            if(!midiInboxMessage(status,packet[2]))continue;
+            if(!midiInboxMessage(status,packet[2])&&!windMidiCc(status,packet[2],MOVE_MIDI_SOURCE_EXTERNAL)&&!boreMidiCc(status,packet[2],MOVE_MIDI_SOURCE_EXTERNAL))continue;
             std::array<std::uint8_t,8> event{};
             std::copy_n(packet,8,event.begin());
             const bool timestamped=(packet[4]|packet[5]|packet[6]|packet[7])!=0;

@@ -3250,5 +3250,137 @@
     "key": "lowform_texture_attack",
     "scope": "voice",
     "target": 735
+  },
+  {
+    "id": 5400,
+    "key": "bore_reed",
+    "scope": "voice",
+    "target": 736
+  },
+  {
+    "id": 5401,
+    "key": "bore_tube",
+    "scope": "voice",
+    "target": 737
+  },
+  {
+    "id": 5402,
+    "key": "bore_loss",
+    "scope": "voice",
+    "target": 738
+  },
+  {
+    "id": 5403,
+    "key": "bore_air",
+    "scope": "voice",
+    "target": 739
+  },
+  {
+    "id": 5404,
+    "key": "bore_bell",
+    "scope": "voice",
+    "target": 740
+  },
+  {
+    "id": 5405,
+    "key": "bore_drive",
+    "scope": "voice",
+    "target": 741
+  },
+  {
+    "id": 5406,
+    "key": "bore_glide",
+    "scope": "voice",
+    "target": 742
+  },
+  {
+    "id": 5407,
+    "key": "bore_width",
+    "scope": "voice",
+    "target": 743
+  },
+  {
+    "id": 5408,
+    "key": "bore_jet_mix",
+    "scope": "voice",
+    "target": 744
+  },
+  {
+    "id": 5409,
+    "key": "bore_spectral_mix",
+    "scope": "voice",
+    "target": 745
+  },
+  {
+    "id": 5410,
+    "key": "bore_spectral_freeze",
+    "scope": "voice",
+    "target": 746
+  },
+  {
+    "id": 5411,
+    "key": "bore_spectral_blur",
+    "scope": "voice",
+    "target": 747
+  },
+  {
+    "id": 5412,
+    "key": "bore_breath_bend",
+    "scope": "voice",
+    "target": 748
+  },
+  {
+    "id": 5413,
+    "key": "bore_roll_depth",
+    "scope": "voice",
+    "target": 749
+  },
+  {
+    "id": 5414,
+    "key": "bore_elevation_depth",
+    "scope": "voice",
+    "target": 750
+  },
+  {
+    "id": 5415,
+    "key": "bore_yaw_depth",
+    "scope": "voice",
+    "target": 751
+  },
+  {
+    "id": 5416,
+    "key": "bore_spectral_tilt",
+    "scope": "voice",
+    "target": 752
+  },
+  {
+    "id": 5417,
+    "key": "bore_pitch_track",
+    "scope": "voice",
+    "target": 753
+  },
+  {
+    "id": 5418,
+    "key": "bore_partial_drift",
+    "scope": "voice",
+    "target": 754
+  },
+  {
+    "id": 5419,
+    "key": "bore_frozen_air",
+    "scope": "voice",
+    "target": 755
+  },
+  {
+    "id": 5420,
+    "key": "bore_memory_morph",
+    "scope": "voice",
+    "target": 756
+  },
+  {
+    "id": 5421,
+    "key": "bore_octave",
+    "scope": "voice",
+    "target": 757
   }
 ]

@@ -149,10 +149,10 @@ globalThis.host_module_get_param = (key) => {
     }
     if(key==='ui_editor_state'||key.startsWith('ui_editor_chunk:')) {
         if (corruptEditorSnapshot) return '{truncated';
-        // Match native formatEditorState: sequence controls arrive in seq_state,
-        // not in the engine/editor scalar chunks.
+        // Patch and per-mode controls come from separate native readouts.
+        const detailed = /^(travel|live|layers|seq|table|scanned|fm|noise|reson|partials|lowform|bore)_/;
         const values = Object.fromEntries(Object.entries(globalThis.__testParams || {})
-            .filter(([key,p]) => !p.readOnly&&!p.lfoField&&!p.momentary&&!key.startsWith('travel_')&&!key.startsWith('live_')&&!key.startsWith('layers_')&&!key.startsWith('seq_')&&!key.startsWith('table_')&&!key.startsWith('noise_')&&!key.startsWith('reson_')&&!key.startsWith('partials_')&&!key.startsWith('lowform_')&&key!=='mix_mute')
+            .filter(([key,p]) => !p.readOnly&&!p.lfoField&&!p.momentary&&!detailed.test(key)&&key!=='mix_mute')
             .map(([key,p]) => [key, Number(params[key] ?? p.value)]));
         const split = JSON.parse(params.split_state || '{"enabled":0,"focus":0,"blend":0.5,"parts":[{},{}]}');
         if(!split.enabled||!split.quad)split.parts=split.parts.slice(0,2);
@@ -236,7 +236,7 @@ globalThis.__thruMidi=await import('../src/midi-map.mjs');
 globalThis.__thruWarps=await import('../src/assets/composer/warps.mjs');
 let source = fs.readFileSync(uiPath, 'utf8');
 source = source.replace(/import \* as thruMidi[^;]+;/,'const thruMidi=globalThis.__thruMidi;');
-source=source.replace(/import \{compileWarp,warpValues\}[^;]+;/,'const {compileWarp,warpValues}=globalThis.__thruWarps;');
+source=source.replace(/import \{compileWarp,warpValues,warpReference\}[^;]+;/,'const {compileWarp,warpValues,warpReference}=globalThis.__thruWarps;');
 source = source.replace(
     /import \* as moveConstants[^;]+;/,
     'const moveConstants = globalThis.__moveConstants;');
@@ -701,8 +701,8 @@ globalThis.onMidiMessageInternal([0xB0,3,127]);
 const midiPageDrawStart = drawWrites.length;
 globalThis.tick();
 const midiPageWrites = drawWrites.slice(midiPageDrawStart);
-assert(titleText(midiPageWrites).includes('MIDI CONTROL 1/3'));
-assert(hasRightFraction(midiPageWrites,'1/3'));
+assert(titleText(midiPageWrites).includes('MIDI CONTROL 1/4'));
+assert(hasRightFraction(midiPageWrites,'1/4'));
 for (const label of ['MODE', 'CCCH', 'BASE', 'TAKE']) {
     assert(midiPageWrites.some((write) => write[0] === 'print'
         && write[3] === label));
@@ -712,9 +712,45 @@ assert.equal(globalThis.__testSplit.pages().filter((page) =>
 globalThis.onMidiMessageInternal([0xB0, 55, 127]);
 const notePageDrawStart=drawWrites.length;globalThis.tick();
 const notePageWrites=drawWrites.slice(notePageDrawStart);
-assert(titleText(notePageWrites).includes('MIDI NOTES 2/3'));
-assert(hasRightFraction(notePageWrites,'2/3'));
+assert(titleText(notePageWrites).includes('MIDI NOTES 2/4'));
+assert(hasRightFraction(notePageWrites,'2/4'));
 for(const label of ['ROUT','CHAN','BEND','WHEL','VELO'])assert(notePageWrites.some(w=>w[0]==='print'&&w[3]===label));
+{
+    const ui=globalThis.__testSplit,params=globalThis.__testParams;
+    const fx=globalThis.__testFx,state=fx.state(),sequence=globalThis.__testSequence;
+    const savedSequence=sequence.model.active,savedMode=params.split_mode.value;
+    const windPage=()=>ui.pages().find(p=>p.title==='WIND INPUT');
+    assert.equal(windPage().keys[1],null);
+    globalThis.onMidiMessageInternal([0xB0,55,127]);
+    globalThis.tick();
+    assert.equal(ui.pages()[state.settingsPage].title,'WIND INPUT');
+    globalThis.__testResetEncoders();
+    globalThis.onMidiMessageInternal([0xB0,71,3]);
+    assert.deepEqual(paramWrites.at(-1),['wind_enabled','1']);
+    assert.deepEqual(windPage().keys.slice(0,6),['wind_enabled','wind_amp','wind_curve','wind_smooth','wind_color',null]);
+    params.wind_color.value=2;
+    assert.equal(windPage().keys[5],'wind_depth');
+    for(const mode of [6,7]) {
+        sequence.model.active=mode===6;
+        params.split_mode.value=mode;
+        state.settingsPage=ui.pages().findIndex(page=>page.title==='MIDI CONTROL');
+        sequence.page(1);
+        assert.equal(ui.pages()[state.settingsPage].title,'MIDI NOTES');
+        sequence.page(1);
+        assert.equal(ui.pages()[state.settingsPage],windPage());
+        assert.equal(windPage().keys[5],'wind_depth');
+        fx.draw();
+        const windWrites=visibleScreenWrites();
+        assert(titleText(windWrites).endsWith('WIND INPUT 3/4'));
+        assert(windWrites.some(write=>write[0]==='print'&&write[2]===57&&write[3]==='NO WIND IN THIS MODE'));
+        sequence.page(1);
+        assert.equal(ui.pages()[state.settingsPage].title,'MIDI MAPS');
+    }
+    sequence.model.active=savedSequence;
+    params.split_mode.value=savedMode;
+    assert.equal(windPage().keys[0],'wind_enabled');
+    params.wind_enabled.value=0;params.wind_color.value=0;
+}
 globalThis.__testFx.state().settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='AMP ENVELOPE');
 const envelopePageDrawStart = drawWrites.length;
 globalThis.tick();
@@ -2811,7 +2847,7 @@ console.log('s3g Thru direct-engine RATE: reserved parameter box, matching wavef
     test.ui.data=null;test.ui.entriesKey='';test.read();
     const cc=(n,v=127)=>globalThis.onMidiMessageInternal([0xb0,n,v]);
     let at=drawWrites.length;globalThis.__testTools.drawAll();
-    assert(hasRightFraction(drawWrites.slice(at),'3/3'));
+    assert(hasRightFraction(drawWrites.slice(at),'4/4'));
     assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]==='C1'),'profile numbers must remain visible in the small cell');
     const locusBefore=params.locus,recordWrites=blockingWrites.filter(([k])=>k==='clip_record').length;
     cc(3);assert.equal(view.view,'midiMapList');cc(3);assert.equal(view.view,'midiMapEdit');assert.equal(test.ui.tab,0);
@@ -4649,7 +4685,7 @@ if(process.env.S3G_THRU_UNIT_FIXTURE){
   assert.equal(globalThis.__testCompactControlValue({...p[key],value:15}),'TABLE');
   assert.equal(metadata.find(row=>row.key===key).options[15],'Table');
  }
- assert.equal(metadata.find(row=>row.key==='algorithm').options.length,22);
+ assert.equal(metadata.find(row=>row.key==='algorithm').options.length,23);
  const data=fixture.state;data.edit=1;data.revision=9999;params.table_state=JSON.stringify(data);table.read(false);
  for(let variant=0;variant<3;++variant){data.patches[1][0]=variant;params.table_state=JSON.stringify(data);table.read(false);
   const titles=table.variantPages(15,0).map(q=>q.title);assert.equal(titles.filter(t=>t.startsWith('TABLE')).length,variant===2?4:2);
@@ -4854,6 +4890,75 @@ if(process.env.S3G_THRU_UNIT_FIXTURE){
  const old=ui.model.data;params.lowform_state=JSON.stringify({...f.state,part:1});ui.read(false);assert.equal(ui.model.data,old);
  console.log('s3g Thru LOWFORM UI: native 32-control fixture, four contextual pages, six body labels, Acid filter context, source-free controls and stale-part isolation: PASS');
 }
+{
+ const state=globalThis.__testFx.state(),seq=globalThis.__testSequence,p=globalThis.__testParams,tools=globalThis.__testTools;
+ Object.assign(state,{view:'main',splitEnabled:false,sharedDual:false,quadMode:false,bankMode:false,splitFocus:0,algorithm:22,lane:1,editorReady:false,clipPlaying:false,shiftHeld:false,focusButtonHeld:false});
+ globalThis.__testLayers.model.active=false;seq.model.active=false;
+ const previousSplit=params.split_state,previousAlgorithm=params.algorithm;
+ params.split_state=JSON.stringify({mode:0,enabled:0,focus:0,parts:[{},{}]});
+ params.algorithm='22';params.bore_state=JSON.stringify({part:0,v:[57,48,26,18,0,45,12,25,64,92,100,65,-17,75,85,80,-20,0,55,40,85,-1]});
+ const menu=()=>{globalThis.onMidiMessageInternal([0xb0,50,127]);globalThis.onMidiMessageInternal([0xb0,50,0]);};
+ const readStart=paramReads.length;
+ assert.equal(globalThis.__testRefreshEditor(false),true,'BORE patch controls must not be required in editor chunks');
+ assert(paramReads.slice(readStart).includes('bore_state'));
+ assert.equal(p.bore_reed.value,57,'BORE values come from the patch readout');
+ assert.equal(p.bore_jet_mix.value,64);
+ menu();
+ assert.equal(state.view,'settings');
+ state.settingsPage=tools.pages().findIndex(page=>page.title==='BORE');
+ assert(state.settingsPage>=0);
+ globalThis.__testFx.draw();
+ params.algorithm=previousAlgorithm;params.split_state=previousSplit;delete params.bore_state;
+ const drawn=visibleScreenWrites().filter(write=>write[0]==='print').map(write=>write[3]);
+ for(const label of ['REED','TUBE','LOSS','AIR','BELL','DRV','GLID','WID'])assert(drawn.includes(label));
+ for(const key of ['locus','field','speed','join'])assert.equal(seq.control(key),null,key);
+ globalThis.__testResetEncoders();seq.adjust(0,3);
+ assert.equal(blockingWrites.at(-1)[0],'bore_reed');
+ state.settingsPage=tools.pages().findIndex(page=>page.title==='BORE EXCITER');
+ assert(state.settingsPage>=0);
+ globalThis.__testResetEncoders();seq.adjust(0,3);
+ assert.equal(blockingWrites.at(-1)[0],'bore_jet_mix');
+ state.settingsPage=tools.pages().findIndex(page=>page.title==='BORE SPECTRAL');
+ assert(state.settingsPage>=0);
+ assert.equal(p.bore_breath_bend.value,-17);
+ assert.equal(p.bore_spectral_tilt.value,-20);
+ globalThis.__testResetEncoders();seq.adjust(3,3);
+ assert.equal(blockingWrites.at(-1)[0],'bore_breath_bend');
+ state.settingsPage=tools.pages().findIndex(page=>page.title==='BORE MEMORY');
+ assert(state.settingsPage>=0);
+ assert.equal(p.bore_pitch_track.value,0);
+ assert.equal(p.bore_frozen_air.value,40);
+ globalThis.__testResetEncoders();seq.adjust(0,3);
+ assert.equal(blockingWrites.at(-1)[0],'bore_pitch_track');
+ assert.equal(p.bore_octave.value,-1);
+ globalThis.__testResetEncoders();seq.adjust(4,3);
+ assert.equal(blockingWrites.at(-1)[0],'bore_octave');
+ const table=globalThis.__testTable,oldScope=params.table_scope;
+ const savedState={...state},oldMode=p.split_mode.value;
+ const scope={mode:0,focus:-1,mask:15,waves:Array(4).fill('7'.repeat(128)),
+  bore:[state.activeClip,0,.75,0,.5,1]};
+ const showScope=()=>{params.table_scope=JSON.stringify(scope);table.scopes(false);tools.drawAll();};
+ const footerLabels=()=>visibleScreenWrites().filter(w=>w[2]===55).map(w=>w[3]);
+ try{
+  Object.assign(state,{view:'main',messageTicks:0,recording:false,saveStatus:0,savedTicks:0,
+   patternFade:{active:false},clipLaunchPending:false,performanceVisible:false,browserPreview:null});
+  showScope();
+  assert.deepEqual(footerLabels(),['P','R','E','Y']);
+  assert.equal(screenPixel(18,57),1);
+  assert.equal(screenPixel(19,57),0);
+  for(const x of [31,63,94])assert.equal(screenPixel(x,56),1);
+  Object.assign(state,{splitEnabled:true,splitFocus:1});
+  p.split_mode.value=1;scope.mode=1;
+  showScope();assert(!footerLabels().includes('Y'),'ignore a snapshot from the unfocused part');
+  scope.bore[1]=1;showScope();assert.deepEqual(footerLabels(),['P','R','E','Y']);
+  scope.bore[0]++;showScope();assert(!footerLabels().includes('Y'),'ignore a snapshot from the previous clip');
+ }finally{
+  Object.assign(state,savedState);p.split_mode.value=oldMode;table.model.bore=null;
+  if(oldScope===undefined)delete params.table_scope;else params.table_scope=oldScope;
+ }
+ console.log('BORE UI: engine controls and binding, four gesture meters, part and clip isolation PASS');
+}
+
 
 const {testPageActionsUi}=await import("./test_page_actions_ui.mjs");
 testPageActionsUi({params,blockingWrites,drawWrites});
@@ -5394,6 +5499,18 @@ if(process.env.S3G_THRU_LFO_SCOPE_FIXTURE){
   assert(paramWrites.slice(writes).some(([key])=>key==='midi_view'),'Read-only subscription is queued');assert(!blockingWrites.slice(blocks).some(([key])=>key==='midi_view'),'Page binding must not block the cursor');
   assert(!paramWrites.slice(writes).some(([key])=>['tempo_bpm','tempo_swing','warp_enabled','seq_rate','clip_playing'].includes(key)),'Inspecting Timing cannot write clock parameters');
 
+  Object.assign(globalThis.__testSequence.model,{active:true,held:false,pad:-1});
+  s.splitEnabled=true;s.quadMode=true;s.splitFocus=1;P.split_mode.value=6;
+  snapshot.cycleBeats=3.25;snapshot.values[1]=6;apply();
+  s.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.warpOverview);
+  const from=drawWrites.length;frame();
+  assert(drawWrites.slice(from).some(row=>row[0]==='print'&&String(row[3]).includes('LANE A  3.25 BEATS')));
+  s.settingsPage=globalThis.__testSplit.pages().findIndex(p=>p.title==='TIMING');
+  globalThis.__testResetEncoders();const offset=paramWrites.length;
+  globalThis.onMidiMessageInternal([0xb0,78,3]);
+  assert.equal(P.warp_cycle.value,7);
+  assert(paramWrites.slice(offset).some(([key,value])=>key==='warp_cycle'&&+value===7));
+
   console.log('OLED Warps: native/remote/local settings, full-height aggregate pixels, malformed/stale clip rejection, disabled straight reference and bounded stopped-mode polling PASS');
  }finally{Date.now=realNow;globalThis.host_module_get_param=get;Object.assign(s,saved);Object.assign(globalThis.__testSequence.model,savedSeq);Object.assign(globalThis.__testLayers.model,savedLayers);Object.assign(polling,savedPolling);P.tempo_swing.value=savedSwing;w.keys.forEach((key,i)=>P[key].value=values[i]);}
 }
@@ -5446,8 +5563,8 @@ if(process.env.S3G_THRU_LFO_SCOPE_FIXTURE){
   assert.equal(cache.builds,builds,'Idle TIMING must never rebuild the full menu');assert.equal(drawWrites.length,writes,'Idle TIMING does not repaint');
   const topology=globalThis.__testSplit.pages();P.tempo_bpm.value+=1;P.warp_enabled.value=1;assert.strictEqual(globalThis.__testSplit.pages(),topology,'BPM/master Warp do not alter menu shape');
   P.warp_enabled.value=0;assert.strictEqual(globalThis.__testSplit.pages(),topology,'Warp Off keeps cached menu without stale timing edits');
-  const prefixes=['motion_','grain_','waveset_','cut_','sample_','slice_','deck_','weave_','prism_','morph_','texture_','formant_','stochastic_','pulsar_','table_','scanned_','fm_','noise_','reson_','partials_','lowform_'];
-  for(let mode=0;mode<7;mode++)for(let algorithm=0;algorithm<22;algorithm++){
+  const prefixes=['motion_','grain_','waveset_','cut_','sample_','slice_','deck_','weave_','prism_','morph_','texture_','formant_','stochastic_','pulsar_','table_','scanned_','fm_','noise_','reson_','partials_','lowform_','bore_'];
+  for(let mode=0;mode<7;mode++)for(let algorithm=0;algorithm<23;algorithm++){
    Object.assign(s,{algorithm,splitEnabled:[1,2,3,4,6].includes(mode),quadMode:mode===3||mode===6,sharedDual:mode===2,bankMode:mode===4,splitFocus:mode===4?1:0});
    seq.active=mode===6;layers.active=mode===5;check();
    if(mode===6)for(const key of Object.keys(P).filter(k=>k.startsWith(prefixes[algorithm]||'unused_'))){
@@ -5466,7 +5583,7 @@ if(process.env.S3G_THRU_LFO_SCOPE_FIXTURE){
    const old=P[key].value;P[key].value=P[key].max;check();P[key].value=old;check();
   }
   lfo.data={selected:3,values:[[1]]};check();s.splitFocus=2;check();s.activeClip=1;check();
-  console.log('Menu workload: 500 unchanged Timing frames without builds/repaints; '+checks+' cached/uncached parity checks across 7 modes, 22 engines, conditional controls, held locks, bands and LFO availability PASS');
+  console.log('Menu workload: 500 unchanged Timing frames without builds/repaints; '+checks+' cached/uncached parity checks across 7 modes, 23 engines, conditional controls, held locks, bands and LFO availability PASS');
  }finally{Object.assign(s,saved);Object.assign(seq,savedSeq);Object.assign(sound,savedSound);Object.assign(layers,savedLayers);Object.assign(lfo,savedLfo);test.noise.group=groups[0];test.partials.group=groups[1];for(const[k,v]of Object.entries(values))P[k].value=v;test.init();}
 }
 

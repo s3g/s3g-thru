@@ -104,6 +104,25 @@
             voice.midiValue[field]+=(voice.midiTarget[field]-voice.midiValue[field])*slew;
             if(std::abs(voice.midiValue[field]-voice.midiTarget[field])<1e-6f)voice.midiValue[field]=voice.midiTarget[field];
         }
+        if(voice.windValue!=voice.windTarget){
+            const float seconds=voice.windTarget[windSmooth]*.1f;
+            const float slew=seconds>0?1-std::exp(-float(frames)/(sampleRate*seconds)):1.f;
+            for(int field=0;field<windSmooth;++field){
+                auto& current=voice.windValue[field];
+                current+=(voice.windTarget[field]-current)*slew;
+                if(std::abs(current-voice.windTarget[field])<1e-6f)current=voice.windTarget[field];
+            }
+            voice.windValue[windSmooth]=voice.windTarget[windSmooth];
+        }
+        if(voice.boreValue!=voice.boreTarget){
+            const float seconds=std::max(.006f,voice.windTarget[windSmooth]*.1f);
+            const float slew=1-std::exp(-float(frames)/(sampleRate*seconds));
+            for(int field=0;field<s3g_thru_bore::gestureFields;++field){
+                auto& current=voice.boreValue[field];
+                current+=(voice.boreTarget[field]-current)*slew;
+                if(std::abs(current-voice.boreTarget[field])<1e-6f)current=voice.boreTarget[field];
+            }
+        }
         const auto owner=settingsForPart(voice.part);const float depth=owner.engines.pressureDepth;
         const bool character=owner.pressure==3||(!isQuad()&&owner.pressure==4);
         const float target=character?clampValue(voice.pressureTarget*depth,0.0f,1.0f):0;
@@ -133,9 +152,22 @@
             default:break;
         }
     }
+    static void applyWindSynthColor(Engine::Controls& controls,float amount){
+        if(amount<=0)return;
+        if(controls.algorithm==Engine::PlaybackAlgorithm::fm){
+            using namespace s3g_thru_fm;
+            for(auto& patch:controls.fm.patches){
+                set(patch,index1,patch.v[index1]+amount*3);
+                set(patch,index2,patch.v[index2]+amount*1.5f);
+            }
+        }else if(controls.algorithm==Engine::PlaybackAlgorithm::partials){
+            using namespace s3g_thru_partials;
+            for(auto& patch:controls.partials.patches)set(patch,tilt,patch.v[tilt]+amount*12);
+        }
+    }
     float voiceToneAmount(const PlaybackVoice& voice) const {
         const int algorithm=voice.assignedAlgorithm>=0?voice.assignedAlgorithm:static_cast<int>((voice.clipOwned?splitEnabled?splitClipControls[voice.part]:clipControls:liveControlsForPart(voice.part)).algorithm);
-        return algorithm==2||algorithm==7||algorithm==9||algorithm==10||algorithm==11||algorithm==12||algorithm==13||algorithm==14?0:std::max(voice.pressureState,voice.midiValue[2]);
+        return algorithm==2||algorithm==7||algorithm==9||algorithm==10||algorithm==11||algorithm==12||algorithm==13||algorithm==14?0:std::max({voice.pressureState,voice.midiValue[2],algorithm==17||algorithm==20||algorithm==int(Engine::PlaybackAlgorithm::bore)?0.f:voice.windValue[windCharacter]});
     }
     bool setVoiceEngineParam(const char* key,const char* value) {
         auto& cfg=voiceEngineSettings;const int slot=engineSlotKey(key);

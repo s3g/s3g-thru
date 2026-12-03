@@ -307,10 +307,63 @@
           ]
         },
         {
+          "title": "BORE",
+          "lines": [
+            "Select BORE in ALG.",
+            "Track selects patch.",
+            "Pads need no sample.",
+            "",
+            "For WARBL set Legato",
+            "and turn WIND on.",
+            "CC 2 is breath.",
+            "CC 16 is roll.",
+            "CC 17 is elevation.",
+            "CC 18 adds air color.",
+            "CC 19 closes bell.",
+            "Use the note channel.",
+            "",
+            "BORE EXCITER: JET.",
+            "SPEC mixes spectrum.",
+            "FRZ holds the tone.",
+            "BEND: breath pitch.",
+            "TRAK 0 holds pitch.",
+            "DRFT moves partials.",
+            "HAZE adds frozen air.",
+            "MORF blends by yaw.",
+            "OCT shifts octaves.",
+            "0% reed, 100% jet."
+          ]
+        },
+        {
+          "title": "Wind Input",
+          "lines": [
+            "Capture + Menu: MIDI.",
+            "After MIDI NOTES.",
+            "Set WIND to ON.",
+            "",
+            "WARBL: USB, CC 2 on",
+            "the note channel.",
+            "Match MIDI bend.",
+            "",
+            "AMP sets breath gain.",
+            "CRV shapes response.",
+            "SMTH smooths CC 2.",
+            "COLR selects Stack",
+            "or Character.",
+            "DPTH sets its range.",
+            "",
+            "Layers and Bank: A.",
+            "Sequence and Material",
+            "show NO WIND.",
+            "You can still edit.",
+            "Clips keep breath."
+          ]
+        },
+        {
           "title": "MIDI notes",
           "lines": [
             "Capture + Menu: MIDI.",
-            "Open MIDI Notes 2/3.",
+            "Open MIDI Notes.",
             "",
             "ROUT Parts: channels",
             "1 A, 2 B, 3 C, 4 D.",
@@ -3081,7 +3134,7 @@
         {
           "title": "Engine targets",
           "lines": [
-            "All 22 engines offer",
+            "All 23 engines offer",
             "LFO targets. Filters",
             "also save synth",
             "routes.",
@@ -3511,6 +3564,9 @@
             "WARP 1-4: passes.",
             "Enable WARP on TIMING.",
             "CYCL: 1 to 32 beats.",
+            "Sequence: LN A to D",
+            "sets one shared warp",
+            "length from that lane",
             "Clip-owned settings.",
             "Existing clips: OFF.",
             "New launch resets;",

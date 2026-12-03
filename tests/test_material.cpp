@@ -825,7 +825,7 @@ int main()
         std::ifstream file(path, std::ios::binary);
         bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     }
-    assert(bytes.size()>12 && bytes[8]==73);
+    assert(bytes.size()>12 && bytes[8]==kClipBankVersion);
     bytes.resize(bytes.size()-4);
     const auto writeLegacy = [](const std::filesystem::path& path, const auto& bytes) {
         std::FILE* file=std::fopen(path.c_str(),"wb");

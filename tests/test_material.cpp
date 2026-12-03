@@ -834,6 +834,8 @@ int main()
         for(const auto byte:bytes){checksum^=byte;checksum*=16777619u;}
         assert(writeU32(file,checksum) && std::fclose(file)==0);
     };
+    // Peel off newer extensions before reading the Material program footer.
+    stripBorePrograms(bytes);
     // Older program layouts omit the mapping fields and, in v71, pan.
     const auto u32 = [&](std::size_t at) {
         assert(at+4<=bytes.size());
@@ -842,7 +844,10 @@ int main()
         return value;
     };
     const auto footer=bytes.size()-4;
-    const auto extension=footer-u32(footer);
+    const auto size=u32(footer);
+    assert(size>=4&&size<=footer-12);
+    const auto extension=footer-size;
+    assert(u32(extension)==ThruInstance::materialProgramMagic);
     for (const unsigned version : {71u,72u}) {
         auto prior=std::vector<unsigned char>(bytes.begin(),bytes.begin()+extension+4);
         auto position=extension+4;

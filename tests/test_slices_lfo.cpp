@@ -65,6 +65,17 @@ int main(){
  // Route and recipe survive the existing JSON/binary state without ID reordering.
  setParam(t.get(),"lfo1_dest","301");setParam(t.get(),"lfo1_depth","1");setParam(t.get(),"lfo1_offset","1");assert(t->savePersistentState());auto restored=std::make_unique<ThruInstance>();assert(restored->prepare(path));restored->stopBackgroundWork();assert(restored->controlLfoPool[0].v[0]==301&&restored->controlLfoPool[0].offset==1);
  t->setPerformanceMode(0);assert(!t->controlLfoDestinationAvailable(cfg,301));assert(t->controlLfoValueForKey(4,"seq_slice",2)==2);
+ // The expanded MIDI ranges expose BORE's engine filter and Drive.
+ setParam(t.get(),"algorithm","Bore");
+ const int bore=int(Engine::PlaybackAlgorithm::bore);
+ const auto* filter=midiParameterForKey("lfo1_engine");
+ assert(filter&&filter->maximum==int(Engine::kPlaybackAlgorithmCount)-1);
+ const int drive=t->controlLfoDestinationForKey("bore_drive");
+ assert(drive>388);
+ applyNrpn(*t,16,filter->id,s3g_thru_midi::encode(*filter,bore,filter->maximum),MOVE_MIDI_SOURCE_EXTERNAL);
+ applyNrpn(*t,16,midi->id,s3g_thru_midi::encode(*midi,drive,midi->maximum),MOVE_MIDI_SOURCE_EXTERNAL);
+ assert(t->controlLfoPool[0].engine==bore);
+ assert(t->controlLfoPool[0].v[destination]==drive&&t->controlLfoDestinationAvailable(t->controlLfoPool[0],drive));
  t.reset();restored.reset();std::filesystem::remove_all(path);
  std::cout<<"Slices LFO: real marker counts, four lanes, independent Burst hits, lock retention, missing IDs, NOTE/VEL/TIME/STEP, scale, readouts and restart: PASS\n";
 }

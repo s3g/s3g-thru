@@ -21,6 +21,15 @@ for(const id of registry.reserved_ids || []) {
     assert(Number.isInteger(id) && id >= 0 && id < 16383 && !ids.has(id), 'Reserved MIDI ID reused: '+id);
 }
 const parameters = [...registry.parameters].sort((a, b) => a.id - b.id);
+const lfoDestinations = JSON.parse(fs.readFileSync(path.join(root, 'controllers/midi/lfo-destinations.json')));
+const lastLfoEngine = Math.max(...lfoDestinations.flatMap(destination => destination.engines));
+for (let slot = 1; slot <= 8; ++slot) {
+    for (const [field, max] of [['dest', lfoDestinations.length - 1], ['engine', lastLfoEngine]]) {
+        const key = `lfo${slot}_${field}`;
+        assert.equal(parameters.find(parameter => parameter.key === key)?.max, max,
+            `MIDI range for ${key} must match the LFO destination catalog`);
+    }
+}
 const startupFeedback = registry.startup_feedback.map(({part, key}) => {
     const p = parameters.find(p => p.key === key);
     assert(p && !p.action && Number.isInteger(part), 'Invalid startup feedback: '+key);

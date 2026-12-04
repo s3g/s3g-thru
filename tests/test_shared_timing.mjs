@@ -19,7 +19,9 @@ for(const mode of ['single','split','shared-dual','quad','bank','layers','sequen
  const locked=describeMovePages(c,0,123,{midi_sync_source:1,midi_sync_transport:1});assert.equal(locked.find(p=>p.title==='TIMING').cells[3].key,'midi_sync_transport');
  if(mode==='sequence')assert.equal(pages.find(p=>p.title==='SEQ LANE').keys[6],null);
 }
-for(const p of PANEL_PARAMETERS.filter(p=>/^lfo[1-8]_dest$/.test(p.key)))assert.equal(p.max,388);
+const lfoCatalog=JSON.parse(fs.readFileSync(new URL('../controllers/midi/lfo-destinations.json',import.meta.url),'utf8'));
+assert.equal(lfoCatalog[388].key,'tempo_bpm');
+for(const p of PANEL_PARAMETERS.filter(p=>/^lfo[1-8]_dest$/.test(p.key)))assert.equal(p.max,lfoCatalog.length-1);
 assert.equal(pointPayload(curve,0,7)[2],27);
 console.log('Shared Timing browser: native curve import, strict validation, global labels/bounds, all seven live layouts, unique controls, reserved cells and MIDI destination reachability: PASS');
 

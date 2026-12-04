@@ -14,6 +14,8 @@ static void inject(ThruInstance& t,int slot,int part,int dest,float amount,int f
 static const PlaybackVoice& newest(const ThruInstance& t){const PlaybackVoice* p=nullptr;for(const auto& v:t.voices)if(v.active&&(!p||v.age>p->age))p=&v;assert(p);return *p;}
 static auto hit(const PlaybackVoice& v){return std::make_tuple(v.note,v.velocity,v.sequence.frames);}
 static float valueOf(const Engine::Controls& c,int field){
+ if(field>=s3g_thru_bore::controlOffset)
+  return c.bore.patches[0].v[field-s3g_thru_bore::controlOffset];
  if(field>=704)return c.lowform.patches[0].v[field-704];
  if(field>=576)return c.partials.patches[0].v[field-576];
  if(field>=544)return c.reson.patches[0].v[field-544];
@@ -26,7 +28,7 @@ static void testEngineValidation(){
  for(int e=-1;e<engineCount;++e){Config c;c.engine=e;assert(valid(c));c.poolRoutes[0].id={0,e,306};assert(valid(c));
   auto* f=std::tmpfile();assert(f&&ThruInstance::writePoolConfig(f,c));std::rewind(f);Config copy;assert(ThruInstance::readPoolConfig(f,copy));assert(copy.engine==e&&copy.poolRoutes[0].id.engine==e);std::fclose(f);}
  Config c;c.engine=engineCount;assert(!valid(c));c.engine=-1;c.poolRoutes[0].id.engine=engineCount;assert(!valid(c));c.poolRoutes[0].id.engine=-2;assert(!valid(c));
- std::cout<<"LFO filters: all 22 engines and ANY survive binary validation; malformed filters refused: PASS\n";
+ std::cout<<"LFO filters: all "<<engineCount<<" engines and ANY survive binary validation; malformed filters refused: PASS\n";
 }
 static void testSequence(ThruInstance& t){
  t.setPerformanceMode(6);t.selectSplitPart(0,false);auto& lane=t.sequenceLive.tracks[0];lane.timeMode=true;lane.timeMs=500;lane.velocity=100;lane.scaleEntry=false;setCount(lane.trigs[0],2);
@@ -47,7 +49,7 @@ static void testSequence(ThruInstance& t){
   assert(!t.controlLfoDestinationAvailable(c,304)&&t.controlLfoDestinationAvailable(c,305));lane.timeMode=true;
  }
  t.setPerformanceMode(0);Config c;for(int f=0;f<5;++f)assert(!t.controlLfoDestinationAvailable(c,301+f));
- std::cout<<"Sequence LFOs: all 22 engines, source-free notes, TIME/STEP, independent Burst locks, held voices and filters: PASS\n";
+ std::cout<<"Sequence LFOs: all "<<engineCount<<" engines, source-free notes, TIME/STEP, independent Burst locks, held voices and filters: PASS\n";
 }
 static void testDestinations(ThruInstance& t){
  t.setPerformanceMode(0);t.controlLfoRuntime={};auto c=t.controls;c.glitchMode=Engine::GlitchMode::scatter;c.textureMode=1;c.motionSound=Engine::MotionSound::freeze;
@@ -66,7 +68,7 @@ static void testDestinations(ThruInstance& t){
  t.controls.algorithm=Engine::PlaybackAlgorithm::texture;t.controls.textureMode=0;assert(!t.controlLfoDestinationAvailable(cfg,destId("texture_group")));
  t.controls.algorithm=Engine::PlaybackAlgorithm::noise;for(auto& p:t.controls.noise.patches)p.v[s3g_thru_noise::count]=4;assert(!t.controlLfoDestinationAvailable(cfg,destId("noise_band_5")));
  t.controls.algorithm=Engine::PlaybackAlgorithm::partials;for(auto& p:t.controls.partials.patches){p.v[s3g_thru_partials::type]=2;p.v[s3g_thru_partials::count]=8;}assert(!t.controlLfoDestinationAvailable(cfg,destId("partials_band_9")));
- std::cout<<"Curated targets: 82 real controls, active variants/bands, bounded values and harmonic-grid preservation: PASS\n";
+ std::cout<<"Curated targets: real controls, active variants/bands, bounded values and harmonic-grid preservation: PASS\n";
 }
 static void testScannedOnset(){
  namespace s=s3g_thru_scanned;s::Config p;p.v[s::art]=1;p.v[s::impact]=60;s::Instrument a,b;a.prepare();b.prepare();std::array<s::Config,4> patches{};patches.fill(p);

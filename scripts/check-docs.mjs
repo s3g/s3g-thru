@@ -73,6 +73,10 @@ for (const file of htmlFiles) {
     if (!/^<nav\b[^>]*aria-label="Page navigation"/.test(navs[0][0])) {
         throw new Error(`Inconsistent Previous/Next navigation label in ${path.basename(file)}`);
     }
+    const footerEnd = navs[0].index + navs[0][0].length;
+    if (!/^\s*<\/main>/.test(source.slice(footerEnd))) {
+        throw new Error(`Previous/Next footer must follow the last chapter content in ${path.basename(file)}`);
+    }
     const links = [...navs[0][1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((match) => {
         const attrs = Object.fromEntries([...match[1].matchAll(/([\w-]+)="([^"]*)"/g)]
             .map((attribute) => [attribute[1], attribute[2]]));

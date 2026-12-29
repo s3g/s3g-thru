@@ -307,7 +307,7 @@
         // opening a project from another user or controller setup.
         std::array<char,kStateTextSize> current{};std::array<char,kPersistencePathSize> currentState{};
         if(!persistencePath("thru-state.json",currentState.data(),currentState.size())||!readStateTextFromPath(currentState.data(),current))return false;
-        for(const char* key:{"midi_control_mode","midi_cc_channel","midi_cc_base","midi_takeover","midi_control_part","midi_note_route","midi_note_channel","midi_bend_range","midi_mod_target","midi_velocity_depth","midi_sync_source","midi_sync_transport"}) {
+        for(const char* key:{"midi_control_mode","midi_cc_channel","midi_cc_base","midi_takeover","midi_control_part","midi_note_route","midi_note_channel","midi_bend_range","midi_mod_target","midi_velocity_depth","midi_sync_source","midi_sync_transport","seq_clock_out"}) {
             float value=0;if(jsonNumber(current.data(),key,value)&&!projectJsonNumber(snapshot->json,key,value))return false;
         }
         // The extracted primary becomes the first recovery backup when the

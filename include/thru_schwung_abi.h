@@ -25,6 +25,7 @@ typedef struct host_api_v1 {
     int audio_out_offset;
     int audio_in_offset;
     void (*log)(const char *message);
+    int (*midi_send_internal)(const uint8_t *packet, int length);
 } host_api_v1_t;
 
 typedef struct plugin_api_v2 {

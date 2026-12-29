@@ -79,6 +79,7 @@ bool handleComposerEdit(ThruInstance& t,const char* key,const char* value){
     if(!materialPan&&!s3g_thru_pack::soundParameter(*parameter)&&!ThruInstance::composerPanelSetting(parameter->key)
         &&std::strcmp(parameter->key,"seq_length")&&std::strcmp(parameter->key,"seq_rate")&&std::strcmp(parameter->key,"seq_rotation")
         &&std::strcmp(parameter->key,"seq_active")&&std::strcmp(parameter->key,"seq_velocity")&&std::strcmp(parameter->key,"seq_gate")
+        &&std::strcmp(parameter->key,"seq_clock_out")&&std::strcmp(parameter->key,"seq_algorithm")&&std::strcmp(parameter->key,"seq_midi_channel")
         &&std::strcmp(parameter->key,"seq_scale")&&std::strcmp(parameter->key,"seq_duration_mode")&&std::strcmp(parameter->key,"seq_time_ms")
         &&std::strcmp(parameter->key,"seq_direction")&&std::strcmp(parameter->key,"seq_path")&&std::strcmp(parameter->key,"seq_type")
         &&std::strcmp(parameter->key,"seq_clip_beats")&&std::strncmp(parameter->key,"seq_recipe_",11)){finish(false);return true;}

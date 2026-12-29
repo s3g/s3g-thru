@@ -1,10 +1,15 @@
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {oledTextWidth} from './oled-font.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outputDirectory = path.join(repoRoot, 'docs', 'assets', 'screens');
 const checkOnly = process.argv.includes('--check');
+const auditLayout=process.argv.includes('--audit-layout');
+if(auditLayout)globalThis.text_width=oledTextWidth;
+let audited=0;
 let frame = [];
 
 globalThis.__moveConstants = {
@@ -254,6 +259,7 @@ globalThis.host_module_set_param_blocking = (key, value) => {
     }
 };
 globalThis.host_exit_module = () => {};
+globalThis.host_suspend_overtake = () => {};
 globalThis.clear_screen = () => { frame = []; };
 globalThis.print = (x, y, value, color) => {
     frame.push({ type: 'text', x, y, value: String(value), color });
@@ -342,6 +348,28 @@ function capture(filename, title, expectedHeading = '') {
             throw new Error(`Expected ${expectedHeading} while rendering `
                 + `${filename}, found ${heading || 'no page heading'}`);
         }
+    }
+    if(auditLayout){
+        // The framebuffer can erase old text or repaint it at the same spot.
+        // Check the visible runs, including text printed in reverse video.
+        let runs=[];
+        for(const op of frame){
+            if(op.type==='rect'){
+                runs=runs.filter(r=>!(op.x<=r.left&&op.x+op.width>=r.right&&op.y<=r.y&&op.y+op.height>=r.y+7));
+                continue;
+            }
+            if(!op.value.trim())continue;
+            const run={left:op.x+oledTextWidth(op.value.match(/^ */)[0]),right:op.x+oledTextWidth(op.value.trimEnd())-1,y:op.y,text:op.value};
+            assert(run.left>=0&&run.right<=128&&run.y>=0&&run.y+7<=64,filename+' off screen: '+JSON.stringify(run));
+            for(const r of runs){
+                if(r.left===run.left&&r.y===run.y&&r.text===run.text)continue;
+                assert(run.right<=r.left||r.right<=run.left||run.y+7<=r.y||r.y+7<=run.y,
+                    filename+' overlapping text: '+r.text+' / '+run.text);
+            }
+            runs.push(run);
+        }
+        audited++;
+        return;
     }
     const target = path.join(outputDirectory, filename);
     const contents = svgFor(title);
@@ -440,7 +468,7 @@ cc(52);cc(50);cc(50,0);cc(52,0);tick();
 capture('pages.svg','Scrolling Pages hub with working banks and position counter');
 const hubDoc=globalThis.__docSplit;hubDoc.state.pageSelection=8;hubDoc.redraw();capture('pages-projects.svg','Pages hub with Projects selected at 9 of 9','PAGES');
 cc(51);tick();
-cc(51);tick();capture('exit-confirm.svg','Exit confirmation with Keep Playing selected','EXIT s3g Thru?');cc(51);tick();
+cc(51);tick();capture('exit-confirm.svg','Thru session menu with Keep Playing, Suspend Thru and Exit to Schwung','LEAVE s3g Thru?');cc(51);tick();
 params.save_status='2';tick(3);capture('save-pending.svg','Waveform with saving status');
 params.save_status='3';tick(3);capture('save-complete.svg','Waveform with saved confirmation');
 params.save_status='0';tick(3);
@@ -933,6 +961,19 @@ Object.assign(params,{split_mode:'6',split_focus:'1',layers_view:'{}',seq_state:
 globalThis.init();tick(82);const seqDoc=globalThis.__docSplit;globalThis.__docSequence.read();
 Object.assign(seqDoc.state,{view:'main',recording:true,mask:15,messageTicks:0,actionMessageTicks:0});
 seqDoc.redraw();capture('sequence-overview.svg','Sequence overview with independent lane clocks and fixed recording destination',seqDoc.tag()+' E2 REC1');
+{
+    const midi=seqDoc.params.seq_midi_channel,engine=seqDoc.params.seq_algorithm,data=globalThis.__docSequence.model.data;
+    const before=[midi.value,engine.value,data.midiSent];
+    midi.value=16;engine.value=engine.max;
+    data.midiSent=((1+4*128+60)<<13)|(1+6*128+72);
+    seqDoc.redraw();
+    capture('sequence-midi-output.svg','Schwung channel 16 and the pitches sent by steps 05 and 07',seqDoc.tag()+' E2 REC1');
+    seqDoc.state.view='settings';seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title==='ENGINE');
+    seqDoc.redraw();
+    capture('sequence-midi-engine.svg','Sequence Engine showing MIDI output, channel and clock in separate cells');
+    [midi.value,engine.value,data.midiSent]=before;
+    seqDoc.state.view='main';
+}
 seqExample.held=6;params.seq_state=JSON.stringify(seqExample);globalThis.__docSequence.read();seqDoc.state.view='settings';seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title==='TRIG');seqDoc.redraw();capture('sequence-trig.svg','Trig source position, pitch and timing controls','L2 T07 TRIG');
 seqExample.step_ms=83.3333;params.seq_state=JSON.stringify(seqExample);globalThis.__docSequence.read();
 seqDoc.state.settingsPage=seqDoc.pages().findIndex(p=>p.title==='SEQ AMP');seqDoc.redraw();capture('sequence-amp.svg','Sequence envelope with applied attack, decay and release inside DUR','B SEQ AMP T07');
@@ -1258,3 +1299,5 @@ capture('material-map.svg','Material Map showing Level sorting and Nearest fill 
 
 if (checkOnly && mismatches !== 0) process.exit(1);
 if (checkOnly) console.log('s3g Thru documentation screens: current');
+
+if(auditLayout)console.log('OLED text extents and collisions: PASS ('+audited+' screen captures)');

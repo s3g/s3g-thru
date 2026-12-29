@@ -12,15 +12,19 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         'manifest.json', 'thru-state.json', 'thru-clips.bin', 'assets/a000000.wav'}
     manifest = json.loads(archive.read('manifest.json'))
     assert manifest == {'format': 's3g-thru-project', 'version': 1,
-                        'clip_format': 79, 'assets': 1}
+                        'clip_format': 80, 'assets': 1}
     state = json.loads(archive.read('thru-state.json'))
     clips = archive.read('thru-clips.bin')
     version, generation = struct.unpack_from('<IQ', clips, 8)
-    assert version == 79 and generation == state['generation']
+    assert version == 80 and generation == state['generation']
     checksum = 2166136261
     for value in clips[:-4]:
         checksum = ((checksum ^ value) * 16777619) & 0xffffffff
     assert checksum == struct.unpack('<I', clips[-4:])[0]
+    midi_at = len(clips) - 4 - (4 + 64 * 4)
+    assert clips[midi_at:midi_at+4] == b'SMD1'
+    assert all(channel <= 16 for channel in clips[midi_at+4:-4])
+    clips = clips[:midi_at] + clips[-4:]
     bore_size=4+64*5*4*22*4
     bore_at=len(clips)-4-bore_size
     assert clips[bore_at:bore_at+4]==b'BRE1'

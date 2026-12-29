@@ -264,7 +264,7 @@ inline void matchingUnit(const J &t, const std::string &unit,
 inline void track(const J &v, const std::string &where) {
   keys(v, where,
        {"length", "rate", "rotation", "direction", "path", "seed", "enabled",
-        "scaleEntry", "defaults", "trigs", "generator"});
+        "scaleEntry", "midiChannel", "defaults", "trigs", "generator"});
   number(field(v, "length", where), where + ".length", 1, 32, true);
   choice(field(v, "rate", where), where + ".rate", rates);
   optNumber(v, "rotation", where, 0, 0, 31, true);
@@ -273,6 +273,7 @@ inline void track(const J &v, const std::string &where) {
   optChoice(v, "path", where, 0, paths, 3);
   optBool(v, "enabled", where, true);
   optBool(v, "scaleEntry", where, false);
+  optNumber(v,"midiChannel",where,0,0,16,true);
   if (const auto *x = v.find("defaults")) {
     locks(*x, where + ".defaults");
     if (const auto *pitch = x->find("pitch"))

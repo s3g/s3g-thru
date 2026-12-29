@@ -15,14 +15,14 @@
     <text x="67" y="26.5" fill="#dce8e1">3 COPY</text>
     <text x="67" y="36.5" fill="#dce8e1">4 PASTE</text>
     <rect x="0" y="41" width="128" height="1" fill="#dce8e1"/>
-    <text x="2" y="49.5" fill="#dce8e1">BANK</text>
-    <text x="2" y="59.5" fill="#dce8e1">01</text>
-    <text x="34" y="49.5" fill="#dce8e1">SLOT</text>
-    <text x="34" y="59.5" fill="#dce8e1">02</text>
-    <text x="66" y="49.5" fill="#dce8e1">CUE</text>
-    <text x="66" y="59.5" fill="#dce8e1">HERE</text>
-    <text x="98" y="49.5" fill="#dce8e1">CNCL</text>
-    <text x="98" y="59.5" fill="#dce8e1">QUEU</text>
+    <text x="3" y="49.5" fill="#dce8e1">BANK</text>
+    <text x="3" y="59.5" fill="#dce8e1">01</text>
+    <text x="35" y="49.5" fill="#dce8e1">SLOT</text>
+    <text x="35" y="59.5" fill="#dce8e1">02</text>
+    <text x="67" y="49.5" fill="#dce8e1">CUE</text>
+    <text x="67" y="59.5" fill="#dce8e1">HERE</text>
+    <text x="99" y="49.5" fill="#dce8e1">CNCL</text>
+    <text x="99" y="59.5" fill="#dce8e1">QUEU</text>
   </g>
   <rect x="0.25" y="0.25" width="127.5" height="63.5" fill="none" stroke="#5b6661" stroke-width="0.5"/>
 </svg>

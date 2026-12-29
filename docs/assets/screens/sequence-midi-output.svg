@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="384" viewBox="0 0 128 64" role="img" aria-labelledby="title desc">
+  <title id="title">Schwung channel 16 and the pitches sent by steps 05 and 07</title>
+  <desc id="desc">Schwung channel 16 and the pitches sent by steps 05 and 07 shown as it appears on Ableton Move.</desc>
+  <rect width="128" height="64" fill="#050706"/>
+  <g shape-rendering="crispEdges" font-family="DejaVu Sans Mono, IBM Plex Mono, monospace" font-size="6" font-style="normal" font-weight="400" text-rendering="geometricPrecision">
+    <text x="1" y="5.5" fill="#dce8e1">A01 SEQ E2 REC1</text>
+    <text x="104" y="5.5" fill="#dce8e1">PLAY</text>
+    <rect x="0" y="8" width="128" height="1" fill="#dce8e1"/>
+    <text x="4" y="15.5" fill="#dce8e1">SCHWUNG MIDI  CH 16</text>
+    <text x="4" y="25.5" fill="#dce8e1">TX 05:C4 &gt; 07:C5</text>
+    <text x="2" y="34.5" fill="#dce8e1">1</text>
+    <rect x="2" y="40" width="27" height="1" fill="#dce8e1"/>
+    <rect x="15" y="39" width="2" height="3" fill="#dce8e1"/>
+    <text x="1" y="51.5" fill="#dce8e1">04/07</text>
+    <rect x="32" y="29" width="30" height="9" fill="#dce8e1"/>
+    <text x="34" y="34.5" fill="#050706">2</text>
+    <rect x="34" y="40" width="27" height="1" fill="#dce8e1"/>
+    <rect x="47" y="39" width="2" height="3" fill="#dce8e1"/>
+    <text x="33" y="51.5" fill="#dce8e1">07/13</text>
+    <text x="66" y="34.5" fill="#dce8e1">3</text>
+    <rect x="66" y="40" width="27" height="1" fill="#dce8e1"/>
+    <rect x="86" y="39" width="2" height="3" fill="#dce8e1"/>
+    <text x="65" y="51.5" fill="#dce8e1">09/11</text>
+    <text x="98" y="34.5" fill="#dce8e1">4</text>
+    <rect x="98" y="40" width="27" height="1" fill="#dce8e1"/>
+    <rect x="104" y="39" width="2" height="3" fill="#dce8e1"/>
+    <text x="97" y="51.5" fill="#dce8e1">03/09</text>
+    <text x="1" y="62.5" fill="#dce8e1">BPM 120  TIME 300ms</text>
+  </g>
+  <rect x="0.25" y="0.25" width="127.5" height="63.5" fill="none" stroke="#5b6661" stroke-width="0.5"/>
+</svg>

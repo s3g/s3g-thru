@@ -50,3 +50,19 @@ const engine=describeMovePages(display.document.clips[0],0,120,{__sampleMarkers:
 params.slice_region_mode=0;params.slice_regions=6;controls=describeMovePages(display.document.clips[0],0,120).find(p=>p.title==='SLICE SOURCE').cells;assert.equal(controls[1].key,'slice_regions');assert.equal(controls[1].value,6);assert(!controls[1].readOnly);
 display.document.clips[0].mode='single';display.patches=[2];display.sampleMarkers[2]={file:[{position:0},{position:.5}],fileEnd:1};params.slice_region_mode=2;assert.equal(activeSliceMap(display,0).count,2);
 console.log('Slice Source browser: actual counts, read-only source controls, full marked windows, terminal boundaries and selected lane ownership: PASS');
+
+// MIDI routing is a per-lane Sequence choice. A stored sample engine can be
+// restored by switching the lane back, with its parameters still intact.
+{
+ const doc=newComposition(), clip=doc.clips[0];
+ clip.sequence.tracks[0].midiChannel=3;
+ validateComposition(doc);
+ const pages=describeMovePages(clip,0);
+ const engine=pages.find(p=>p.title==='ENGINE');
+ assert.deepEqual(engine.keys.slice(0,3),['seq_algorithm','seq_midi_channel','seq_clock_out']);
+ assert(!pages.some(p=>p.title==='SEQ AMP'));
+ const other=describeMovePages(clip,1);
+ assert(other.some(p=>p.title==='SEQ AMP'));
+ clip.sequence.tracks[0].midiChannel=17;
+ assert.throws(()=>validateComposition(doc));
+}

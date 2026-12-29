@@ -34,6 +34,7 @@
         decltype(ThruInstance::midiBendRange) midiBendRange {};
         decltype(ThruInstance::midiModTarget) midiModTarget {};
         decltype(ThruInstance::midiVelocityDepth) midiVelocityDepth {};
+        int sequenceSendClock = 1;
         decltype(ThruInstance::midiSyncSource) midiSyncSource {};
         decltype(ThruInstance::midiSyncTransport) midiSyncTransport {};
         WindInputSettings windInput{};
@@ -95,6 +96,7 @@
             midiBendRange=source.midiBendRange;
             midiModTarget=source.midiModTarget;
             midiVelocityDepth=source.midiVelocityDepth;
+            sequenceSendClock=source.sequenceSendClock;
             midiSyncSource=source.midiSyncSource;
             midiSyncTransport=source.midiSyncTransport;
             windInput=source.windInput;
@@ -386,7 +388,7 @@
                 "\"launch_quantize\":%d,\"midi_control_mode\":%d,"
                 "\"midi_cc_channel\":%d,\"midi_cc_base\":%d,"
                 "\"midi_takeover\":%d,\"midi_control_part\":%d,"
-                "\"midi_note_route\":%d,\"midi_note_channel\":%d,\"midi_bend_range\":%.4f,\"midi_mod_target\":%d,\"midi_velocity_depth\":%.4f,\"midi_sync_source\":%d,\"midi_sync_transport\":%d,"
+                "\"midi_note_route\":%d,\"midi_note_channel\":%d,\"midi_bend_range\":%.4f,\"midi_mod_target\":%d,\"midi_velocity_depth\":%.4f,\"seq_clock_out\":%d,\"midi_sync_source\":%d,\"midi_sync_transport\":%d,"
                 "\"wind_enabled\":%.0f,\"wind_amp\":%.0f,\"wind_curve\":%.0f,\"wind_smooth\":%.0f,\"wind_color\":%.0f,\"wind_depth\":%.0f,"
                 "\"next_capture_id\":%llu,"
                 "\"generation\":%llu,\"complete\":1}",
@@ -497,7 +499,7 @@
                 static_cast<int>(launchQuantize),
                 midiControlMode, midiCcChannel, midiCcBase,
                 midiTakeover, midiControlPart,
-                midiNoteRoute,midiNoteChannel,midiBendRange,midiModTarget,midiVelocityDepth*100,midiSyncSource,midiSyncTransport,
+                midiNoteRoute,midiNoteChannel,midiBendRange,midiModTarget,midiVelocityDepth*100,sequenceSendClock,midiSyncSource,midiSyncTransport,
                 windInput.value[0],windInput.value[1],windInput.value[2],windInput.value[3],windInput.value[4],windInput.value[5],
                 static_cast<unsigned long long>(nextCaptureId),
                 static_cast<unsigned long long>(generation == kAnyPersistenceGeneration

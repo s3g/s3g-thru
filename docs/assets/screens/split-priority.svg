@@ -12,15 +12,15 @@
     <text x="35" y="18.5" fill="#dce8e1">DEPT</text>
     <text x="35" y="29.5" fill="#dce8e1">0dB</text>
     <text x="67" y="18.5" fill="#dce8e1">THR</text>
-    <text x="67" y="29.5" fill="#dce8e1">-24dB</text>
+    <text x="65" y="29.5" fill="#dce8e1">-24dB</text>
     <text x="99" y="18.5" fill="#dce8e1">ATK</text>
     <text x="99" y="29.5" fill="#dce8e1">12ms</text>
     <text x="3" y="44.5" fill="#dce8e1">HOLD</text>
     <text x="3" y="55.5" fill="#dce8e1">40ms</text>
     <text x="35" y="44.5" fill="#dce8e1">REL</text>
-    <text x="35" y="55.5" fill="#dce8e1">220ms</text>
+    <text x="33" y="55.5" fill="#dce8e1">220ms</text>
     <text x="67" y="44.5" fill="#dce8e1">HPF</text>
-    <text x="67" y="55.5" fill="#dce8e1">100Hz</text>
+    <text x="65" y="55.5" fill="#dce8e1">100Hz</text>
     <text x="99" y="44.5" fill="#dce8e1">KNEE</text>
     <text x="99" y="55.5" fill="#dce8e1">+6dB</text>
   </g>

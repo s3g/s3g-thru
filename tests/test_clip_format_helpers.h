@@ -1,5 +1,12 @@
 #pragma once
 inline void stripBorePrograms(std::vector<unsigned char>& bytes) {
+ if(bytes.size()>12 && bytes[8]==80) {
+  constexpr std::size_t size=4+64*4;
+  assert(bytes.size()>size+12);
+  const auto at=bytes.size()-size;
+  assert(std::memcmp(bytes.data()+at,"SMD1",4)==0);
+  bytes.resize(at);bytes[8]=79;
+ }
  if(bytes.size()>12&&(bytes[8]>=75&&bytes[8]<=79)) {
   const std::size_t boreSize=4+64*5*4*(bytes[8]==79?22:bytes[8]==78?21:bytes[8]==77?17:bytes[8]==76?9:8)*4;
   assert(bytes.size()>boreSize+12);

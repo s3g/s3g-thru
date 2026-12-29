@@ -255,4 +255,19 @@ function updateRemoteE16(data){
     remoteE16.setView(remoteButtons.pageJump?remotePageJumpView(data):view);
 }
 globalThis.onMidiMessageExternal=bytes=>{if(syncRemoteTransport())remoteE16.feed(bytes);};
-globalThis.onResume=function(){resetMidiSurface();};
+globalThis.onResume=function(){
+    uiPolling.lastFrame=-Infinity;
+    uiTiming.last=null;
+    uiTiming.step=-1;
+    state.iconPressed.clear();
+    clearDisplay();
+    lfoScopeUi.renderKey=lfoScopeUi.layoutKey='';
+    materialUi.rendered='';
+    if(state.exitConfirmation)delete state.exitConfirmation.painted;
+    resetMidiSurface();
+    state.ledSent.clear();
+    if(typeof moveInputFilter.invalidateLedCache==='function')moveInputFilter.invalidateLedCache();
+    readSequenceCursor();
+    rebuildLedQueue();
+    draw();
+};

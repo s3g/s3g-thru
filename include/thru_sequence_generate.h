@@ -55,7 +55,7 @@ inline bool sameStep(const Step& a,const Step& b) {
     return true;
 }
 inline bool sameLane(const Lane& a,const Lane& b) {
-    if(a.length!=b.length||a.rate!=b.rate||a.rotation!=b.rotation||a.direction!=b.direction||a.path!=b.path||a.directionSeed!=b.directionSeed||a.enabled!=b.enabled||a.scaleEntry!=b.scaleEntry||a.timeMode!=b.timeMode||a.velocity!=b.velocity||a.gate!=b.gate||a.timeMs!=b.timeMs)return false;
+    if(a.midiChannel!=b.midiChannel||a.length!=b.length||a.rate!=b.rate||a.rotation!=b.rotation||a.direction!=b.direction||a.path!=b.path||a.directionSeed!=b.directionSeed||a.enabled!=b.enabled||a.scaleEntry!=b.scaleEntry||a.timeMode!=b.timeMode||a.velocity!=b.velocity||a.gate!=b.gate||a.timeMs!=b.timeMs)return false;
     for(int i=0;i<steps;++i)if(!sameStep(a.trigs[i],b.trigs[i]))return false;
     return true;
 }

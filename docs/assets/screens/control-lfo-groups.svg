@@ -6,9 +6,10 @@
   <g shape-rendering="crispEdges" font-family="DejaVu Sans Mono, IBM Plex Mono, monospace" font-size="6" font-style="normal" font-weight="400" text-rendering="geometricPrecision">
     <text x="1" y="5.5" fill="#dce8e1">DEST A</text>
     <text x="110" y="5.5" fill="#dce8e1">3/9</text>
+    <rect x="0" y="8" width="128" height="1" fill="#dce8e1"/>
     <text x="3" y="18.5" fill="#dce8e1">Off</text>
     <text x="3" y="28.5" fill="#dce8e1">ENGINE</text>
-    <rect x="0" y="31" width="128" height="9" fill="#dce8e1"/>
+    <rect x="0" y="32" width="128" height="9" fill="#dce8e1"/>
     <text x="3" y="38.5" fill="#050706">GRAINS MAIN</text>
     <text x="3" y="48.5" fill="#dce8e1">GRAINS CLOUD</text>
     <text x="1" y="62.5" fill="#dce8e1">SELECT A PAGE</text>

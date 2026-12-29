@@ -12,7 +12,7 @@
     <text x="3" y="28.5" fill="#050706">KICK</text>
     <text x="3" y="38.5" fill="#dce8e1">SNARE</text>
     <text x="3" y="48.5" fill="#dce8e1">TOM</text>
-    <text x="1" y="62.5" fill="#dce8e1">CLICK LOAD BACK CANCEL</text>
+    <text x="1" y="62.5" fill="#dce8e1">CLICK LOAD BACK</text>
   </g>
   <rect x="0.25" y="0.25" width="127.5" height="63.5" fill="none" stroke="#5b6661" stroke-width="0.5"/>
 </svg>

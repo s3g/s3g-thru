@@ -103,7 +103,7 @@ constexpr int kDeleteControlChange = 119; // Move's X key; Menu is CC 50.
 constexpr int kPadColumns = 8;
 constexpr int kPadRowInterval = 5;
 constexpr int kPadBaseNote = 48;
-constexpr std::uint32_t kClipBankVersion = 79u;
+constexpr std::uint32_t kClipBankVersion = 80u;
 constexpr std::size_t kPersistencePathSize = 768u;
 // Numeric engine state plus all clip, chain and Bank labels plus the project title.
 constexpr std::size_t kStateTextSize = 196608u;
@@ -1685,6 +1685,9 @@ constexpr const char kChainParams[] = R"json([
 {"key":"seq_scale","name":"Sequence Scale","short_name":"ENTRY","type":"enum","min":0,"max":1,"default":0,"options":["Chromatic","Scale"]},
 {"key":"seq_step","name":"Sequence Step","short_name":"STEP","type":"int","min":1,"max":32,"default":1},
 {"key":"seq_child","name":"Sequence Child","short_name":"EVENT","type":"int","min":0,"max":8,"default":0},
+{"key":"seq_algorithm","name":"Sequence Engine","short_name":"ALG","type":"enum","options":["Motion","Lanes","Grains","Cutups","Sample","Slices","Glitch","Weave","Wavesets","Prism","Morph","Texture","Formant","Stochastic","Pulsar","Table","SCANNED","FM","Noise","Reson","Partials","Lowform","Bore","MIDI OUT"],"default":0},
+{"key":"seq_clock_out","name":"Schwung Clock Out","short_name":"CLK","type":"enum","options":["Off","On"],"default":1},
+{"key":"seq_midi_channel","name":"Schwung MIDI Channel","short_name":"CHAN","type":"int","min":0,"max":16,"default":0},
 {"key":"seq_slice","name":"Sequence Slice","short_name":"SLIC","type":"int","min":1,"max":128,"default":1},
 {"key":"seq_pos","name":"Sequence Pos","short_name":"POS","type":"float","min":0,"max":1,"default":0},
 {"key":"seq_note","name":"Sequence Note","short_name":"NOTE","type":"int","min":-48,"max":48,"default":0},
@@ -3105,6 +3108,18 @@ struct ThruInstance : PlaybackEffectsState {
     std::array<std::atomic<int>,4> sequenceRequestedRate{};
     std::array<bool,32> sequencePadConsumed{};
     std::array<bool,4> sequenceMuted{};
+    int sequenceSendClock = 1;
+    bool sequenceClockSending = false;
+    double sequenceMidiPulsePhase = 0;
+    struct SequenceMidiNote {
+        std::uint64_t endFrame = 0;
+        int channel = 0, pitch = 0;
+        bool audition = false;
+    };
+    std::array<std::array<SequenceMidiNote,2>,4> sequenceMidiNotes{};
+    // Two accepted note-ons per lane. A 13-bit event holds 1 + step * 128 + pitch.
+    // Publish the pair together so a UI poll sees consecutive sends.
+    std::array<std::atomic<std::uint32_t>,4> sequenceMidiHistory{};
     std::array<std::array<bool,s3g_thru_sequence::laneFields>,4> sequenceOverrides{};
     std::uint32_t sequencePads=0,sequenceRevision=0,sequenceOverflows=0;
     int sequenceUndoLane=-1,sequenceUndoStep=-1;
@@ -3356,6 +3371,8 @@ struct ThruInstance : PlaybackEffectsState {
     #include "thru_synth.inc"
 
     ~ThruInstance() {
+        releaseSequenceMidi();
+        stopSequenceMidiClock();
         stopSynth();
         finishBankCapture();stopPatternFades();stopBackgroundWork();stopSampleWorker();wavesetWorker.stop();spectralWorker.stop();
         if(bankPool){for(auto& voice:voices)releaseBankVoice(voice);releaseBankIndices(bankAssets);releaseBankIndices(preparedBankAssets);if(bankUndoAsset>=0)bankUnpin(*bankPool,bankUndoAsset);}
@@ -3558,7 +3575,7 @@ struct ThruInstance : PlaybackEffectsState {
         clipControls = controls;
         clipOutputGain = outputGain;
         for (auto& voice : voices) {
-            voice.part = static_cast<int>(&voice - voices.data()) / voicesPerPart();
+            voice.part = partForVoiceSlot(&voice - voices.data());
             if (!voice.engine.prepare(sampleRate,
                                       storage.get() + planeCapacityFrames * 0u,
                                       storage.get() + planeCapacityFrames * 1u,
@@ -5621,6 +5638,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     void allNotesOff()
     {
+        releaseSequenceMidi();
         materialTouches = {};
         materialClipPads = {};
         clearMidiKeyState();
@@ -7296,6 +7314,7 @@ struct ThruInstance : PlaybackEffectsState {
 
     void releaseClipVoices()
     {
+        releaseSequenceMidi();
         materialClipPads = {};
         for (auto& voice : voices) {
             if (!voice.clipOwned) continue;
@@ -7384,6 +7403,7 @@ struct ThruInstance : PlaybackEffectsState {
         }
         const int owner=splitEnabled ? (event.part?event.part-1:partForInput(event.sourcePad<32?event.sourcePad:-1)) : 0;
         if(owner<0||owner>=partCount())return;
+        if(sequenceMode() && sequenceLive.tracks[owner].midiChannel) return;
         if(bankMode && owner==1) {
             const int pad=event.sourcePad<32?event.sourcePad:-1,slot=pad>=0?localPad(pad):event.note-60;
             if(slot>=0&&slot<16){triggerControlLfos(owner);startBankVoice(slot,pad,event.velocity,true,static_cast<int>(noteIndex));
@@ -8380,6 +8400,7 @@ struct ThruInstance : PlaybackEffectsState {
         postPatternCommand(2,running?1:0);
         if(running&&!clipPlaying)resetControlLfos(true);
         if (!running) {
+            stopSequenceMidiClock();
             chainLaunchBank=chainLaunchSlot=-1;
             if (!clipPlaying && !clipLaunchPending) return;
             clipLaunchPending = false;
@@ -8742,7 +8763,7 @@ struct ThruInstance : PlaybackEffectsState {
             || sharedDual!=destinationClip.sharedDual || quadMode!=destinationClip.quadMode;
         std::size_t reboundVoice=0;
         if(!rebindOnRecall)for (auto& voice : voices) {
-            voice.part=splitEnabled?int(reboundVoice/voicesPerPart()):0;
+            voice.part=partForVoiceSlot(reboundVoice);
             ++reboundVoice;
             voice.engine.rebindStorage(
                 storage.get() + planeCapacityFrames * 0u,
@@ -9739,7 +9760,7 @@ struct ThruInstance : PlaybackEffectsState {
         std::size_t voiceIndex=0;
         for (auto& voice : voices) {
             releaseBankVoice(voice);voice.sequence={};voice.active=false;voice.held=false;
-            voice.part=splitEnabled?static_cast<int>(voiceIndex/voicesPerPart()):0;
+            voice.part=partForVoiceSlot(voiceIndex);
             ++voiceIndex;
             voice.engine.rebindStorage(
                 storage.get() + planeCapacityFrames * 0u,
@@ -10564,7 +10585,7 @@ struct ThruInstance : PlaybackEffectsState {
             }
         }
         ok = ok && writeSplitExtension(file,savedClips) && writeStackPaths(file,savedClips) && writeChainBanks(file,savedBanks,savedBank) && writeChainPlaybackState(file,snapshot?snapshot->chainPlayBank:chainPlayBank) && writeNewEngineParameters(file,savedClips) && writeVoiceEngineExtension(file,savedClips) && writeVoicePlayExtension(file,savedClips) && writeStochasticParameters(file,savedClips) && writePulsarParameters(file,savedClips) && writePriorityParameters(file,savedClips) && writeBankExtension(file,savedClips) && writeBankPadExtension(file,savedClips) && writeSliceExtension(file,savedClips) && writeLayersExtension(file,savedClips) && writeSequenceExtension(file,savedClips) && writeSequenceMixExtension(file,savedClips) && writeSequenceCycleExtension(file,savedClips) && writeSplitLanePreferences(file,savedClips) && writePulsarSeeds(file,savedClips) && writeSequenceTypes(file,savedClips) && writeSequenceDirections(file,savedClips) && writeSequenceShifts(file,savedClips) && writeSequencePaths(file,savedClips) && writeControlLfos(file,savedClips) && writePooledLfos(file,savedClips) && writeLfoAutoExtension(file,savedClips) && writeTableExtension(file,savedClips) && writeSequenceSoundLocks(file,savedClips) && writeScannedExtension(file,savedClips) && writeScannedHitExtension(file,savedClips) && writeScannedAmpExtension(file,savedClips) && writeFmExtension(file,savedClips) && writeFmExtraExtension(file,savedClips) && writeNoiseExtension(file,savedClips) && writeResonExtension(file,savedClips) && writePartialsExtension(file,savedClips) && writeLowformExtension(file,savedClips) && writeResonDensityExtension(file,savedClips);
-        if(ok)ok=writeTouchExtension(file,savedClips)&&writeSourcePrograms(file,savedClips)&&writeEventRegionParameters(file,savedClips)&&writeTimingWarps(file,savedClips)&&writeMaterialModes(file,savedClips)&&writeMaterialSettings(file,savedClips)&&writeMaterialPrograms(file,savedClips)&&writeBorePrograms(file,savedClips);
+        if(ok)ok=writeTouchExtension(file,savedClips)&&writeSourcePrograms(file,savedClips)&&writeEventRegionParameters(file,savedClips)&&writeTimingWarps(file,savedClips)&&writeMaterialModes(file,savedClips)&&writeMaterialSettings(file,savedClips)&&writeMaterialPrograms(file,savedClips)&&writeBorePrograms(file,savedClips)&&writeSequenceMidi(file,savedClips);
         const bool closed = std::fclose(file) == 0;
         ok = ok && closed && appendFileChecksum(temporary.data());
         if (!ok || (!stageOnly && !replaceFileWithBackup(temporary.data(), path.data()))) {
@@ -10924,6 +10945,7 @@ struct ThruInstance : PlaybackEffectsState {
         if(ok&&version>=69u)ok=readMaterialSettings(file,*loadedClips);
         if(ok&&version>=71u)ok=readMaterialPrograms(file,*loadedClips,version);
         if(ok&&version>=75u)ok=readBorePrograms(file,*loadedClips,version);
+        if(ok&&version>=80u)ok=readSequenceMidi(file,*loadedClips);
         // A legacy automatic policy preserves 1 ms for Transients and zero
         // for Equal independently, including shared lanes used by both parts.
         const bool atEnd = ok && std::ftell(file) == payloadSize;
@@ -11391,12 +11413,13 @@ struct ThruInstance : PlaybackEffectsState {
         }
         if (jsonNumber(json, "launch_quantize", value)) launchQuantize =
             static_cast<LaunchQuantize>(clampValue(static_cast<int>(value), 0, 2));
-        midiNoteRoute=0;midiNoteChannel=1;midiBendRange=2;midiModTarget=0;midiVelocityDepth=0;midiSyncSource=midiSyncTransport=0;
+        midiNoteRoute=0;midiNoteChannel=1;midiBendRange=2;midiModTarget=0;midiVelocityDepth=0;midiSyncSource=midiSyncTransport=0;sequenceSendClock=1;
         if(jsonNumber(json,"midi_note_route",value))midiNoteRoute=clampValue(static_cast<int>(value),0,1);
         if(jsonNumber(json,"midi_note_channel",value))midiNoteChannel=clampValue(static_cast<int>(value),1,4);
         if(jsonNumber(json,"midi_bend_range",value))midiBendRange=clampValue(value,0.f,24.f);
         if(jsonNumber(json,"midi_mod_target",value))midiModTarget=clampValue(static_cast<int>(value),0,2);
         if(jsonNumber(json,"midi_velocity_depth",value))midiVelocityDepth=clampValue(value*.01f,0.f,1.f);
+        if(jsonNumber(json,"seq_clock_out",value))sequenceSendClock=clampValue(static_cast<int>(value),0,1);
         if(jsonNumber(json,"midi_sync_source",value))midiSyncSource=clampValue(static_cast<int>(value),0,1);
         if(jsonNumber(json,"midi_sync_transport",value))midiSyncTransport=clampValue(static_cast<int>(value),0,1);
         windInput={};
@@ -11850,6 +11873,19 @@ void setParam(void* opaque, const char* key, const char* value)
     if(instance->setProjectParam(key,value))return;
     if(instance->projectLocked()&&std::strcmp(key,"panic")&&std::strcmp(key,"all_notes_off")&&std::strcmp(key,"shift_held")&&std::strcmp(key,"delete_held"))return;
     if(!std::strcmp(key,"page_action")){performPageAction(*instance,value);return;}
+    if (!std::strcmp(key, "seq_algorithm")) {
+        if (!instance->sequenceMode() || instance->sequenceSoundEditing()) return;
+        const int selection = parseInteger(value, -1);
+        const int midiOut = int(Engine::kPlaybackAlgorithmCount);
+        if (selection < 0 || selection > midiOut) return;
+        const int channel = instance->sequenceLive.tracks[instance->splitFocus].midiChannel;
+        if (selection == midiOut) {
+            if (!channel) instance->setSequenceMidiChannel(instance->splitFocus + 1);
+            return;
+        }
+        if (channel) instance->setSequenceMidiChannel(0);
+        key = "algorithm";
+    }
     composerBeginParameterTouch(*instance,key);
     if(instance->setSequenceSoundParameter(key,value))return;
     if(instance->setSourceParam(key,value)||instance->setTableParam(key,value)||instance->setScannedParam(key,value)||instance->setFmParam(key,value)||instance->setNoiseParam(key,value)||instance->setResonParam(key,value)||instance->setPartialsParam(key,value)||instance->setLowformParam(key,value)||instance->setBoreParam(key,value))return;

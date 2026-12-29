@@ -39,7 +39,7 @@
           <li><strong>Play.</strong> Stops or resumes performance-loop playback. Shift + Play cycles Main → Clip Overview → Chain → Main.</li>
           <li><strong>Record.</strong> Starts or stops performance-data capture. Shift + Record records stereo audio into the selected lane; Delete + Record removes the newest overdub take. In the <a href="synthesis.html#navigation">Process tool</a>, Record saves and loads the completed render; Shift + Record saves without loading.</li>
           <li><strong>Loop.</strong> Holds or resumes stack scanning for the whole Single instrument or the focused part in a multi-instrument mode. Shift + Loop controls Glitch Buffer Lock. Quad has no stack scan; Loop is available for Glitch or an enabled Tape Inertia transport gesture. In Slice Edit it toggles audition looping.</li>
-          <li><strong>Back.</strong> The left-pointing arrow below the main wheel. Returns through secondary views. A page opened from the Pages hub returns to its bank list, then to the hub. From Main, Back asks before leaving takeover. Keep Playing is selected initially; turn the main wheel to Exit to Schwung and click to confirm. Back or Menu cancels.</li>
+          <li><strong>Back.</strong> The left-pointing arrow below the main wheel. Returns through secondary views. A page opened from the Pages hub returns to its bank list, then to the hub. From Main, Back opens the session menu with Keep Playing selected. Click Suspend Thru to leave the sequencer running while you edit a Schwung slot, or Exit to Schwung to stop and close Thru.</li>
           <li><strong>Left / Right arrows.</strong> The arrow keys at the lower right. Select performance-clip bank A–D from the waveform and parameter pages.</li>
           <li><strong>+ / − keys (Up / Down).</strong> The + and − keys between the lower-right arrows. Transpose the pad grid by octave on the waveform page, move within the current parameter-page bank, set Chain repeats, or browse lists according to the current view.</li>
           <li><strong>Delete.</strong> The X button, below Loop. Delete + Step resets a clip or removes a Chain entry; Delete + Record removes the newest overdub take; Delete + pad clears a cue or Bank slot. Shift + Delete clears the selected audio lane.</li>
@@ -51,7 +51,7 @@
           <li><strong>Undo.</strong> The curved reverse arrow below Delete and directly left of Shift. Restores the most recent destructive clip, sample or chain edit. It lights when an undo is available. Stop audio or performance recording first.</li>
         </ol>
 
-        <figure><div class="doc-graphic move-screen"><img src="assets/screens/exit-confirm.svg" alt="Exit confirmation defaults to Keep Playing with Exit to Schwung below"></div><figcaption>Back from Main opens this safeguard. Audio continues while you choose. Turn the main wheel and click Exit to Schwung only when you want to leave; Back or Menu keeps the session running.</figcaption></figure>
+        <figure><div class="doc-graphic move-screen"><img src="assets/screens/exit-confirm.svg" alt="Move session menu showing Keep Playing, Suspend Thru and Exit to Schwung"></div><figcaption>To edit Hank during playback, choose <strong>Suspend Thru</strong>. Hold <kbd>Shift</kbd>, touch <kbd>Volume</kbd> and press Hank’s track button to open its slot. Release Volume, then hold <kbd>Shift</kbd> and long-press <kbd>Step 13</kbd> to resume Thru at the current sequence position. See <a href="shortcuts.html#switch-to-schwung">switching shortcuts</a> for all button combinations. You can also select s3g Thru again in Schwung’s Tools menu. Schwung shares one overtake DSP slot, so loading a different overtake instrument can replace Thru.</figcaption></figure>
 
         <h2 id="waveform">Waveform page</h2>
 
@@ -219,7 +219,7 @@
             <tr><td><kbd>Shift</kbd> + <kbd>Menu</kbd></td><td>Most views</td><td>Open or close System Report / Shortcuts. Left/Right, Up/Down, or the main encoder changes its page.</td></tr>
             <tr><td><kbd>Shift</kbd> + <kbd>Play</kbd></td><td>Main / Clips / Chain</td><td>Cycle Main → Clips → Chain → Main.</td></tr>
             <tr><td><kbd>Shift</kbd> + <kbd>Track 1–4</kbd></td><td>Main or Parameters</td><td>Open Move Samples and Thru Recordings for that lane.</td></tr>
-            <tr><td><kbd>Back</kbd></td><td>Secondary view</td><td>Return toward the waveform page. From Main, ask before exiting; Keep Playing is selected initially.</td></tr>
+            <tr><td><kbd>Back</kbd></td><td>Secondary view</td><td>Return toward the waveform page. From Main, choose Keep Playing, Suspend Thru or Exit to Schwung.</td></tr>
           </tbody>
         </table>
 

@@ -5,7 +5,6 @@
   <rect width="128" height="64" fill="#050706"/>
   <g shape-rendering="crispEdges" font-family="DejaVu Sans Mono, IBM Plex Mono, monospace" font-size="6" font-style="normal" font-weight="400" text-rendering="geometricPrecision">
     <text x="1" y="5.5" fill="#dce8e1">THRU PROJECTS</text>
-    <text x="128" y="5.5" fill="#dce8e1"></text>
     <rect x="0" y="8" width="128" height="1" fill="#dce8e1"/>
     <text x="1" y="17.5" fill="#dce8e1">OPEN THIS PROJECT?</text>
     <text x="1" y="28.5" fill="#dce8e1">CURRENT SET IS KEPT</text>

@@ -23,6 +23,8 @@ compile() {
   if [[ "$*" == *-fsanitize=* ]]; then variant=sanitize; fi
   "$cxx_bin" "$@" "$test_dir/sample-build-$variant.a"
 }
+compile -std=c++17 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_sequence_midi_out.cpp" -o "$test_dir/test-sequence-midi-out"
+"$test_dir/test-sequence-midi-out"
 compile -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I"$repo_dir/include" "$repo_dir/tests/test_sample_build.cpp" -o "$test_dir/test-sample-build"
 compile -std=c++17 -O2 -Wall -Wextra -Werror -Wno-deprecated-declarations -pthread -DS3G_THRU_HOST_TESTING=1 -I"$repo_dir/include" "$repo_dir/tests/test_material.cpp" -o "$test_dir/test-material"
 "$test_dir/test-material"

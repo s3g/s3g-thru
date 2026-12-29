@@ -8,11 +8,11 @@
     <text x="110" y="5.5" fill="#dce8e1">3/3</text>
     <rect x="0" y="8" width="128" height="1" fill="#dce8e1"/>
     <text x="3" y="16.5" fill="#dce8e1">TRCE</text>
-    <text x="3" y="27.5" fill="#dce8e1">FREEZ</text>
+    <text x="1" y="27.5" fill="#dce8e1">FREEZ</text>
     <text x="35" y="16.5" fill="#dce8e1">DENS</text>
     <text x="35" y="27.5" fill="#dce8e1">75%</text>
     <text x="67" y="16.5" fill="#dce8e1">LIFE</text>
-    <text x="67" y="27.5" fill="#dce8e1">150ms</text>
+    <text x="65" y="27.5" fill="#dce8e1">150ms</text>
     <text x="99" y="16.5" fill="#dce8e1">DRFT</text>
     <text x="99" y="27.5" fill="#dce8e1">20%</text>
     <text x="3" y="40.5" fill="#dce8e1">JITR</text>

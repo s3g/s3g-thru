@@ -41,15 +41,13 @@ function resetCustomMidiUi() {
     customMidiUi.selection=0;customMidiUi.confirm=null;customMidiUi.notice='';
 }
 function customMidiTitle(title,fraction='') {
-    const width=fraction.length*6;
-    const limit=Math.floor((128-(width?width+6:0)-1)/6);
-    print(1,0,String(title).slice(0,limit),1);if(fraction)print(128-width,0,fraction,1);
+    drawTitleWithFraction(title,fraction);
     drawRect(0,8,128,1,1);
 }
 function customMidiCell(index,label,value) {
     const x=index%4*32,y=11+Math.floor(index/4)*22;
     if(!label){drawRect(x+14,y+8,4,4,1);drawRect(x+15,y+9,2,2,0);return;}
-    print(x+1,y,String(label).slice(0,5),1);print(x+1,y+10,String(value).slice(0,5),1);
+    cellText(index,y,label);cellText(index,y+10,value,{number:true});
 }
 function customMidiFooter(fallback) {
     return customMidiUi.notice&&state.ticks<customMidiUi.noticeUntil?customMidiUi.notice:fallback;
@@ -79,9 +77,8 @@ function customMidiTargetLabel(entry,long=false) {
 function customMidiRows(rows,selected) {
     const offset=clamp(selected-1,0,Math.max(0,rows.length-4));
     for(let row=0;row<4&&offset+row<rows.length;++row){
-        const i=offset+row,y=11+row*10,active=i===selected;
-        if(active)drawRect(0,y-1,128,9,1);
-        print(1,y,String(rows[i]).slice(0,21),active?0:1);
+        const i=offset+row;
+        pickerRow(row,rows[i],i===selected);
     }
 }
 function drawCustomMidiList() {

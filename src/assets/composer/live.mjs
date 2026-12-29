@@ -1,7 +1,7 @@
 import {PANEL_PARAMETERS} from './catalog.mjs';
 import {validateMaterialMaps} from './material-view.mjs';
 const PANEL_KEYS=new Map(PANEL_PARAMETERS.map(p=>[p.key,p]));
-import {BY_KEY,clone,defaultTrig,validateComposition,DIRECTIONS,PATHS,RATES,MODES} from './format.mjs';
+import {ENGINES,BY_KEY,clone,defaultTrig,validateComposition,DIRECTIONS,PATHS,RATES,MODES} from './format.mjs';
 export const MODE_OPTIONS=MODES.map((value,index)=>({value,index,label:value==='shared-dual'?'Shared Dual':value[0].toUpperCase()+value.slice(1)}));
 // Selecting another lit step is safe for editing; repeat clicks toggle only the grid target.
 export function stepClickValue(selected,enabled,toggle=false){return selected||toggle?!enabled:enabled?null:true;}
@@ -85,7 +85,7 @@ export function validatePanelFrame(frame,connection,protocol,build){
 const recipeKeys=['seq_recipe_hits','seq_recipe_map','seq_recipe_order','seq_recipe_repeat','seq_recipe_write','seq_recipe_amount','seq_recipe_seed','seq_recipe_regions','seq_recipe_preroll','seq_recipe_from','seq_recipe_to','seq_recipe_pitch','seq_recipe_span','seq_recipe_accents','seq_recipe_depth','seq_recipe_duration','seq_recipe_min','seq_recipe_max','seq_recipe_human','seq_recipe_probability'];
 export function panelSequenceValues(clip,part){
  const t=clip.sequence?.tracks[part];if(!t)return {};
- const values={seq_length:t.length,seq_rate:RATES.indexOf(t.rate),seq_rotation:t.rotation??0,seq_direction:DIRECTIONS.indexOf(t.direction??'forward'),seq_path:PATHS.indexOf(t.path??'horizontal'),seq_active:t.enabled!==false?1:0,seq_scale:t.scaleEntry?1:0,seq_velocity:(t.defaults.velocity??100/127)*127,seq_duration_mode:t.defaults.duration.unit==='ms'?1:0,seq_time_ms:t.defaults.duration.value,seq_gate:t.defaults.duration.value,seq_clip_beats:clip.loop?.beats??4,seq_type:['normal','euclidean','onset'].indexOf(t.generator?.type??'normal')};
+ const values={seq_midi_channel:t.midiChannel??0,seq_algorithm:t.midiChannel?ENGINES.length:ENGINES.indexOf(clip.parts[part].engine),seq_length:t.length,seq_rate:RATES.indexOf(t.rate),seq_rotation:t.rotation??0,seq_direction:DIRECTIONS.indexOf(t.direction??'forward'),seq_path:PATHS.indexOf(t.path??'horizontal'),seq_active:t.enabled!==false?1:0,seq_scale:t.scaleEntry?1:0,seq_velocity:(t.defaults.velocity??100/127)*127,seq_duration_mode:t.defaults.duration.unit==='ms'?1:0,seq_time_ms:t.defaults.duration.value,seq_gate:t.defaults.duration.value,seq_clip_beats:clip.loop?.beats??4,seq_type:['normal','euclidean','onset'].indexOf(t.generator?.type??'normal')};
  if(t.generator){recipeKeys.forEach((key,i)=>values[key]=t.generator.values[i+1]);values.seq_recipe_shift=t.generator.shift??0;}
  return values;
 }

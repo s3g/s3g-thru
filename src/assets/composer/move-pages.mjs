@@ -92,11 +92,13 @@ const setButtonLED = typeof moveInputFilter.setButtonLED === 'function'
         }
     };
 
-const UI_VERSION = '0.35.2';
+const UI_VERSION = '0.36.0';
 const HELP_PAGE_COUNT=9;
 const WAVE_BINS = 112;
 const ALGORITHMS = ['MOTION', 'LANES', 'GRAINS', 'CUTUPS', 'SAMPLE', 'SLICES',
     'GLITCH', 'WEAVE', 'WAVESETS', 'PRISM', 'MORPH', 'TEXTURE', 'FORMANT', 'STOCH', 'PULSAR', 'TABLE', 'SCANNED', 'FM', 'NOISE', 'RESON', 'PARTIALS', 'LOWFORM', 'BORE'];
+const ENGINE_CELL_NAMES = ['MOTN','LANE','GRNS','CUTS','SMPL','SLIC','GLCH','WEAV','WSET','PRSM','MORF','TXTR','FORM','STOC','PLSR','TABLE','SCAN','FM','NOIS','RSN','PART','LOWF','BORE'];
+const SEQUENCE_ALGORITHMS = [...ALGORITHMS,'MIDI OUT'];
 function isSynthAlgorithm(a){return Number.isInteger(a)&&a>=15&&a<ALGORITHMS.length;}
 const ROLL_DIVISIONS = ['1/4', '1/9', '1/8T', '1/16', '1/16T', '1/32'];
 const SCALE_LABELS = [
@@ -671,7 +673,7 @@ function drawFmStarts(){
  clearDisplay();drawSettingsTitle('FM START L'+((fmUi.data?.edit??state.lane-1)+1));drawRect(0,8,128,1,1);
  const start=clamp(fmUi.start-1,0,FM_STARTS.length-4);
  for(let row=0;row<4;++row){const i=start+row,y=13+row*10;if(i===fmUi.start)drawRect(0,y-1,128,9,1);print(3,y,FM_STARTS[i],i===fmUi.start?0:1);}
- print(1,57,'CLICK LOAD BACK CANCEL',1);
+ print(1,57,'CLICK LOAD BACK',1);
 }
 function drawFmRouting(){
  clearDisplay();const alg=clamp(Math.round(controlForKey('fm_algorithm')?.value??0),0,3);
@@ -1760,7 +1762,6 @@ const LFO_BEATS=[.0625,1/12,.125,1/6,.25,1/3,.5,2/3,1,1.5,2,3,4,6,8,12,16,24,32,
 const LFO_BEAT_NAMES=['1/64','1/32T','1/32','1/16T','1/16','1/8T','1/9','1/4T','1/4','1/4D','1/2','1/2D','1BAR','1.5BAR','2BAR','3BAR','4BAR','6BAR','8BAR','12BAR','16BAR','24BAR','32BAR','48BAR','64BAR'];
 const LFO_LABELS=[null,['SINE','TRI','SAW','RAMP','PULS','RAND','DRFT'],['BEAT','HZ'],null,null,['FREE','PLAY','TRIG','ONE'],null,null,['CLIP','LIVE'],['A','B','C','D','GLOB'],null,['BASE','AUTO']];
 const LFO_SHORT=['DEST','WAVE','CLCK','RATE','DPTH','MODE','PHAS','SMTH','FLOW','PART','ENG','OFST'];
-const LFO_ENGINE_NAMES=['MOTN','LANE','GRNS','CUTS','SMPL','SLIC','GLCH','WEAV','WSET','PRSM','MORF','TXTR','FORM','STOC','PLSR','TABLE','SCAN','FM','NOIS','RSN','PART','LOWF'];
 PARAMS.lfo_select={key:'lfo_select',label:'LFO',shortLabel:'LFO',min:1,max:8,step:1,value:1,integer:true,lfoField:'select'};
 for(let slot=0;slot<8;++slot){
  LFO_FIELDS.forEach((field,i)=>{const key='lfo'+(slot+1)+'_'+field;PARAMS[key]={key,label:LFO_SHORT[i],shortLabel:LFO_SHORT[i],value:[0,0,0,1,0,0,0,10,0,0,-1,0][i],min:[0,0,0,1/256,-1,0,0,3,0,0,-1,0][i],max:[LFO_DESTINATIONS.length-1,6,1,16,1,3,1,1000,1,4,21,1][i],step:[1,1,1,.01,.01,1,.01,1,1,1,1,1][i],integer:[0,1,2,5,8,9,10,11].includes(i),labels:LFO_LABELS[i],lfoSlot:slot,lfoField:field};});
@@ -1903,7 +1904,7 @@ function controlLfoText(c,compact=false){
  if(c.lfoField==='select')return Math.round(c.value)+'/8';
  if(c.lfoField==='dest'){const d=LFO_DESTINATIONS[Math.round(c.value)];if(!d)return 'OFF';if(!c.automated&&!lfoUi.data?.allowed.includes(c.value))return '□';return compact?String(SHORT_LABELS[d.key]||PARAMS[d.key]?.shortLabel||({part_level:'LVL',part_pan:'PAN',part_delay:'DLY',part_reverb:'REV'}[d.key])||d.name).slice(0,4):d.page+' / '+d.name;}
  if(c.lfoField==='target')return lfoActiveParts().includes(Math.round(c.value))?(LFO_LABELS[9][Math.round(c.value)]||'?'):'□';
- if(c.lfoField==='engine')return c.value<0?'ANY':(lfoUi.data?.engines?.includes(c.value)?LFO_ENGINE_NAMES[Math.round(c.value)]:'□');
+ if(c.lfoField==='engine')return c.value<0?'ANY':(lfoUi.data?.engines?.includes(c.value)?ENGINE_CELL_NAMES[Math.round(c.value)]:'□');
  if(c.lfoField==='rate'){if(c.lfoClock===0){const n=LFO_BEAT_NAMES[lfoBeatIndex(c.value)];return compact?n.replace('BAR','B').replace(/^1\/(.*[TD])$/,'$1'):n;}return compact?(c.value<.1?Math.round(c.value*1000)+'mHz':Number(c.value.toPrecision(2)).toString()):Number(c.value.toPrecision(3))+' Hz';}
  if(c.lfoField==='depth')return Math.round(c.value*100)+(compact?'':'%');if(c.lfoField==='phase')return Math.round(c.value*100)+'%';if(c.lfoField==='smooth')return c.value>=1000?'1s':Math.round(c.value)+(compact?'':' ms');return c.labels?.[Math.round(c.value)]||String(c.value);
 }
@@ -1937,7 +1938,8 @@ function lfoPickerRows(groups=lfoDestGroups()){
 function drawLfoDestPicker(){return cachedPanel('drawLfoDestPicker',renderLfoDestPicker);}
 function renderLfoDestPicker(){clearDisplay();const ui=lfoUi.picker;if(!ui){closeLfoDestPicker();return;}
  const groups=lfoDestGroups(),rows=lfoPickerRows(groups);ui.selection=clamp(ui.selection,0,rows.length-1);const cfg=lfoUi.data.values[ui.slot];drawTitleWithFraction(ui.stage==='groups'?'DEST '+(LFO_LABELS[9][cfg[9]]||'?'):groups[ui.group].name,(ui.selection+1)+'/'+rows.length);
- const start=clamp(ui.selection-2,0,Math.max(0,rows.length-4));for(let n=0;n<4&&n+start<rows.length;++n){const i=n+start,y=13+n*10;if(i===ui.selection)drawRect(0,y-2,128,9,1);print(3,y,String(rows[i].name).slice(0,21),i===ui.selection?0:1);}
+ drawRect(0,8,128,1,1);
+ const start=clamp(ui.selection-2,0,Math.max(0,rows.length-4));for(let n=0;n<4&&n+start<rows.length;++n){const i=n+start;pickerRow(n,rows[i].name,i===ui.selection);}
  print(1,57,ui.stage==='groups'?'SELECT A PAGE':'CLICK: ASSIGN',1);
 }
 function handleLfoPickerMidi(status,number,value){
@@ -1956,7 +1958,7 @@ function drawControlLfo(page){lfoUi.visible=true;readControlLfos(uiPolling.suppo
  if(page.sequenceLfo)print(1,57,'X+DIAL: INHERIT',1);else if(page.lfoSetup)print(1,57,'CLIP / LIVE FLOW',1);else{const d=LFO_DESTINATIONS[Math.round(lfoUi.data?.values?.[lfoUi.data.selected]?.[0]||0)];print(1,57,(!lfoActiveParts().includes(lfoUi.data?.values?.[lfoUi.data.selected]?.[9])?'PART '+(LFO_LABELS[9][lfoUi.data?.values?.[lfoUi.data.selected]?.[9]]||'?')+' INACTIVE':d?.id?lfoDestinationName(d):'DEST: CLICK TO CHOOSE').slice(0,21),1);}
 }
 
-const SEQUENCE_KEYS=['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate','seq_scale','seq_step','seq_child','seq_pos','seq_note','seq_vel','seq_trig_gate','seq_micro','seq_prob','seq_burst','seq_when','seq_clip_beats','seq_duration_mode','seq_time_ms','seq_trig_time_ms','seq_pan_1','seq_pan_2','seq_pan_3','seq_pan_4','seq_eq_low','seq_eq_mid','seq_eq_high','seq_eq_freq','seq_eq_solo','seq_duck_key','seq_duck_depth','seq_duck_threshold','seq_duck_attack','seq_duck_hold','seq_duck_release','seq_duck_hpf','seq_duck_knee','seq_cycle_hit','seq_cycle_every','seq_type','seq_to_normal','seq_regenerate','seq_recipe_hits','seq_recipe_map','seq_recipe_order','seq_recipe_repeat','seq_recipe_write','seq_recipe_amount','seq_recipe_seed','seq_recipe_regions','seq_recipe_preroll','seq_recipe_from','seq_recipe_to','seq_recipe_pitch','seq_recipe_span','seq_recipe_accents','seq_recipe_depth','seq_recipe_duration','seq_recipe_min','seq_recipe_max','seq_recipe_human','seq_recipe_probability','seq_direction','seq_recipe_shift','seq_path','seq_slice'];
+const SEQUENCE_KEYS=['seq_length','seq_rate','seq_rotation','seq_active','seq_mute','seq_velocity','seq_gate','seq_scale','seq_step','seq_child','seq_pos','seq_note','seq_vel','seq_trig_gate','seq_micro','seq_prob','seq_burst','seq_when','seq_clip_beats','seq_duration_mode','seq_time_ms','seq_trig_time_ms','seq_pan_1','seq_pan_2','seq_pan_3','seq_pan_4','seq_eq_low','seq_eq_mid','seq_eq_high','seq_eq_freq','seq_eq_solo','seq_duck_key','seq_duck_depth','seq_duck_threshold','seq_duck_attack','seq_duck_hold','seq_duck_release','seq_duck_hpf','seq_duck_knee','seq_cycle_hit','seq_cycle_every','seq_type','seq_to_normal','seq_regenerate','seq_recipe_hits','seq_recipe_map','seq_recipe_order','seq_recipe_repeat','seq_recipe_write','seq_recipe_amount','seq_recipe_seed','seq_recipe_regions','seq_recipe_preroll','seq_recipe_from','seq_recipe_to','seq_recipe_pitch','seq_recipe_span','seq_recipe_accents','seq_recipe_depth','seq_recipe_duration','seq_recipe_min','seq_recipe_max','seq_recipe_human','seq_recipe_probability','seq_direction','seq_recipe_shift','seq_path','seq_slice','seq_midi_channel','seq_algorithm','seq_clock_out'];
 const sequenceUi={active:false,data:null,pad:-1,downAt:0,held:false,ownerClip:-1,ownerPart:-1,copy:false,copyReady:false,fullRaw:'',revision:0,cursorRevision:0,headRevision:0,cursorLedPad:-1,cursorLedRefresh:-Infinity,cursorRestores:new Map()};
 const sequenceDisplay={valid:false,revision:-1,cursorRevision:-1,headRevision:-1,waves:null,mask:-1,recording:false,tempo:NaN,selectedCursor:-1};
 const sequenceLaneDisplay={valid:false,signature:''};
@@ -1969,6 +1971,8 @@ const SEQUENCE_STRIP_KEYS=['seq_eq_low','seq_eq_mid','seq_eq_high','seq_eq_freq'
 const SEQUENCE_STRIP_PAGES=Array.from({length:4},(_,lane)=>({title:'STRIP '+(lane+1),sequenceMix:true,sequenceStrip:lane,global:true,keys:SEQUENCE_STRIP_KEYS}));
 const SEQUENCE_DUCK_PAGE={title:'PRIORITY DUCK',sequenceMix:true,global:true,keys:['seq_duck_key','seq_duck_depth','seq_duck_threshold','seq_duck_attack','seq_duck_hold','seq_duck_release','seq_duck_hpf','seq_duck_knee']};
 const sequenceSpecs={
+ seq_clock_out:['CLK',0,1,1,1,true,['OFF','ON']],
+ seq_algorithm:['ALG',0,SEQUENCE_ALGORITHMS.length-1,1,0,true,SEQUENCE_ALGORITHMS],seq_midi_channel:['CHAN',1,16,1,0,true],
  seq_length:['LEN',1,32,1,16,true],seq_rate:['RATE',0,8,1,4,true,['1/1','1/2','1/4','1/9','1/16','1/16T','1/32','1/32T','1/64']],seq_rotation:['ROT',0,31,1,0,true],seq_active:['ON',0,1,1,1,true,['OFF','ON']],seq_mute:['MUTE',0,1,1,0,true,['OFF','ON']],
  seq_velocity:['VEL',1,127,1,100,true],seq_gate:['DUR',.01,32,.01,.8,false],seq_scale:['ENTRY',0,1,1,0,true,['CHROM','SCALE']],seq_step:['STEP',1,32,1,1,true],seq_child:['EVENT',0,8,1,0,true],
  seq_slice:['SLIC',1,128,1,1,true],seq_pos:['POS',0,1,.005,0,false],seq_note:['NOTE',-48,48,1,0,true],seq_vel:['VEL',1,127,1,100,true],seq_trig_gate:['DUR',.01,32,.01,.8,false],seq_micro:['MICRO',-.5,.5,.01,0,false],seq_prob:['PROB',0,1,.01,1,false],seq_cycle_hit:['HIT',1,8,1,1,true],seq_cycle_every:['EVERY',1,8,1,1,true],seq_burst:['BURST',1,8,1,1,true],seq_when:['WHEN',0,.999,.01,0,false],seq_clip_beats:['CLIP',1,64,1,4,true],seq_clear:['CLEAR',0,4,1,4,true],seq_delete:['DEL',0,1,1,1,true],
@@ -2093,9 +2097,10 @@ function readSequence(skipCursorLeds=false){
  const previous=sequenceUi.data;
  if(uiPolling.cached&&data.active&&previous?.active&&data.edit===previous.edit&&data.clip===previous.clip){
    data.lanes=previous.lanes;data.playing=previous.playing;
+   if(data.midiSent!==undefined&&previous.midiSent!==undefined)data.midiSent=previous.midiSent;
  }
  const lanesChanged=JSON.stringify(previous?.lanes)!==JSON.stringify(data.lanes);
- const headsChanged=JSON.stringify(previous?.heads)!==JSON.stringify(data.heads);
+ const headsChanged=previous?.midiSent!==data.midiSent||JSON.stringify(previous?.heads)!==JSON.stringify(data.heads);
  const stepsChanged=JSON.stringify(previous?.steps)!==JSON.stringify(data.steps);
  const cursorChanged=previous?.active!==data.active||previous?.playing!==data.playing||previous?.edit!==data.edit||lanesChanged;
  const wrongOwner=sequenceUi.ownerClip>=0&&(sequenceUi.ownerClip!==state.activeClip||sequenceUi.ownerPart!==data.edit);
@@ -2108,7 +2113,7 @@ function readSequence(skipCursorLeds=false){
  else if(wasActive&&PARAMS.split_mode.value===6)PARAMS.split_mode.value=state.splitEnabled?(state.quadMode?3:state.sharedDual?2:1):layersUi.active?5:0;
  // Moving cursors and sample readers have their own partial redraw paths.
  // They must not invalidate the whole OLED on every full-state poll.
- const staticRaw=JSON.stringify({...data,lanes:undefined,heads:undefined});
+ const staticRaw=JSON.stringify({...data,lanes:undefined,heads:undefined,midiSent:undefined});
  if(staticRaw!==sequenceUi.fullRaw){sequenceUi.fullRaw=staticRaw;sequenceUi.revision++;}
  if(cursorChanged)sequenceUi.cursorRevision++;
  if(headsChanged)sequenceUi.headRevision++;
@@ -2129,13 +2134,16 @@ function readSequence(skipCursorLeds=false){
 function readSequenceCursor(){
  const data=sequenceUi.data;if(!sequenceUi.active||!data)return;
  const values=String(getParam('seq_cursor_state','')).split(',').map(Number);
- if(values.length!==23||values.some(v=>!Number.isInteger(v))||values[0]<0||values[0]>1||values[1]<0||values[1]>3||values[2]<0||values[2]>1)return;
+ if((values.length!==23&&values.length!==24)||values.some(v=>!Number.isInteger(v))||values[0]<0||values[0]>1||values[1]<0||values[1]>3||values[2]<0||values[2]>1)return;
  if(values[0]!==1||values[1]!==data.edit){readSequence();return;}
  const lanes=[];
  for(let p=0;p<4;++p){
    const row=values.slice(3+p*5,8+p*5);
    if(row[0]<-1||row[0]>=row[1]||row[1]<1||row[1]>32||row[2]<0||row[2]>8||row[3]<0||row[3]>1||row[4]<0||row[4]>1)return;
    lanes.push(row);
+ }
+ if(values.length===24&&values[23]!==data.midiSent){
+   data.midiSent=values[23];sequenceUi.headRevision++;
  }
  const selected=lanes[data.edit];
  const direction=Number.isInteger(data.values?.[64])?data.values[64]:0;
@@ -2236,7 +2244,7 @@ function drawSequenceRecipePage(){
  const page=currentSettingsPage(),d=sequenceUi.data;
  drawSettingsTitle('L'+((d?.edit||0)+1)+' '+page.title);drawRect(0,8,128,1,1);
  for(let i=0;i<8;++i)drawParameterCell(i,controlForKey(page.keys[i]),false,5);
- const status=sequenceRecipeStatus();if(status)print(1,58,status,1);
+ const status=sequenceRecipeStatus();if(status)print(1,57,status,1);
 }
 
 function readSequenceGenerator(){
@@ -2329,7 +2337,7 @@ function drawSequenceGenerator(){
  for(let i=0;i<8;++i){
    const c=generatorControl(page.fields[i]),x=i%4*32,y=i<4?32:48;
    if(!c){drawRect(x+14,y+5,4,4,1);drawRect(x+15,y+6,2,2,0);continue;}
-   print(x+1,y,c.shortLabel.slice(0,5),1);print(x+1,y+7,generatorValue(c).slice(0,5),1);
+   cellText(i,y,c.shortLabel);cellText(i,y+7,generatorValue(c),{number:true});
  }
 }
 function handleSequenceGeneratorCc(number,value){
@@ -2373,10 +2381,15 @@ function sequencePages(base){
  const generator=currentSequenceType()===1?EUCLIDEAN_PAGES:currentSequenceType()===2?ONSET_PAGES:[];
  // Keep lane setup ahead of conditional pages, and the selected engine's
  // sound pages together before its fitted envelope and gain compensation.
- const soundPages=pages.filter(page=>page!==PLAY_GAIN_PAGE&&pageCategoryForPage(page)===0);
+ const midi=PARAMS.seq_midi_channel.value>0;
+ const soundPages=pages.filter(page=>page!==PLAY_GAIN_PAGE&&pageCategoryForPage(page)===0&&(!midi||page.title==='ENGINE')).map(page=>{
+   if(page.title!=='ENGINE')return page;
+   return {...page,keys:midi?['seq_algorithm','seq_midi_channel','seq_clock_out',null,null,null,null,null]:
+     page.keys.map(key=>key==='algorithm'?'seq_algorithm':key)};
+ });
  const otherPages=pages.filter(page=>page!==PLAY_GAIN_PAGE&&pageCategoryForPage(page)!==0);
  return [SEQUENCE_LANE_PAGE,SEQUENCE_PITCH_PAGE,...generator,SEQUENCE_TRIG_PAGE,SEQUENCE_BURST_PAGE,...(lfoUi.data?.values?.some(v=>v[0]>0)?[SEQUENCE_LFO_PAGE]:[]),
-   ...soundPages,SEQUENCE_ENVELOPE_PAGE,PLAY_GAIN_PAGE,
+   ...soundPages,...(midi?[]:[SEQUENCE_ENVELOPE_PAGE,PLAY_GAIN_PAGE]),
    SEQUENCE_MIX_PAGE,...SEQUENCE_STRIP_PAGES,SEQUENCE_DUCK_PAGE,...otherPages];
 }
 function sequencePadColor(pad){
@@ -2427,17 +2440,17 @@ function sequenceSliceDisplay(){
  if(index<0||index>=slice.count)return slice;
  return {...slice,number,start:slice.points[index],end:slice.points[index+1],label:number===slice.number?slice.label:'SLICE '+number};
 }
-function sequenceMarkers(center=18,overview=false){
+function sequenceMarkers(center=18,overview=false,left=4,width=120){
  const d=sequenceUi.data;if(!d||isSynthAlgorithm(PARAMS.algorithm.value))return;
  if(!overview&&state.algorithm===5&&d.slice){
-   const s=sequenceSliceDisplay();for(const p of s.points||[]){const x=4+Math.round(clamp(p,0,1)*119);drawRect(x,center-5,1,2,1);}
-   if(s.valid){const a=4+Math.round(clamp(s.start,0,1)*119),b=4+Math.round(clamp(s.end,0,1)*119);drawRect(a,center-5,1,11,1);drawRect(b,center-5,1,11,1);}
+   const s=sequenceSliceDisplay();for(const p of s.points||[]){const x=left+Math.round(clamp(p,0,1)*(width-1));drawRect(x,center-5,1,2,1);}
+   if(s.valid){const a=left+Math.round(clamp(s.start,0,1)*(width-1)),b=left+Math.round(clamp(s.end,0,1)*(width-1));drawRect(a,center-5,1,11,1);drawRect(b,center-5,1,11,1);}
    return;
  }
- for(let i=0;i<d.length;++i)if(d.steps?.[i]?.[0]){const x=4+Math.round(clamp(d.steps[i][1],0,1)*119);drawRect(x,center+4,1,3,1);}
+ for(let i=0;i<d.length;++i)if(d.steps?.[i]?.[0]){const x=left+Math.round(clamp(d.steps[i][1],0,1)*(width-1));drawRect(x,center+4,1,3,1);}
  const current=overview&&d.playing?d.lanes?.[d.edit]?.[0]:d.step;
  const position=overview?d.steps?.[current]?.[1]??PARAMS.seq_pos.value:PARAMS.seq_pos.value;
- const x=4+Math.round(clamp(position,0,1)*119);
+ const x=left+Math.round(clamp(position,0,1)*(width-1));
  if(overview){
    // A short top pointer is the current step's start; only the reader below
    // is a moving playhead. Keep both visible when a sample loops quickly.
@@ -2471,6 +2484,18 @@ function drawSequenceHeader(d){
  drawTitleWithFraction(clipModeTag()+' E'+edit+' REC'+rec,d.playing?'PLAY':'STOP');drawRect(0,8,128,1,1);
 }
 function drawSequenceWave(d){
+ if(PARAMS.seq_midi_channel.value>0){
+   print(4,10,'SCHWUNG MIDI  CH '+PARAMS.seq_midi_channel.value,1);
+   const history=d.midiSent||0, sent=[];
+   for(const event of [history>>>13,history&8191]){
+     if(event>=1&&event<=4096){
+       const address=event-1,step=1+(address>>>7);
+       sent.push(String(step).padStart(2,'0')+':'+noteName(address&127));
+     }
+   }
+   print(4,20,sent.length?'TX '+sent.join(' > '):'TX --',1);
+   return;
+ }
  drawWaveformLane(d.edit,[0,1],18,4,120);sequenceMarkers(18,true);
  drawSequenceHeads(sequenceHeads());
 }
@@ -2488,7 +2513,8 @@ function drawSequenceFooter(d){
  const heads=sequenceHeads();
  const duration=heads.length?sequenceTimeText(heads[0][3]):PARAMS.seq_duration_mode.value>=.5
    ?sequenceTimeText(PARAMS.seq_time_ms.value):sequenceTimeText(Math.max(.25,PARAMS.seq_gate.value*sequenceStepMs()));
- print(1,57,'BPM '+Math.round(displayTempoBpm())+'  TIME '+duration,1);
+ const bpm=Math.round(displayTempoBpm()),footer='BPM '+bpm+'  TIME '+duration;
+ print(1,57,state.saveOverlayLast&&oledWidth(footer)>100?'BPM '+bpm+' '+duration:footer,1);
 }
 function drawSequence(){
  const d=sequenceUi.data;
@@ -2575,50 +2601,58 @@ function sequenceValue(control){
  if(key==='seq_clear'||key==='seq_delete')return 'APPLY';
  return control.labels?control.labels[Math.round(v)]:String(Math.round(v));
 }
-function drawSequenceSliceWarning(slice){
- if(slice&&!slice.valid){const label=slice.own||slice.inherited?'MISSING SLICE '+slice.number:'NO SLICE MAP';print(4,23,label.slice(0,19),1);}
-}
-function drawSequenceEventCells(page,d,burst=false){
- const sliced=state.algorithm===5,spacedSlice=sliced&&Boolean(sequenceSliceDisplay()?.valid);
- const top=sliced?(spacedSlice?27:31):(burst?27:31),bottom=sliced?47:(burst?45:47);
- const event=clamp(Math.round(PARAMS.seq_child.value),0,8);
- for(let i=0;i<8;++i){const control=lfoDisplayControl(controlForKey(page.keys[i])),x=(i%4)*32,y=i<4?top:bottom;
+// TRIG and BURST share the header, a 16-pixel graphic band, and two rows
+// of four encoders. Missing sources and Burst children keep the same grid.
+function drawSequenceEventCells(page,d){
+ const event=Math.round(PARAMS.seq_child.value);
+ for(let i=0;i<8;++i){
+   const control=lfoDisplayControl(controlForKey(page.keys[i])),x=i%4*32,y=i<4?27:47;
    if(!control){drawRect(x+14,y+5,4,4,1);drawRect(x+15,y+6,2,2,0);continue;}
    const field=['seq_pos','seq_note','seq_vel','seq_trig_gate'].indexOf(control.key);
    const locked=control.key==='seq_slice'?Boolean(d?.slice?.own):control.key==='seq_trig_time_ms'?((d?.mask||0)&8):field>=0&&((d?.mask||0)&(1<<field));
-   print(x+1,y,control.shortLabel+(locked?'*':''),1);
-   if(control.modulated)drawRect(x+28,spacedSlice?y-3:y+14,2,2,1);
-   print(x+1,y+(spacedSlice?9:7),burst&&control.key==='seq_when'&&!event?'—':sequenceValue(control),1);
+   const label=locked?fitOledText(control.shortLabel,(control.modulated?26:30)-oledWidth('*'))+'*':control.shortLabel;
+   cellText(i,y,label,{badge:control.modulated,inset:1});
+   if(control.modulated)drawRect(x+28,y,2,2,1);
+   cellText(i,y+9,page.sequenceBurst&&control.key==='seq_when'&&!event?'-':sequenceValue(control),{number:true,inset:1});
  }
 }
-function drawSequenceTrig(){
- clearDisplay();const page=currentSettingsPage(),d=sequenceUi.data;
- drawSettingsTitle('L'+((d?.edit||0)+1)+' T'+String((d?.step||0)+1).padStart(2,'0')+(d?.child?' E'+d.child:'')+' '+page.title);
- drawRect(0,8,128,1,1);
- const slice=state.algorithm===5?sequenceSliceDisplay():null,center=slice?16:18;
- const inverted=slice?.valid?[4+Math.round(slice.start*119),4+Math.round(slice.end*119)]:null;
- if(inverted)drawRect(inverted[0],center-4,Math.max(1,inverted[1]-inverted[0]+1),9,1);
- drawWaveformLane(d?.edit||0,[0,1],center,4,120,inverted);sequenceMarkers(center);
- drawSequenceSliceWarning(slice);
- drawSequenceEventCells(page,d);
-}
-function drawSequenceBurst(){
- clearDisplay();const page=currentSettingsPage(),d=sequenceUi.data;
- const event=clamp(Math.round(PARAMS.seq_child.value),0,8);
- drawSettingsTitle('L'+((d?.edit||0)+1)+' T'+String((d?.step||0)+1).padStart(2,'0')+' BURST');
- drawRect(0,8,128,1,1);
- drawRect(5,19,118,1,1);drawRect(5,17,1,5,1);drawRect(122,17,1,5,1);
- const positions=Array.isArray(d?.burst)&&d.burst.length?d.burst:Array.from({length:Math.max(1,Math.round(PARAMS.seq_burst.value))},(_,i)=>i/Math.max(1,Math.round(PARAMS.seq_burst.value)));
+function drawBurstRuler(d,left,right,center){
+ const event=Math.round(PARAMS.seq_child.value),count=Math.max(1,Math.round(PARAMS.seq_burst.value));
+ const positions=d?.burst?.length?d.burst:Array.from({length:count},(_,i)=>i/count);
+ drawRect(left,center,right-left+1,1,1);
+ drawRect(left,center-2,1,5,1);drawRect(right,center-2,1,5,1);
+ const heights=[1,2,4,2,5,2,3,1];
  positions.forEach((when,index)=>{
-   const x=5+Math.round(clamp(when,0,.999)*113),selected=event===index+1;
-   // Each small wave is one sample retrigger on the step-time ruler.
-   const height=[1,2,4,2,5,2,3,1];
-   for(let i=0;i<height.length;++i)drawRect(x-3+i,14-Math.floor(height[i]/2),1,height[i],1);
-   drawRect(x,18,1,4,1);
-   if(selected){drawRect(x-5,10,12,1,1);drawRect(x-5,10,1,10,1);drawRect(x+6,10,1,10,1);}
+   const x=left+Math.round(clamp(when,0,1)*(right-left));
+   const start=clamp(x-3,left,right-heights.length+1);
+   for(let i=0;i<heights.length;++i)drawRect(start+i,center-3-Math.floor(heights[i]/2),1,heights[i],1);
+   drawRect(x,center,1,4,1);
+   if(event===index+1){
+     const box=clamp(x-5,left,right-11);
+     drawRect(box,center-8,12,1,1);drawRect(box,center-8,1,15,1);drawRect(box+11,center-8,1,15,1);
+   }
  });
- if(state.algorithm===5)drawSequenceSliceWarning(sequenceSliceDisplay());
- drawSequenceEventCells(page,d,true);
+}
+function drawSequenceEventPage(page){
+ const d=sequenceUi.data,center=18,right=123;
+ clearDisplay();
+ drawSettingsTitle('L'+((d?.edit||0)+1)+' T'+String((d?.step||0)+1).padStart(2,'0')+' '+page.title+(d?.child?' E'+d.child:''));
+ drawRect(0,8,128,1,1);
+ const midi=PARAMS.seq_midi_channel.value>0,slice=!midi&&state.algorithm===5?sequenceSliceDisplay():null;
+ let left=4;
+ if(slice&&!slice.valid){
+   const warning=slice.own||slice.inherited?'MISSING SLICE '+slice.number:'NO SLICE MAP';
+   print(left,center-3,warning,1);left+=oledWidth(warning)+4;
+ }
+ if(page.sequenceBurst)drawBurstRuler(d,left,right,center);
+ else if(midi)print(left,center-3,'MIDI CH '+PARAMS.seq_midi_channel.value,1);
+ else{
+   const width=right-left+1;
+   const inverted=slice?.valid?[left+Math.round(slice.start*(width-1)),left+Math.round(slice.end*(width-1))]:null;
+   if(inverted)drawRect(inverted[0],center-4,Math.max(1,inverted[1]-inverted[0]+1),9,1);
+   drawWaveformLane(d?.edit||0,[0,1],center,left,width,inverted);sequenceMarkers(center,false,left,width);
+ }
+ drawSequenceEventCells(page,d);
 }
 
 const layersUi={data:null,active:false,wave:false,returnView:null,serial:-1,dismissed:-1,editCorner:-1,holdPad:-1,holdTime:0,holdFired:false,tapPad:-1,tapTime:-1000,focus:0,pages:['','FX CORNER']};
@@ -3929,9 +3963,58 @@ let splitRasterTarget=null;
 // covers values, lock markers, graphs and overlays without duplicating their
 // display dependencies in a second, easily stale list of cache keys.
 const panelPaint={active:null,key:'',signature:'',valid:false,hits:0,paints:0};
-function print(...args){
-    if(panelPaint.active){panelPaint.active.push(['text',...args]);return;}
-    panelPaint.valid=false;panelRuntime.print(...args);
+let saveBadgeText=false; // Text already occupying the bottom-right status area.
+// Schwung's print and text_width use the same OLED font. A six-pixel
+// advance also gives older hosts and the documentation renderer a safe bound.
+function oledWidth(text) {
+    const width=typeof text_width==='function'?text_width(text):0;
+    return width>0?width:text.length*6;
+}
+function fitOledText(text, width) {
+    text=String(text??'');
+    if(width<=0)return '';
+    if(text.length*6<=width||oledWidth(text)<=width)return text;
+    let low=0,high=text.length;
+    while(low<high){
+        const mid=Math.ceil((low+high)/2);
+        if(oledWidth(text.slice(0,mid))<=width)low=mid;
+        else high=mid-1;
+    }
+    return text.slice(0,low);
+}
+function print(x,y,value,color){
+    const text=fitOledText(value,128-x);
+    if(!text)return;
+    if(y>=51&&x+text.length*6>101&&x+oledWidth(text)>101)saveBadgeText=true;
+    if(panelPaint.active){panelPaint.active.push(['text',x,y,text,color]);return;}
+    panelPaint.valid=false;panelRuntime.print(x,y,text,color);
+}
+function cellText(index,y,value,{badge=false,number=false,inset=3}={}) {
+    const start=index%4*32;
+    const end=badge?27:31; // Leave the lock/automation marker and adjacent cell clear.
+    let text=String(value??'');
+    if(number&&text.length*6>end-1&&oledWidth(text)>end-1){
+        const numeric=text.match(/^([+-]?)(\d+(?:\.\d+)?)(Hz|dB|ms|%)?$/);
+        if(numeric){
+            const [,sign,digits,unit='']=numeric;
+            let n=Number(digits),suffix=unit;
+            if(unit==='Hz'&&n>=1000){n/=1000;suffix='k';}
+            else if(unit==='Hz')suffix=''; // Frequency below 1 kHz is shown in Hz.
+            else if(unit==='dB')suffix='';
+            for(let places=2;places>=0;--places){
+                const candidate=sign+Number(n.toFixed(places))+suffix;
+                if(candidate.length*6<=end-1||oledWidth(candidate)<=end-1){text=candidate;break;}
+            }
+        }
+    }
+    text=fitOledText(text,end-1);
+    if(inset>1&&text.length*6>end-inset&&oledWidth(text)>end-inset)inset=1;
+    print(start+inset,y,text,1);
+}
+function pickerRow(row,text,selected) {
+    const y=13+row*10;
+    if(selected)drawRect(0,y-1,128,9,1);
+    print(3,y,text,selected?0:1);
 }
 function cachedPanel(key,render){
     if(panelPaint.active)return render();
@@ -3941,11 +4024,13 @@ function cachedPanel(key,render){
     if(!commands.length)return;
     const signature=JSON.stringify(commands);
     if(panelPaint.valid&&panelPaint.key===key&&panelPaint.signature===signature){++panelPaint.hits;return;}
+    const occupied=saveBadgeText;
     for(const [kind,...args]of commands){
         if(kind==='clear')clear_screen();
         else if(kind==='text')panelRuntime.print(...args);
         else drawRect(...args);
     }
+    saveBadgeText=occupied;
     panelPaint.key=key;panelPaint.signature=signature;panelPaint.valid=true;++panelPaint.paints;
 }
 const CACHED_PANEL_VIEWS=new Set(['settings','pages','mode','fxMenu','lfoDest','projects','synth',
@@ -3953,6 +4038,7 @@ const CACHED_PANEL_VIEWS=new Set(['settings','pages','mode','fxMenu','lfoDest','
     'bankRecovery','midiMapList','midiMapEdit','midiMapPicker','midiMapConfirm']);
 
 function clearDisplay() {
+    saveBadgeText=false;
     layersDisplay.valid=false;
     splitDisplay.valid=false;
     sequenceDisplay.valid=false;
@@ -4135,6 +4221,7 @@ function drawSplitMain() {
 }
 
 function drawRect(x, y, width, height, value) {
+    if(!value&&height>=7&&x<=101&&x+width>=127&&y<=57&&y+height>=64)saveBadgeText=false;
     if(panelPaint.active&&!layersRasterTarget&&!splitRasterTarget){if(width>0&&height>0)panelPaint.active.push(['rect',x,y,width,height,value]);return;}
     if(!panelPaint.active)panelPaint.valid=false;
     if (width <= 0 || height <= 0) return;
@@ -4860,6 +4947,7 @@ function parameterPagesBase() {
 }
 
 function inactiveControl(key) {
+    if(sequenceUi.active&&PARAMS.seq_midi_channel.value>0&&['seq_pos','seq_slice'].includes(key))return true;
     if(key?.startsWith('wind_'))return key!=='wind_enabled'&&(!PARAMS.wind_enabled.value||(key==='wind_depth'&&!PARAMS.wind_color.value));
     const warp=/^warp([1-4])_(.+)$/.exec(key||'');
     if(warp){const type=PARAMS['warp'+warp[1]+'_type'].value,f=warp[2];return f!=='type'&&(type===0||['div','shape'].includes(f)&&type!==1||['grid','pulses'].includes(f)&&type!==2);}
@@ -5094,7 +5182,7 @@ function formatControlValue(control) {
     if(control.key==='bank_pan')return Math.abs(control.value)<.5?'CENTRE':(control.value<0?'L ':'R ')+Math.round(Math.abs(control.value))+'%';
     if(['bank_start','bank_end','bank_level'].includes(control.key))return Math.round(control.value*100)+'%';
     if(['voice_engine_position','voice_engine_stack','voice_engine_pan','voice_engine_depth'].includes(control.key))return (control.value>0&&control.key!=='voice_engine_depth'?'+':'')+Math.round(control.value)+'%';
-    if(/^voice_engine_[1-8]$/.test(control.key))return ['MOTN','LANE','GRNS','CUTS','SMPL','SLIC','GLCH','WEAV','WSET','PRSM','MORF','TXTR','FORM','STOC','PLSR','TABLE','SCAN','FM','NOIS','RSN','PART','LOWF'][Math.round(control.value)]||'';
+    if(/^voice_engine_[1-8]$/.test(control.key))return ENGINE_CELL_NAMES[Math.round(control.value)]||'';
     if(/^(pattern|chain|entry)_fade_.*ms$/.test(control.key))return formatFadeTime(control.value);
     if(control.key==='pattern_fade_position')return control.value.toFixed(1)+'%';
     if(['prism_blur','prism_decay','morph_blur','texture_length','formant_smoothing'].includes(control.key))return formatFadeTime(control.value);
@@ -5192,6 +5280,7 @@ function formatControlValue(control) {
 }
 
 function compactControlValue(control) {
+    if(control?.key==='algorithm'||control?.key==='seq_algorithm')return control.value===ALGORITHMS.length?'MIDI':ENGINE_CELL_NAMES[Math.round(control.value)];
     if(control?.key==='bore_octave')return formatControlValue(control);
     if(/^warp[1-4]_(from|to|mix)$/.test(control?.key))return Math.round(control.value*100)+'%';
     if(control?.key==='warp_cycle')return ['1 BT','2 BT','1BAR','2BAR','4BAR','8BAR','LN A','LN B','LN C','LN D'][Math.round(control.value)];
@@ -5218,8 +5307,8 @@ function compactControlValue(control) {
     if(control?.key?.startsWith('seq_'))return sequenceValue(control);
     if(control?.key?.startsWith('layers_')&&control.format)return control.format(control.value);
     if(control?.key==='bank_pan')return Math.abs(control.value)<.5?'C':(control.value<0?'L':'R')+Math.round(Math.abs(control.value));
-    if(control&&control.key.startsWith('pulsar_'))return formatControlValue(control).slice(0,5);
-    if(control&&control.key.startsWith('stochastic_')&&(control.unit==='%'||control.key==='stochastic_evolution'))return formatControlValue(control).slice(0,4);
+    if(control&&control.key.startsWith('pulsar_'))return formatControlValue(control);
+    if(control&&control.key.startsWith('stochastic_')&&(control.unit==='%'||control.key==='stochastic_evolution'))return formatControlValue(control);
     if(control&&control.key==='voice_engine_assign')return ['TOUCH','DEGR','REG'][Math.round(control.value)];
     if(control&&['voice_engine_position','voice_engine_stack','voice_engine_pan','voice_engine_depth'].includes(control.key))return String(Math.round(control.value));
     if(control&&/^voice_engine_[1-8]$/.test(control.key))return formatControlValue(control);
@@ -5322,10 +5411,8 @@ function compactControlValue(control) {
         }
         return String(value).slice(0, 4);
     }
-    if (control.integer) return String(Math.round(control.value)).slice(0, 4);
-    if (control.value >= 100) return String(Math.round(control.value)).slice(0, 4);
-    if (control.value >= 10) return control.value.toFixed(1).slice(0, 4);
-    return control.value.toFixed(2).slice(0, 4);
+    if (control.integer || control.value >= 100) return String(Math.round(control.value));
+    return control.value.toFixed(control.value >= 10 ? 1 : 2);
 }
 
 function drawParameterCell(index, control, compact = false, maxLabelChars = null) {
@@ -5339,8 +5426,8 @@ function drawParameterCell(index, control, compact = false, maxLabelChars = null
     const y = (compact ? 11 : 13) + row * (compact ? 24 : 26);
     const label = String(control.shortLabel || SHORT_LABELS[control.key] || control.label).slice(0, maxLabelChars ?? (['seq_to_normal','seq_regenerate'].includes(control.key)?5:4));
     const value = compactControlValue(control);
-    print(x + 3, y, label, 1);
-    print(x + ((control.key?.startsWith('reson_')||control.key?.startsWith('partials_')||control.key?.startsWith('lowform_'))&&String(value).length>=5?1:3), y + 11, value, 1);
+    cellText(index,y,label,{badge:control.trigLocked||control.modulated||control.automated});
+    cellText(index,y+11,value,{number:true});
     if(control.trigLocked){drawRect(x+28,y,3,3,1);if(control.soundScope==='lane')drawRect(x+29,y+1,1,1,0);if(control.trigInherited)drawRect(x+27,y+4,4,1,1);}
     else if(control.modulated||control.automated){drawRect(x+28,y,3,3,1);if(!control.modulated)drawRect(x+29,y+1,1,1,0);}
 }
@@ -5415,9 +5502,8 @@ function drawAmpEnvelopePage() {
     }
     for (let index = 0; index < controls.length; index++) {
         const control = controls[index];
-        const x = index * 32 + 3;
-        print(x, 34, SHORT_LABELS[control.key], 1);
-        print(x, 45, compactControlValue(control), 1);
+        cellText(index,34,SHORT_LABELS[control.key],{badge:control.automated});
+        cellText(index,45,compactControlValue(control),{number:true});
         if(control.automated){drawRect(index*32+28,34,3,3,1);drawRect(index*32+29,35,1,1,0);}
         const reservedX = index * 32 + 14;
         drawRect(reservedX, 57, 4, 4, 1);
@@ -5446,7 +5532,7 @@ function drawSequenceEnvelopePage() {
     for(let y=19;y<=baseline;y+=3)drawRect(xGate,y,1,1,1);
     const labels=['ATK','DEC','SUS','REL'];
     const values=[sequenceTimeText(attack),sequenceTimeText(decay),Math.round(timing.sustain*100)+'%',sequenceTimeText(release)];
-    for(let i=0;i<4;++i){const x=i*32+3;print(x,35,labels[i],1);print(i*32+1,46,values[i],1);const reserved=i*32+14;drawRect(reserved,57,4,4,1);drawRect(reserved+1,58,2,2,0);}
+    for(let i=0;i<4;++i){cellText(i,35,labels[i],{badge:true});cellText(i,46,values[i],{number:true});const reserved=i*32+14;drawRect(reserved,57,4,4,1);drawRect(reserved+1,58,2,2,0);}
 }
 
 function readPatternFade() {
@@ -5489,7 +5575,7 @@ function drawPatternFade() {
     controls.forEach((control,i)=>{
         const x=i%4*32,y=i<4?21:44;
         if(!control){drawRect(x+14,y+8,4,4,1);drawRect(x+15,y+9,2,2,0);return;}
-        print(x+1,y,control[0],1);print(x+1,y+10,control[1],1);
+        cellText(i,y,control[0]);cellText(i,y+10,control[1],{number:true});
     });
 }
 function adjustPatternFade(index,delta) {
@@ -5566,7 +5652,7 @@ function drawPathEditor() {
     for(const [index,control] of pathEditorControls().entries()) {
         const x=(index%4)*32,y=index<4?31:48;
         if(!control){drawRect(x+14,y+6,4,4,1);drawRect(x+15,y+7,2,2,0);continue;}
-        print(x+2,y,control.label,1);print(x+2,y+8,control.value,1);
+        cellText(index,y,control.label);cellText(index,y+8,control.value,{number:true});
     }
 }
 function openPathEditor() {
@@ -5603,7 +5689,8 @@ function openEnginePicker(delta=0){
     if(sequenceSoundActive()){showActionMessage('LANE SETTING');return;}
     enginePicker.open=true;enginePicker.renderKey='';enginePicker.armed=false;
     enginePicker.key=currentSettingsPage().voiceEngines?'voice_engine_'+Math.round(PARAMS.voice_engine_edit.value):'algorithm';
-    enginePicker.options=materialActive()?MATERIAL_ENGINE_IDS:ALL_ENGINE_IDS;
+    if(sequenceUi.active && enginePicker.key==='algorithm')enginePicker.key='seq_algorithm';
+    enginePicker.options=enginePicker.key==='seq_algorithm'?SEQUENCE_ALGORITHMS.map((_,i)=>i):materialActive()?MATERIAL_ENGINE_IDS:ALL_ENGINE_IDS;
     const engine=Math.round(PARAMS[enginePicker.key]?.value??state.algorithm);
     enginePicker.selected=clamp(enginePicker.options.indexOf(engine)+delta,0,enginePicker.options.length-1);
     draw();
@@ -5627,7 +5714,8 @@ function handleEnginePicker(status,number,value){
         if(enginePicker.armed){
             const {key,selected,options}=enginePicker;
             enginePicker.open=false;
-            if(key==='algorithm')selectAlgorithm(options[selected]);
+            if(key==='seq_algorithm')selectSequenceAlgorithm(options[selected]);
+            else if(key==='algorithm')selectAlgorithm(options[selected]);
             else{setParamBlocking(key,options[selected]);refreshEditorSnapshot();}
             draw();
         }
@@ -5643,9 +5731,8 @@ function drawEnginePicker(){
     enginePicker.renderKey=signature;clearDisplay();print(1,0,'PLAYBACK ENGINE',1);drawRect(0,8,128,1,1);
     const first=clamp(selected-1,0,options.length-4);
     for(let row=0;row<4;++row){
-        const i=first+row,y=13+row*10;
-        if(i===selected)drawRect(0,y-1,128,9,1);
-        print(3,y,String(i+1).padStart(2,'0')+' '+ALGORITHMS[options[i]],i===selected?0:1);
+        const i=first+row;
+        pickerRow(row,String(i+1).padStart(2,'0')+' '+SEQUENCE_ALGORITHMS[options[i]],i===selected);
     }
     print(1,57,'CLICK SET BACK',1);
 }
@@ -5721,8 +5808,7 @@ function renderSettings() {
     if(page.warpOverview){drawWarpOverview();sequenceLaneDisplay.signature=laneSignature;sequenceLaneDisplay.valid=true;return;}
     if(page.sequenceRecipe){drawSequenceRecipePage();sequenceLaneDisplay.valid=true;sequenceLaneDisplay.signature=laneSignature;return;}
     if(page.sequenceGenerator){drawSettingsTitle('SEQ GENERATE');print(1,23,state.actionMessageTicks>0?state.actionMessage:'CLICK TO OPEN',1);return;}
-    if(page.sequenceTrig){drawSequenceTrig();return;}
-    if(page.sequenceBurst){drawSequenceBurst();return;}
+    if(page.sequenceTrig||page.sequenceBurst){drawSequenceEventPage(page);return;}
     if(page.customMaps){drawCustomMidiProfile();return;}
     if (page.route) { drawFxOrder(); return; }
     if(page.pathEditor){drawPathEditor();return;}
@@ -5756,7 +5842,7 @@ function renderSettings() {
     for (let index = 0; index < 8; index++) {
         const key = page.keys[index];
         if (!key) {
-            if(page.title==='MORPH'&&index===7){print(98,34,'PAIR',1);print(98,46,String(getParam('morph_pair','1>2')).slice(0,5),1);}else drawReservedParameterCell(index, hasFooter);
+            if(page.title==='MORPH'&&index===7){cellText(index,hasFooter?35:39,'PAIR');cellText(index,hasFooter?46:50,getParam('morph_pair','1>2'));}else drawReservedParameterCell(index, hasFooter);
             continue;
         }
         const control = controlForKey(key);
@@ -5965,10 +6051,9 @@ function settingsPagePosition(pages=parameterPages()) {
 }
 
 function drawTitleWithFraction(left,fraction) {
-    const right=String(fraction),rightX=Math.max(1,128-right.length*6);
-    const leftCharacters=Math.max(0,Math.floor((rightX-2)/6));
-    print(1,0,String(left).slice(0,leftCharacters),1);
-    print(rightX,0,right,1);
+    const right=fitOledText(fraction,126),rightX=128-oledWidth(right);
+    print(1,0,fitOledText(left,rightX-2),1);
+    if(right)print(rightX,0,right,1);
 }
 
 function drawSettingsTitle(left,pages=parameterPages()) {
@@ -6335,7 +6420,7 @@ function drawChainTools() {
     drawRect(0,41,128,1,1);
     const controls=[['BANK',String(state.chainBank+1).padStart(2,'0')],
         ['SLOT',String(state.chainSlot+1).padStart(2,'0')],['CUE','HERE'],['CNCL','QUEU']];
-    controls.forEach((c,i)=>{print(i*32+2,44,c[0],1);print(i*32+2,54,c[1],1);});
+    controls.forEach((c,i)=>{cellText(i,44,c[0]);cellText(i,54,c[1],{number:true});});
 }
 function selectEditSlot(index,delta) {
     delta=parameterEncoderDelta(index,'chain_slot',delta);if(!delta)return;
@@ -6365,7 +6450,7 @@ function drawChainFade(scope) {
         random?['LOW',formatFadeTime(v[2])]:null,random?['HIGH',formatFadeTime(v[3])]:null,
         ['MODE',(scope==='entry'?['DEF','CUT','FIX','RAND']:['GLBL','FIX','RAND'])[mode]],null];
     controls.forEach((c,i)=>{const x=i%4*32,y=i<4?21:44;
-        if(c){print(x+1,y,c[0],1);print(x+1,y+10,c[1],1);}
+        if(c){cellText(i,y,c[0]);cellText(i,y+10,c[1],{number:true});}
         else{drawRect(x+14,y+8,4,4,1);drawRect(x+15,y+9,2,2,0);}});
 }
 function adjustChainFade(scope,index,delta) {
@@ -6486,16 +6571,20 @@ function drawPerformanceLayer() {
     print(1,57,'RELEASE TO RETURN',1);
 }
 function openExitConfirmation() {
-    state.exitConfirmation={selection:0,sent:false};resetParameterEncoderMotion();
+    const choices=[{label:'KEEP PLAYING',hint:'STAY IN THRU'}];
+    if(typeof host_suspend_overtake==='function')
+        choices.push({label:'SUSPEND THRU',hint:'KEEP AUDIO RUNNING'});
+    choices.push({label:'EXIT TO SCHWUNG',hint:'EXIT STOPS AUDIO'});
+    state.exitConfirmation={choices,selection:0,sent:false};resetParameterEncoderMotion();
 }
 function drawExitConfirmation() {
     if(state.exitConfirmation.painted===state.exitConfirmation.selection)return;
     state.exitConfirmation.painted=state.exitConfirmation.selection;
-    clearDisplay();print(1,0,'EXIT s3g Thru?',1);
-    print(1,14,'EXIT STOPS AUDIO',1);
-    ['KEEP PLAYING','EXIT TO SCHWUNG'].forEach((text,index)=>{
-        const y=31+index*11,selected=state.exitConfirmation.selection===index;
-        if(selected)drawRect(0,y-1,128,9,1);print(1,y,text,selected?0:1);
+    const {choices,selection}=state.exitConfirmation;
+    clearDisplay();print(1,0,'LEAVE s3g Thru?',1);drawRect(0,8,128,1,1);
+    print(1,11,choices[selection].hint,1);
+    choices.forEach(({label},index)=>{
+        pickerRow(index+1,label,selection===index);
     });
     print(1,57,'TURN/CLICK  BACK:KEEP',1);
 }
@@ -6511,14 +6600,19 @@ function handleExitConfirmation(status,number,value) {
         rebuildIconLedQueue();
     }
     if(request.sent)return true;
-    if(number===MoveMainKnob){const delta=decodeDelta(value);request.selection=clamp(request.selection+Math.sign(delta),0,1);}
+    const last=request.choices.length-1;
+    if(number===MoveMainKnob){const delta=decodeDelta(value);request.selection=clamp(request.selection+Math.sign(delta),0,last);}
     else if(value>0){
         if(number===MoveBack||number===MoveMenu){state.exitConfirmation=null;resetParameterEncoderMotion();}
-        else if(number===MoveUp||number===MoveLeft)request.selection=0;
-        else if(number===MoveDown||number===MoveRight)request.selection=1;
+        else if(number===MoveUp||number===MoveLeft)request.selection=Math.max(0,request.selection-1);
+        else if(number===MoveDown||number===MoveRight)request.selection=Math.min(last,request.selection+1);
         else if(number===MoveMainButton){
             if(!request.selection){state.exitConfirmation=null;resetParameterEncoderMotion();}
-            else{
+            else if(request.selection<last){
+                state.exitConfirmation=null;
+                resetParameterEncoderMotion();
+                host_suspend_overtake();
+            } else{
                 if(state.bankMode){
                     readBankState();
                     if(openBankRecovery()){state.exitConfirmation=null;return true;}
@@ -6586,7 +6680,7 @@ function drawSaveIndicator() {
         return;
     }
     const text=state.saveStatus===2?'saving':state.savedTicks>0&&state.saveStatus===3?'saved':'';
-    if(!text)return;
+    if(!text||saveBadgeText)return;
     const glyphs={s:[7,4,7,1,7],a:[0,7,5,7,5],v:[0,5,5,5,2],i:[2,0,2,2,2],n:[0,6,5,5,5],g:[0,7,5,7,1],e:[0,7,6,4,7],d:[1,1,7,5,7]};
     const x=127-text.length*4;
     drawRect(x-2,57,text.length*4+3,7,0);
@@ -6942,6 +7036,15 @@ function selectClipSlot(step) {
     rebuildLedQueue();
 }
 
+function selectSequenceAlgorithm(index) {
+    setParamBlocking('seq_algorithm',index);
+    if(state.clipRecording && index<ALGORITHMS.length)setParam('clip_automation','algorithm');
+    refreshEditorSnapshot();
+    readSequence();
+    const page=parameterPages().findIndex(p=>p.title==='ENGINE');
+    if(page>=0)state.settingsPage=page;
+    showMessage(SEQUENCE_ALGORITHMS[Math.round(PARAMS.seq_algorithm.value)]);
+}
 function selectAlgorithm(index) {
     if(materialActive()&&!MATERIAL_ENGINE_IDS.includes(index))return;
     state.algorithm = clamp(index | 0, 0, ALGORITHMS.length - 1);
@@ -7307,6 +7410,7 @@ function adjustControl(index, delta) {
     control.value = value;
     PARAMS[control.key].value = value;
     if(control.key==='tempo_bpm')rememberTempoEncoderValue(value);
+    if(control.key==='seq_algorithm'){selectSequenceAlgorithm(value);return;}
     if(control.key.startsWith('seq_')){
         // TYPE inserts/removes pages as soon as its displayed value changes.
         // Use the page resolved before that change, not the shifted index.
@@ -7607,8 +7711,8 @@ function drawSliceEditor() {
     const index=String(d.selected+1).padStart(2,'0'),count=String(d.count).padStart(2,'0');
     if(sliceUi.notice&&state.ticks<sliceUi.noticeUntil)print(1,0,sliceUi.notice,1);
     else {
-        const title='L'+d.lane+' S'+index+'/'+count,page=(d.page+1)+'/'+Math.ceil(d.count/sliceEditorPerPage()),right=128-page.length*6,labelX=Math.max(61,5+title.length*6),labelWidth=Math.max(0,Math.min(7,Math.floor((right-labelX-2)/6)));
-        print(1,0,title,1);if(labelWidth)print(labelX,0,String(d.overflow?'FULL':d.label||(d.loop?'LOOP':'ONCE')).slice(0,labelWidth),1);print(right,0,page,1);
+        const title='L'+d.lane+' S'+index+'/'+count,page=(d.page+1)+'/'+Math.ceil(d.count/sliceEditorPerPage()),right=128-oledWidth(page),labelX=Math.max(61,5+oledWidth(title));
+        print(1,0,title,1);print(labelX,0,fitOledText(d.overflow?'FULL':d.label||(d.loop?'LOOP':'ONCE'),right-labelX-2),1);print(right,0,page,1);
     }
     const xFor=p=>Math.round((p-sliceUi.low)/(sliceUi.high-sliceUi.low)*127);
     const wave=sliceUi.wave,ready=wave&&wave[1]===d.lane;
@@ -7640,7 +7744,7 @@ function drawSliceEditor() {
     const cursor=sliceUi.zoom===1?xFor(d.cursor):64;
     if(cursor>=0&&cursor<128){drawRect(Math.max(0,cursor-1),11,3,18,0);for(let y=11;y<29;y+=2)drawRect(cursor,y,1,1,1);}
     const cells=[['SLIC',index],['STRT',sliceEditorTime(d.points[d.selected])],['END',sliceEditorTime(d.points[d.selected+1])],['ZOOM',Math.round(sliceUi.zoom)+'x']];
-    for(let i=0;i<4;++i){print(i*32+1,32,cells[i][0],1);print(i*32+1,40,cells[i][1].slice(0,5),1);}
+    for(let i=0;i<4;++i){cellText(i,32,cells[i][0]);cellText(i,40,cells[i][1],{number:true});}
     print(1,49,'PRER',1);print(1,57,d.preroll.toFixed(1)+'m',1);
     for(let i=1;i<4;++i){drawRect(i*32+14,49,4,4,1);drawRect(i*32+15,50,2,2,0);}
     print(33,57,('B '+(d.points[d.boundary]*d.duration).toFixed(1)+'ms').slice(0,14),1);
@@ -7760,7 +7864,14 @@ panelRuntime.init = function() {
     draw();
 };
 
+let parkedMaintenanceAt=0;
 panelRuntime.tick = function() {
+    if(panelRuntime.overtakeParked){
+        // The DSP clocks the sequence. Leave the display and controls to the slot editor.
+        const now=Date.now();
+        if(now>=parkedMaintenanceAt){setParam('maintenance',1);parkedMaintenanceAt=now+3000;}
+        return;
+    }
     // Input callbacks remain immediate. Background polling and drawing have
     // the same bounded cadence in free play, stopped transport and all tools.
     const now=Date.now();
@@ -7856,7 +7967,8 @@ function nameEditorPad(model,index){
 function drawNameEditor(model,title){
  clearDisplay();drawTitleWithFraction(title,model.name.length+'/40');
  print(1,11,model.name.slice(0,20),1);print(1,21,model.name.slice(20,40),1);
- drawRect(1+(Math.min(39,model.cursor)%20)*6,19+Math.floor(Math.min(39,model.cursor)/20)*10,5,1,1);
+ const cursor=Math.min(39,model.cursor),row=Math.floor(cursor/20);
+ drawRect(1+oledWidth(model.name.slice(row*20,cursor)),19+row*10,Math.max(1,oledWidth(model.name[cursor]||' ')-1),1,1);
  const keys=nameEditorKeys(model);for(let i=0;i<32;++i)print(i%8*16+1,33+Math.floor(i/8)*7,keys[i].slice(0,2),1);
 }
 function namingRead(){try{return JSON.parse(String(getParam('naming_state','{}')));}catch(_){return {};}}
@@ -8856,7 +8968,7 @@ function drawSynthSpectrum(){
         drawRect(x,y-1,10,1,1);drawRect(x,value>=0?y-height:y,10,height,1);if(value<0&&height>2)drawRect(x+1,y+1,8,height-2,0);
         if(i===selected)drawRect(x-1,10,12,2,1);
     }
-    const p=d.partials[selected];for(const [index,label,value] of [[0,synthType()===10&&d.spectrum>=2?'DIV':'RATIO',p[0].toFixed(2)],[1,'LEVEL',Math.round(p[1]*100)+'%'],[3,synthType()===10?(d.spectrum<2?'HARM':'SUB'):'PART',(synthType()===10?d.spectrum%2*8+selected+1:synthType()===2?selected+1:d.spectrum*8+selected+1)+'/'+(synthType()===10?16:synthType()===2?8:32)]]){print(index*32+3,40,label.slice(0,5),1);print(index*32+3,51,String(value).slice(0,5),1);}drawReservedParameterCell(6);
+    const p=d.partials[selected];for(const [index,label,value] of [[0,synthType()===10&&d.spectrum>=2?'DIV':'RATIO',p[0].toFixed(2)],[1,'LEVEL',Math.round(p[1]*100)+'%'],[3,synthType()===10?(d.spectrum<2?'HARM':'SUB'):'PART',(synthType()===10?d.spectrum%2*8+selected+1:synthType()===2?selected+1:d.spectrum*8+selected+1)+'/'+(synthType()===10?16:synthType()===2?8:32)]]){cellText(index,40,label);cellText(index,51,value,{number:true});}drawReservedParameterCell(6);
 }
 
 function decodeSynthRecipe(hex,data){
@@ -8993,15 +9105,13 @@ function synthFieldValue(f,v){
     return String(Math.round(v));
 }
 function drawSynthCell(index,label,value){
-    const x=index%4*32+3,y=11+Math.floor(index/4)*24;
-    print(x,y,label.slice(0,4),1);print(x,y+11,String(value).slice(0,5),1);
+    const y=11+Math.floor(index/4)*24;
+    cellText(index,y,label);cellText(index,y+11,value,{number:true});
 }
 function drawSynthList(title,items,selected,footer){
     drawTitleWithFraction(title,(selected+1)+'/'+items.length);drawRect(0,8,128,1,1);
     const start=clamp(selected-1,0,Math.max(0,items.length-4));
-    for(let i=0;i<4&&start+i<items.length;++i){const active=start+i===selected,y=12+i*10;
-        if(active)drawRect(0,y-1,128,9,1);print(2,y,items[start+i].slice(0,20),active?0:1);
-    }
+    for(let i=0;i<4&&start+i<items.length;++i)pickerRow(i,items[start+i],start+i===selected);
     print(1,57,footer.slice(0,21),1);
 }
 function synthCurveControlAvailable(index){
@@ -9062,7 +9172,7 @@ function drawSynth(){
         }
         for(let i=0;i<4;++i){
             if(!synthCurveControlAvailable(i+4)){drawReservedParameterCell(i+4);continue;}
-            print(i*32+3,40,labels[i],1);print(i*32+3,51,values[i].slice(0,5),1);
+            cellText(i,40,labels[i]);cellText(i,51,values[i],{number:true});
         }
         return;
     }else if(synthIsBuilder()&&synthUi.page===4){
@@ -9261,15 +9371,13 @@ function resetCustomMidiUi() {
     customMidiUi.selection=0;customMidiUi.confirm=null;customMidiUi.notice='';
 }
 function customMidiTitle(title,fraction='') {
-    const width=fraction.length*6;
-    const limit=Math.floor((128-(width?width+6:0)-1)/6);
-    print(1,0,String(title).slice(0,limit),1);if(fraction)print(128-width,0,fraction,1);
+    drawTitleWithFraction(title,fraction);
     drawRect(0,8,128,1,1);
 }
 function customMidiCell(index,label,value) {
     const x=index%4*32,y=11+Math.floor(index/4)*22;
     if(!label){drawRect(x+14,y+8,4,4,1);drawRect(x+15,y+9,2,2,0);return;}
-    print(x+1,y,String(label).slice(0,5),1);print(x+1,y+10,String(value).slice(0,5),1);
+    cellText(index,y,label);cellText(index,y+10,value,{number:true});
 }
 function customMidiFooter(fallback) {
     return customMidiUi.notice&&state.ticks<customMidiUi.noticeUntil?customMidiUi.notice:fallback;
@@ -9299,9 +9407,8 @@ function customMidiTargetLabel(entry,long=false) {
 function customMidiRows(rows,selected) {
     const offset=clamp(selected-1,0,Math.max(0,rows.length-4));
     for(let row=0;row<4&&offset+row<rows.length;++row){
-        const i=offset+row,y=11+row*10,active=i===selected;
-        if(active)drawRect(0,y-1,128,9,1);
-        print(1,y,String(rows[i]).slice(0,21),active?0:1);
+        const i=offset+row;
+        pickerRow(row,rows[i],i===selected);
     }
 }
 function drawCustomMidiList() {
@@ -9999,7 +10106,22 @@ function updateRemoteE16(data){
     remoteE16.setView(remoteButtons.pageJump?remotePageJumpView(data):view);
 }
 panelRuntime.onMidiMessageExternal=bytes=>{if(syncRemoteTransport())remoteE16.feed(bytes);};
-panelRuntime.onResume=function(){resetMidiSurface();};
+panelRuntime.onResume=function(){
+    uiPolling.lastFrame=-Infinity;
+    uiTiming.last=null;
+    uiTiming.step=-1;
+    state.iconPressed.clear();
+    clearDisplay();
+    lfoScopeUi.renderKey=lfoScopeUi.layoutKey='';
+    materialUi.rendered='';
+    if(state.exitConfirmation)delete state.exitConfirmation.painted;
+    resetMidiSurface();
+    state.ledSent.clear();
+    if(typeof moveInputFilter.invalidateLedCache==='function')moveInputFilter.invalidateLedCache();
+    readSequenceCursor();
+    rebuildLedQueue();
+    draw();
+};
 // One direction controls sound (native relative CC); this direction draws rings.
 function createE16NativeFeedback(send) {
     let identity='';const pending=new Map(),sent=new Map();
@@ -10051,7 +10173,7 @@ export function describeMovePages(clip,part,tempo=120,settings={}){
  if(PARAMS.algorithm)PARAMS.algorithm.value=state.algorithm;
  if(PARAMS.root_note)PARAMS.root_note.value=own.root??60;if(PARAMS.scale)PARAMS.scale.value=own.scale??0;if(PARAMS.tempo_bpm)PARAMS.tempo_bpm.value=tempo;
  const track=clip.sequence?.tracks[part];
- if(track){const values={seq_length:track.length,seq_rate:['1/1','1/2','1/4','1/8','1/16','1/16T','1/32','1/32T','1/64'].indexOf(track.rate),seq_rotation:track.rotation??0,seq_direction:['forward','backward','ping-pong','repeat-ends','random'].indexOf(track.direction??'forward'),seq_path:['horizontal','vertical','diagonal'].indexOf(track.path??'horizontal'),seq_active:track.enabled!==false?1:0,seq_velocity:(track.defaults.velocity??100/127)*127,seq_duration_mode:track.defaults.duration.unit==='ms'?1:0,seq_time_ms:track.defaults.duration.value,seq_gate:track.defaults.duration.value,seq_scale:track.scaleEntry?1:0,seq_clip_beats:clip.loop?.beats??4,seq_type:['normal','euclidean','onset'].indexOf(track.generator?.type??'normal')};for(const[k,v]of Object.entries(values))if(PARAMS[k])PARAMS[k].value=v;}
+ if(track){const values={seq_midi_channel:track.midiChannel??0,seq_algorithm:track.midiChannel?ALGORITHMS.length:state.algorithm,seq_length:track.length,seq_rate:['1/1','1/2','1/4','1/8','1/16','1/16T','1/32','1/32T','1/64'].indexOf(track.rate),seq_rotation:track.rotation??0,seq_direction:['forward','backward','ping-pong','repeat-ends','random'].indexOf(track.direction??'forward'),seq_path:['horizontal','vertical','diagonal'].indexOf(track.path??'horizontal'),seq_active:track.enabled!==false?1:0,seq_velocity:(track.defaults.velocity??100/127)*127,seq_duration_mode:track.defaults.duration.unit==='ms'?1:0,seq_time_ms:track.defaults.duration.value,seq_gate:track.defaults.duration.value,seq_scale:track.scaleEntry?1:0,seq_clip_beats:clip.loop?.beats??4,seq_type:['normal','euclidean','onset'].indexOf(track.generator?.type??'normal')};for(const[k,v]of Object.entries(values))if(PARAMS[k])PARAMS[k].value=v;}
  if(track?.generator){for(let i=1;i<21;i++)if(PARAMS[RECIPE_KEYS[i]])PARAMS[RECIPE_KEYS[i]].value=track.generator.values[i];PARAMS.seq_recipe_shift.value=track.generator.shift??0;}
  for(const [k,v]of Object.entries(settings))if(PARAMS[k])PARAMS[k].value=v;
  if(Array.isArray(settings.__lfos)){const selected=Math.max(0,Math.min(7,settings.__lfoEdit||0));lfoUi.data={selected,values:settings.__lfos,parts:[...Array(clip.parts.length).keys(),4],engines:settings.__lfoEngines||[-1,...clip.parts.map(p=>['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform','bore'].indexOf(p.engine))],allowed:settings.__lfoAllowed||[0],primary:['motion','lanes','grains','cutups','sample','slices','glitch','weave','wavesets','prism','morph','texture','formant','stochastic','pulsar','table','scanned','fm','noise','reson','partials','lowform','bore'].indexOf(clip.parts[settings.__lfos[selected][9]]?.engine),motionSound:clip.parts[settings.__lfos[selected][9]]?.parameters?.motion_sound??0};for(let slot=0;slot<8;++slot)LFO_FIELDS.forEach((f,i)=>{PARAMS['lfo'+(slot+1)+'_'+f].value=settings.__lfos[slot][i];});PARAMS.lfo_select.value=selected+1;syncLfoPageKeys();}

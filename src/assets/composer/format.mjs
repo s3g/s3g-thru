@@ -289,7 +289,7 @@ const unitMatches = (t, unit, p) => {
 function track(v, p) {
   keys(v, p, [
     'length', 'rate', 'rotation', 'direction', 'path', 'seed', 'enabled',
-    'scaleEntry', 'defaults', 'trigs', 'generator'
+    'scaleEntry', 'midiChannel', 'defaults', 'trigs', 'generator'
   ]);
   num(field(v, 'length', p), p + '.length', 1, 32, true);
   choice(field(v, 'rate', p), p + '.rate', RATES);
@@ -301,6 +301,7 @@ function track(v, p) {
     choice(v.path, p + '.path', PATHS);
   optBool(v, 'enabled', p, true);
   optBool(v, 'scaleEntry', p, false);
+  optNum(v,'midiChannel',p,0,0,16,true);
   if (v.defaults !== undefined)
     {locks(v.defaults,p+'.defaults');need(v.defaults.pitch===undefined||v.defaults.pitch===0,p+'.defaults.pitch','set the lane root instead');need(!v.defaults.sound||Object.keys(v.defaults.sound).length===0,p+'.defaults.sound','put lane sound defaults in part.parameters');}
   const unit = v.defaults?.duration?.unit || 'ms';

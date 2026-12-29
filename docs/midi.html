@@ -22,6 +22,7 @@
         <h2 id="options">MIDI options at a glance</h2>
         <div class="table-scroll"><table class="readout-table"><thead><tr><th>Option</th><th>Messages and channels</th><th>Best use</th></tr></thead><tbody>
           <tr><td>Note input</td><td>Notes, sustain, pitch bend, wheel and pressure on channels 1–4</td><td>Play parts A–D from keys, pads or a sequencer. This remains active regardless of parameter mode.</td></tr>
+          <tr><td><a href="sequence.html#midi-out">Sequence MIDI OUT</a></td><td>Internal notes on channels 1–16, with optional MIDI Clock and Start/Stop</td><td>Play a Schwung instrument from a Thru Sequence lane. Match the lane’s CHAN to the slot’s receive channel.</td></tr>
           <tr><td>NRPN</td><td>14-bit NRPN on channels 5–8 for A–D; channel 16 for shared controls</td><td>Full, stable parameter addressing and two-way feedback.</td></tr>
           <tr><td>Custom profile</td><td>Learned or manually assigned channel/CC addresses</td><td>Fixed A–D or Focus targets, adaptive engine slots, commands and controller banks.</td></tr>
           <tr><td>Generic CC</td><td>Eight consecutive absolute CCs on a configurable channel</td><td>A small controller that should follow the eight controls visible on Move.</td></tr>

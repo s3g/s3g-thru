@@ -1,6 +1,7 @@
     bool isQuad() const {return splitEnabled&&quadMode;}
     int partCount() const {return isQuad()?4:2;}
     int voicesPerPart() const {return isQuad()?2:4;}
+    int partForVoiceSlot(std::size_t slot) const {return splitEnabled?static_cast<int>(slot)/voicesPerPart():0;}
     int cuesPerPart() const {return isQuad()?2:4;}
     int firstLaneForPart(int part) const {return isQuad()?part:part*2;}
     bool partOwnsLane(int part,std::size_t lane) const

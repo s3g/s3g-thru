@@ -32,9 +32,9 @@ press **Step 2** for Global Settings. **Shift + main encoder click** opens its
 section picker: choose **System → Help → Modules → s3g Thru**. Inside Thru,
 **Shift + Menu** opens the diagnostic reports and shortcut reminder.
 
-Version 0.35.2 adds the BORE synthesis engine, Wind Input for MIDI breath
-controllers, and Sequence lane references for Timing Warps. See the
-[release notes](release-notes/RELEASE_NOTES_0.35.2.md).
+Version 0.36.0 lets each Sequence lane play a Schwung instrument slot. Suspend
+Thru to edit the receiving instrument while the sequence keeps playing, then
+resume at the current step. See the [release notes](release-notes/RELEASE_NOTES_0.36.0.md).
 Use the manual's [Projects guide](https://s3g.github.io/s3g-thru/projects.html)
 for backup and restore.
 

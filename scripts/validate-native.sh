@@ -9,6 +9,7 @@ python3 -m json.tool "$repo_dir/src/module.json" >/dev/null
 python3 -m json.tool "$repo_dir/release.json" >/dev/null
 node "$repo_dir/scripts/validate-release.mjs" --local
 node "$repo_dir/scripts/render-doc-screens.mjs" --check
+node "$repo_dir/scripts/render-doc-screens.mjs" --audit-layout
 node "$repo_dir/scripts/check-docs.mjs"
 
 python3 - "$repo_dir/src/module.json" <<'PY'

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {oledTextWidth} from '../scripts/oled-font.mjs';
 import {testUiBackground} from './test_ui_background.mjs';
 
 const uiPath = process.argv[2];
@@ -285,7 +286,7 @@ globalThis.__testSplit = {pages:parameterPages,parse:parseSplitState,keys:active
 globalThis.__testIdentity={tag:clipModeTag,notice:clipModeNotice,show:showClipModeNotice,draw:draw,parse:parseClipBankState,remember:rememberClipModeSnapshot,bank:showClipBankNotice};
 globalThis.__testMode={queue:queueModeChange,service:serviceModeChange,current:currentPerformanceMode,decode:decodeSplitState};
 globalThis.__testSequenceSound={read:readSequenceSound,active:sequenceSoundActive,model:sequenceSoundUi,adjust:adjustSequenceSound};
-globalThis.__testSequence={model:sequenceUi,timing:uiTiming,read:readSequence,cursor:readSequenceCursor,tickGesture:tickSequenceGesture,control:controlForKey,adjust:adjustControl,page:adjustSettingsPage,drain:drainLedQueue};
+globalThis.__testSequence={model:sequenceUi,timing:uiTiming,read:readSequence,cursor:readSequenceCursor,drawWave:drawSequenceWave,tickGesture:tickSequenceGesture,control:controlForKey,adjust:adjustControl,page:adjustSettingsPage,drain:drainLedQueue};
 globalThis.__testLayers={model:layersUi,read:readLayers,action:applyMomentaryControl,padNote:padMidiNote,control:controlForKey,gesture:layersCornerGesture,tickGesture:tickLayersCornerGesture,pageSide:layersPageSide,iconStates:iconLedStates,groups:LAYERS_FX_GROUPS,order:LAYERS_FX_ORDER,picker:layersPicker,openPicker:openLayersPicker};
 globalThis.__testResetEncoders = resetParameterEncoderMotion;
 globalThis.__testNextControlValue = nextControlValue;
@@ -313,6 +314,8 @@ globalThis.__testBankRecovery=bankRecovery;
 globalThis.__testMaterial={model:materialUi,map:materialMap,read:readMaterialState,readPads:readMaterialPads,keys:activeControlKeys,updateFolder:updateMaterialFolder};
 globalThis.__testCustomMidi={ui:customMidiUi,read:readCustomMidi,groups:customMidiGroups};
 globalThis.__testSliceUi={model:sliceUi,source:sliceSourceUi,draw:drawSliceEditor,open:openSliceEditor,read:readSliceEditor,readSource:readSliceSource,control:controlForKey,poll:fetchUiPoll,cached:withUiPollCache};
+globalThis.__testOled={cell:cellText,parameter:drawParameterCell,compact:compactControlValue,title:drawTitleWithFraction,
+    clear:clearDisplay,print:print,save:drawSaveIndicator,engines:ALGORITHMS,engineNames:ENGINE_CELL_NAMES};
 globalThis.__testTools={entries:pageEntries,categories:categoryPageEntries,
     params:PARAMS,pages:parameterPages,drawAll:draw,led:padColor,
     hub:pageHubEntries,picker:pagePickerEntries,categoryFor:pageCategoryForPage,
@@ -1073,6 +1076,36 @@ globalThis.onMidiMessageInternal([0xB0,51,127]);globalThis.onMidiMessageInternal
 globalThis.onMidiMessageInternal([0xB0,3,127]);globalThis.onMidiMessageInternal([0xB0,3,127]);
 assert.equal(exitCount,1,'Only explicit Exit + click leaves; duplicate clicks are harmless');
 console.log('s3g Thru exit confirmation: safe default, cancel/repeated Back, no audio/transport stop before confirmation and single deliberate host exit: PASS');
+
+// Schwung 1.9.5 parks modules with self-managed Back and calls onResume
+// on the same UI. Only a final close should reach the unload cleanup.
+assert.equal(JSON.parse(fs.readFileSync(new URL('../src/module.json',import.meta.url))).capabilities.suspend_self_managed,true);
+globalThis.__testFx.state().exitConfirmation=null;
+let suspends=0;
+globalThis.host_suspend_overtake=()=>{suspends++;globalThis.overtakeParked=true;};
+const beforeSuspend=blockingWrites.length;
+globalThis.onMidiMessageInternal([0xb0,51,127]);
+globalThis.tick();
+assert([...screenText.values()].some(w=>w[2]==='SUSPEND THRU'));
+globalThis.onMidiMessageInternal([0xb0,54,127]);
+globalThis.onMidiMessageInternal([0xb0,3,127]);
+assert.equal(suspends,1);
+assert.equal(exitCount,1);
+assert.equal(globalThis.__testFx.state().exitConfirmation,null);
+const beforePark=[paramReads.length,drawWrites.length,padWrites.length,buttonWrites.length];
+for(let i=0;i<20;i++)globalThis.tick();
+assert.deepEqual([paramReads.length,drawWrites.length,padWrites.length,buttonWrites.length],beforePark);
+delete globalThis.overtakeParked;
+globalThis.onResume();
+assert(drawWrites.length>beforePark[1],'Repaint the screen after another editor owned it');
+assert(!blockingWrites.slice(beforeSuspend).some(([key])=>['all_notes_off','clip_playing','clip_record','record_gate'].includes(key)));
+globalThis.onMidiMessageInternal([0xb0,51,127]);
+for(let i=0;i<2;i++)globalThis.onMidiMessageInternal([0xb0,63,127]);
+globalThis.onMidiMessageInternal([0xb0,3,127]);
+assert.equal(exitCount,2);
+assert.equal(suspends,1);
+delete globalThis.host_suspend_overtake;
+console.log('Suspend, parked UI ticks, resume and full exit: PASS');
 
 globalThis.onUnload();
 assert(blockingWrites.some((write) => write[0] === 'all_notes_off'));
@@ -3591,10 +3624,10 @@ console.log('s3g Thru Layers UI: real split-keyboard pitch, normal engine pages,
  assert(blockingWrites.slice(before).some(([key,value])=>key==='seq_hold'&&Number(value)===0));
  const at=drawWrites.length;tools.drawAll();const drawn=drawWrites.slice(at);
  assert(hasAnyRightFraction(drawn),'trig editor uses normal right-aligned page fraction');
- assert(drawn.some(w=>w[0]==='print'&&w[1]===33&&w[2]===38&&/^[A-G]#?-?\d$/.test(String(w[3]))),
+ assert(drawn.some(w=>w[0]==='print'&&w[1]===33&&w[2]===36&&/^[A-G]#?-?\d$/.test(String(w[3]))),
    'NOTE retains the note name');
  assert(!drawn.some(w=>w[0]==='print'&&w[2]===57),'TRIG has no redundant bottom note report');
- assert(drawn.some(w=>w[0]==='print'&&w[2]===31&&String(w[3]).startsWith('POS'))
+ assert(drawn.some(w=>w[0]==='print'&&w[2]===27&&String(w[3]).startsWith('POS'))
    &&drawn.some(w=>w[0]==='print'&&w[2]===47&&w[3]==='MICRO'),
    'TRIG parameter rows have extra vertical spacing');
  assert(drawn.some(w=>w[0]==='rect'&&w[3]===1&&w[4]===15),'highlighted POS marker is drawn');
@@ -3608,11 +3641,26 @@ console.log('s3g Thru Layers UI: real split-keyboard pitch, normal engine pages,
  data.burst=[0,.25,.5,.75];data.values[16]=4;data.values[9]=2;data.values[17]=.25;
  params.seq_state=JSON.stringify(data);ui.read();state.settingsPage=tools.pages().indexOf(burstPage);
  const burstAt=drawWrites.length;tools.drawAll();const burstDraw=drawWrites.slice(burstAt);
- assert(burstDraw.some(w=>w[0]==='rect'&&w[1]===5+Math.round(.25*113)&&w[2]===18),'Burst shows each event on the compact step-time ruler');
+ assert(burstDraw.some(w=>w[0]==='rect'&&w[1]===4+Math.round(.25*119)&&w[2]===18),'Burst shows each event on the compact step-time ruler');
  assert(burstDraw.some(w=>w[0]==='print'&&w[3]==='WHEN'));
  assert(burstDraw.some(w=>w[0]==='print'&&w[2]===27&&String(w[3]).startsWith('POS'))
-   &&burstDraw.some(w=>w[0]==='print'&&w[2]===45&&w[3]==='BURST'),
+   &&burstDraw.some(w=>w[0]==='print'&&w[2]===47&&w[3]==='BURST'),
    'Burst parameter rows have extra vertical spacing');
+ // MIDI lanes use the same graphic band and fixed text rows on both pages.
+ const channel=globalThis.__testParams.seq_midi_channel,previousChannel=channel.value;
+ channel.value=16;
+ for(const name of ['TRIG','BURST']){
+   state.settingsPage=tools.pages().findIndex(p=>p.title===name);
+   const from=drawWrites.length;tools.drawAll();const frame=drawWrites.slice(from);
+   const texts=frame.filter(w=>w[0]==='print');
+   assert(texts.some(w=>w[1]===33&&w[2]===27&&String(w[3]).startsWith('NOTE')));
+   assert(texts.some(w=>w[1]===33&&w[2]===36&&/^[A-G]/.test(String(w[3]))));
+   assert(texts.some(w=>w[1]===1&&w[2]===47));
+   assert(texts.some(w=>w[1]===1&&w[2]===56));
+   if(name==='TRIG')assert(texts.some(w=>w[2]===15&&w[3]==='MIDI CH 16'));
+   else assert(frame.some(w=>w[0]==='rect'&&w[1]===4&&w[2]===18&&w[3]===120));
+ }
+ channel.value=previousChannel;
  state.settingsPage=tools.pages().findIndex(p=>p.title==='TRIG');
  data.values[13]=.8;data.mask=0;params.seq_state=JSON.stringify(data);ui.read();
  before=blockingWrites.length;cc(119);globalThis.__testResetEncoders();cc(71,4);cc(119,0);
@@ -5236,6 +5284,22 @@ if(process.env.S3G_THRU_SEQ_SLICES_FIXTURE){
  console.log('Slice LFO OLED: effective numbered selection and modulation marker above retained locks; other locked engine readouts unchanged: PASS');
 }
 
+// MIDI OUT uses the accepted event history even when several sends occur between UI frames.
+{
+ const seq=globalThis.__testSequence, channel=globalThis.__testParams.seq_midi_channel;
+ const oldData=seq.model.data, oldActive=seq.model.active, oldValue=channel.value, oldCursor=params.seq_cursor_state;
+ try {
+  channel.value=3;seq.model.active=true;
+  const lanes=Array.from({length:4},()=>[1,2,2,1,0]);
+  seq.model.data={active:1,edit:2,playing:0,lanes};
+  for(const [history,label] of [[0,'TX --'],[61,'TX 01:C4'],[(61<<13)|201,'TX 01:C4 > 02:C5'],[(61<<13)|189,'TX 01:C4 > 02:C4'],[(3970<<13)|4096,'TX 32:C#-1 > 32:G9']]){
+   params.seq_cursor_state=[1,2,0,...lanes.flat(),history].join(',');
+   seq.cursor();const at=drawWrites.length;seq.drawWave(seq.model.data);
+   assert(drawWrites.slice(at).some(w=>w[0]==='print'&&w[3]===label),label);
+  }
+ } finally {seq.model.data=oldData;seq.model.active=oldActive;channel.value=oldValue;params.seq_cursor_state=oldCursor;}
+}
+
 // Turning a parameter encoder while a Sequence pad is down is an edit
 // gesture, even before the long-press timer's next display tick.
 {
@@ -5840,4 +5904,41 @@ testUiBackground({drawWrites,screenText,screenBits,paramReads,paramWrites,blocki
   assert.equal(seq.data.mask,2);assert.equal(seq.data.lanes[0][0],5,'Coarse model cannot rewind the live cursor');assert.equal(seq.cursorRevision,revision);
   console.log('UI frame stalls: cached models apply once, context/direct-read invalidation, 197ms frame distinguished from 7ms individual reads, coherent peak attribution/text fit and authoritative fast cursor PASS');
  }finally{Date.now=oldNow;globalThis.host_module_get_param=oldGet;Object.assign(s,saved);Object.assign(seq,savedSeq);Object.assign(poll,savedPoll);f.models.clear();}
+}
+
+{
+ const oled=globalThis.__testOled, params=globalThis.__testParams, state=globalThis.__testFx.state();
+ const getWrites=fn=>{const start=drawWrites.length;fn();return drawWrites.slice(start);};
+ const original=globalThis.text_width, prior={view:state.view,saveStatus:state.saveStatus};
+ try{
+  globalThis.text_width=oledTextWidth;
+  const text=fn=>getWrites(fn).filter(w=>w[0]==='print');
+  const visible=(value,index)=>text(()=>oled.cell(index,45,value,{number:true}))[0];
+  for(const [value,expected] of [['65535','65535'],['350ms','350ms'],['-43dB','-43dB'],['+17.6dB','+17.6'],['2000Hz','2k'],['3002.6','3003']]){
+   for(let i=0;i<4;i++){
+    const w=visible(value,i);
+    assert.equal(w[3],expected);assert(w[1]>i*32&&w[1]+oledTextWidth(w[3])<=(i+1)*32-1);
+   }
+  }
+  const marked=text(()=>oled.cell(2,13,'RESET',{badge:true}))[0];
+  assert(marked[1]+oledTextWidth(marked[3])<=2*32+27,'Lock symbol has its own gutter');
+  for(let i=0;i<=oled.engines.length;i++){
+   const name=oled.compact({...params.seq_algorithm,value:i});
+   assert(name&&oledTextWidth(name)<=30);
+   if(i<oled.engines.length)assert.equal(oled.compact({...params.voice_engine_1,value:i}),name);
+   else assert.equal(name,'MIDI');
+  }
+  assert.equal(oled.engineNames[oled.engines.indexOf('BORE')],'BORE');
+  for(const count of ['1/11','128/128']){
+   const [title,fraction]=text(()=>oled.title('REC T32 ABCD LONG PARAMETER PAGE',count));
+   assert.equal(fraction[1]+oledTextWidth(count),128);
+   assert(title[1]+oledTextWidth(title[3])<fraction[1]);
+  }
+  state.view='settings';state.saveStatus=2;
+  oled.clear();oled.print(98,54,'65535',1);
+  assert.equal(getWrites(()=>oled.save()).length,0,'Saving cannot erase a right-hand parameter');
+  oled.clear();oled.print(1,57,'SHORT',1);
+  assert(getWrites(()=>oled.save()).some(w=>w[0]==='rect'),'Saving uses the available footer');
+  console.log('OLED layout: engine names, numeric extremes in every column, badge gutters, page counters and save overlays PASS');
+ }finally{if(original===undefined)delete globalThis.text_width;else globalThis.text_width=original;Object.assign(state,prior);}
 }

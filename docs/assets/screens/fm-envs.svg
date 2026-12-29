@@ -10,15 +10,15 @@
     <text x="3" y="16.5" fill="#dce8e1">ATK1</text>
     <text x="3" y="27.5" fill="#dce8e1">35ms</text>
     <text x="35" y="16.5" fill="#dce8e1">DEC1</text>
-    <text x="35" y="27.5" fill="#dce8e1">750ms</text>
+    <text x="33" y="27.5" fill="#dce8e1">750ms</text>
     <text x="67" y="16.5" fill="#dce8e1">END1</text>
     <text x="67" y="27.5" fill="#dce8e1">35.0</text>
     <text x="99" y="16.5" fill="#dce8e1">CRV1</text>
     <text x="99" y="27.5" fill="#dce8e1">EXP</text>
     <text x="3" y="40.5" fill="#dce8e1">ATK2</text>
-    <text x="3" y="51.5" fill="#dce8e1">150ms</text>
+    <text x="1" y="51.5" fill="#dce8e1">150ms</text>
     <text x="35" y="40.5" fill="#dce8e1">DEC2</text>
-    <text x="35" y="51.5" fill="#dce8e1">1.20s</text>
+    <text x="33" y="51.5" fill="#dce8e1">1.20s</text>
     <text x="67" y="40.5" fill="#dce8e1">END2</text>
     <text x="67" y="51.5" fill="#dce8e1">20.0</text>
     <text x="99" y="40.5" fill="#dce8e1">CRV2</text>

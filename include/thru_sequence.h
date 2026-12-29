@@ -80,6 +80,7 @@ struct Generator {
 };
 struct Lane {
   int length = 16, rate = 4, rotation = 0, direction = 0, path = 0;
+  std::uint8_t midiChannel = 0; // 0 plays the audio engine, 1..16 address Schwung slots.
   std::uint32_t directionSeed = 0;
   bool enabled = true, scaleEntry = false, timeMode = false;
   float velocity = 100, gate = .8f, timeMs = 1000;

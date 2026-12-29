@@ -4,8 +4,8 @@ title: "s3g Thru"
 authors:
   - family-names: "Greenlee"
     given-names: "Shawn"
-version: "0.35.2"
-date-released: 2026-12-03
+version: "0.36.0"
+date-released: 2026-12-28
 repository-code: "https://github.com/s3g/s3g-thru"
 url: "https://s3g.github.io/s3g-thru/"
 license: "BSD-3-Clause"

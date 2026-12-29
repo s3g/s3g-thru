@@ -70,12 +70,22 @@ void testFormerTransitionTakeMigration() {
     t->setChainEntry(1,5,3);t->chainEditSlot=1;setParam(t.get(),"entry_fade_mode","2");setParam(t.get(),"entry_fade_ms","8000");
     t->chainPlayBank=3;assert(t->savePersistentState());
     const auto path=std::string(directory)+"/thru-clips.bin";
-    auto* file=std::fopen(path.c_str(),"rb");assert(file);assert(std::fseek(file,0,SEEK_END)==0);
-    const long length=std::ftell(file);std::rewind(file);std::vector<unsigned char> bytes(static_cast<std::size_t>(length)-4u);
-    assert(std::fread(bytes.data(),1,bytes.size(),file)==bytes.size());std::fclose(file);
-    stripVoiceEngineExtension(bytes);
-    bytes.resize(bytes.size()-37128);bytes[8]=19;
-    constexpr std::size_t footer=4104u;assert(bytes.size()>footer);
+    constexpr std::size_t footer=8u+4u*kSavedChainCount*kClipChainLength;
+    const auto readThroughChainFooter=[&] {
+        auto* file=std::fopen(path.c_str(),"rb");assert(file);
+        assert(std::fseek(file,0,SEEK_END)==0);
+        const long length=std::ftell(file);assert(length>4);std::rewind(file);
+        std::vector<unsigned char> payload(static_cast<std::size_t>(length)-4u);
+        assert(std::fread(payload.data(),1,payload.size(),file)==payload.size());
+        assert(std::fclose(file)==0);
+        stripVoiceEngineExtension(payload);
+        constexpr std::size_t engineBytes=37128;
+        assert(payload.size()>engineBytes+footer && payload[8]==23);
+        payload.resize(payload.size()-engineBytes);payload[8]=19;
+        assert(std::memcmp(payload.data()+payload.size()-footer,"1NRT",4)==0);
+        return payload;
+    };
+    auto bytes=readThroughChainFooter();
     const auto countAt=bytes.size()-footer+8u+4u; // Chain 01, entry 02.
     std::vector<unsigned char> record;
     for(std::uint32_t word:{2u,1u,0u,250u,0u,0u,3u,250u,10000u,3u})
@@ -94,34 +104,9 @@ void testFormerTransitionTakeMigration() {
     bytes[countAt]=1u;writeFixture();assert(!t->readClipFileFromPath(path.c_str()));
     assert(t->clipChain()[1].clip==5&&t->clipChain()[1].fade.time==8000);
     // A new save drops obsolete gesture records and keeps the zeroed format-19 footer inside the current format.
-    assert(t->savePersistentState());file=std::fopen(path.c_str(),"rb");assert(file);
-    auto* sliceProbe=std::tmpfile();assert(sliceProbe);assert(t->writeSliceExtension(sliceProbe,t->clipSlots));const long sliceBytes=std::ftell(sliceProbe);assert(sliceBytes>0);assert(std::fclose(sliceProbe)==0);
-    const long bankTailBytes=4+64*(24+16*(768+32))+4+64*(8+16*12)+sliceBytes;
-    constexpr long layersTailBytes=4+64*(8+LayerPatch::size*4);
-    constexpr long sequenceTailBytes=4+64*s3g_thru_sequence::patternSize*4
-        +4+64*(4*(2+32*9)+4*6+8)*4
-        +4+64*4*32*2;
-    const long engineTailBytes=4+64*5*11*4+4+64*5*18*4+4+64*5*8*4+bankTailBytes+layersTailBytes+sequenceTailBytes+2*(4+64*4*4); // Lane preferences and Pulsar seeds.
-    constexpr long directionBytes=4+64*4*8;
-    constexpr long shiftBytes=4+64*4*4;
-    constexpr long pathBytes=4+64*4*4;
-    constexpr long lfoBytes=4+64*(10*124+4*2*32*24)+4+64*(8*200+4*2*32*72)+4+64*8*72+4+64*5*4*40*4;
-    // Count every extension after the touch-window footer.
-    constexpr long boreProgramBytes=4+64*5*4*s3g_thru_bore::fields*4;
-    std::uint32_t materialProgramBytes=0;
-    assert(std::fseek(file,-8-boreProgramBytes,SEEK_END)==0 && readU32(file,materialProgramBytes));
-    assert(materialProgramBytes>=4u+64u*4u*4u);
-    constexpr long fixedSourceBytes=4+64*5*13*4+4+64*5*2*4+4+64*(8+4*8*4)
-        +4+64*4+4+64*4*4; // TLV1, ERG1, WRP1, MAT1 and FLW1.
-    const long sourceBytes=fixedSourceBytes+materialProgramBytes+4+boreProgramBytes;
-    assert(std::fseek(file,-8-sourceBytes,SEEK_END)==0);std::uint32_t touchBytes=0;assert(readU32(file,touchBytes));assert(touchBytes>=264);
-    const long scannedBytes=sourceBytes+touchBytes+4+64*5*4+4+64*5*4*32*4+4+64*5*4*104*4+4+64*5*4*32*4+4+64*5*4*88*4+4+64*5*4*9*4+4+64*5*4*16*4+4+64*5*4*7*4+4+64*5*4*8*4+4+64*5*4*23*4;
-    assert(std::fseek(file,-8-scannedBytes,SEEK_END)==0);std::uint32_t soundLockTailBytes=0;assert(readU32(file,soundLockTailBytes));
-    assert(soundLockTailBytes>=264u);
-    assert(std::fseek(file,-8-directionBytes-shiftBytes-pathBytes-lfoBytes-soundLockTailBytes-scannedBytes,SEEK_END)==0);std::uint32_t recipeBytes=0;assert(readU32(file,recipeBytes));
-    const long currentTailBytes=engineTailBytes+recipeBytes+4+directionBytes+shiftBytes+pathBytes+lfoBytes+soundLockTailBytes+scannedBytes;
-    assert(std::fseek(file,-8-currentTailBytes,SEEK_END)==0);std::uint32_t voicePlayBytes=0;assert(readU32(file,voicePlayBytes));
-    assert(std::fseek(file,-static_cast<long>(4100+37128+15364+voicePlayBytes+currentTailBytes),SEEK_END)==0);std::uint32_t count=99;
-    for(std::size_t i=0;i<kSavedChainCount*kClipChainLength;++i){assert(readU32(file,count));assert(count==0u);}
-    std::fclose(file);t.reset();removeBackgroundTestDirectory(directory);
+    assert(t->savePersistentState());
+    const auto saved=readThroughChainFooter();
+    const auto firstCount=saved.end()-static_cast<std::ptrdiff_t>(footer-8u);
+    assert(std::all_of(firstCount,saved.end(),[](unsigned char byte){return byte==0;}));
+    t.reset();removeBackgroundTestDirectory(directory);
 }

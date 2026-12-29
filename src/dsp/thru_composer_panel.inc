@@ -15,6 +15,7 @@ std::uint64_t composerPanelCapturedGeneration=0,composerPanelCapturedProject=0;
 std::uint64_t composerPanelAt=0,composerPanelRevision=0;
 int composerPanelActive=-1,composerPanelSelectedLane=0,composerPanelFocus=0;
 std::atomic<int> composerPanelLiveLane{0},composerPanelLiveFocus{0};
+int composerPanelSendClock=1;
 float composerPanelTempo=120;int composerPanelLfoEdit=0;
 std::array<bool,s3g_thru_lfo::destinations.size()> composerPanelLfoAllowed{};
 std::array<bool,Engine::kPlaybackAlgorithmCount> composerPanelLfoEngines{};
@@ -83,7 +84,7 @@ void captureComposerPanel() {
   for(std::size_t d=0;d<composerPanelLfoAllowed.size();++d)composerPanelLfoAllowed[d]=controlLfoDestinationAvailable(lfo,int(d));
   for(std::size_t a=0;a<Engine::kPlaybackAlgorithmCount;++a)composerPanelLfoEngines[a]=lfo.target<controlLfoPartCount()&&controlLfoHasEngine(lfo.target,a);
   c.clipNoteCount=c.clipPointCount=0; // Performance data is read only by explicit Export/Import.
-  composerPanelActive=activeClip;composerPanelRevision=persistentRevision;composerPanelTempo=tempoBpm;composerPanelPolyphony=polyphonyCompensation;
+  composerPanelActive=activeClip;composerPanelRevision=persistentRevision;composerPanelTempo=tempoBpm;composerPanelSendClock=sequenceSendClock;composerPanelPolyphony=polyphonyCompensation;
   composerPanelJob.store(2,std::memory_order_release);
 }
 void publishComposerPanel() {
@@ -112,7 +113,7 @@ void publishComposerPanel() {
     const auto& p=c.splitEnabled?c.splitSettings[part]:c.singleSettings;const auto& cfg=p.engines;
     const int entry=std::clamp(cfg.edit,0,slots-1);const auto& variation=cfg.variations[entry];
     auto values=composerObject({{"pad_mode",p.mode},{"voice_mode",p.voiceMode},{"hold_release_ms",p.holdMs},{"root_note",p.root},{"scale",p.scale},
-      {"pad_octave",p.octave},{"pressure_mode",p.pressure},{"lane_variation",p.variation},{"part_mute",p.muted},{"stack_scan_paused",p.stackHold},{"glitch_buffer_lock",p.glitchHold},{"polyphony_comp",composerPanelPolyphony?1:0},
+      {"seq_clock_out",composerPanelSendClock},{"pad_octave",p.octave},{"pressure_mode",p.pressure},{"lane_variation",p.variation},{"part_mute",p.muted},{"stack_scan_paused",p.stackHold},{"glitch_buffer_lock",p.glitchHold},{"polyphony_comp",composerPanelPolyphony?1:0},
       {"voice_engine_mode",cfg.enabled&&!c.materialMode?1:0},{"voice_engine_order",cfg.order},{"voice_engine_edit",entry+1},{"voice_engine_assign",cfg.assignment},{"voice_engine_depth",cfg.pressureDepth*100},
       {"voice_engine_octave",variation.octave},{"voice_engine_position",variation.position*100},{"voice_engine_stack",variation.stack*100},{"voice_engine_pan",variation.pan*100}});
     for(int slot=0;slot<8;++slot){const std::string key="voice_engine_"+std::to_string(slot+1);values[key]=cfg.configured?int(cfg.engines[slot]):int((c.splitEnabled?c.splitValues[part]:c.baseValues)[int(LockParameter::algorithm)]);}
@@ -138,7 +139,7 @@ void publishComposerPanel() {
       core["parts"].arrayValue()[part]["parameters"][p.key]=std::clamp(double(*value),composerBoundary(p.minimum),composerBoundary(p.maximum));
   }
   s3g_thru_pack::validate(doc);
-  auto frame=composerObject({{"project",std::to_string(composerPanelCapturedProject)},{"owner",std::to_string(composerPanelCapturedGeneration)},{"editSequence",double(composerPanelEditVersion)},{"protocol",2},{"build","0.35.2"},{"focus",composerPanelFocus},{"epoch",composerEpoch},{"client",composerPanelSnapshotOwner.data()},{"revision",std::to_string(composerPanelRevision)},
+  auto frame=composerObject({{"project",std::to_string(composerPanelCapturedProject)},{"owner",std::to_string(composerPanelCapturedGeneration)},{"editSequence",double(composerPanelEditVersion)},{"protocol",2},{"build","0.36.0"},{"focus",composerPanelFocus},{"epoch",composerEpoch},{"client",composerPanelSnapshotOwner.data()},{"revision",std::to_string(composerPanelRevision)},
       {"activeClip",composerPanelActive},{"settings",std::move(settings)},{"waveVersion",double(composerPanelCapturedWaveVersion)},{"patch",composerPanelSelectedLane},{"patches",std::move(patches)},{"document",std::move(doc)}});
   const auto markerRows=[&](const s3g_thru::SliceMap& map){auto rows=ComposerJson::array();if(!s3g_thru::validSliceMap(map))return rows;for(std::size_t i=0;i<map.count;++i)if(map.points[i]<1)rows.push(composerObject({{"position",map.points[i]},{"label",i<map.count?map.labels[i].data():""}}));return rows;};
   auto markerMaps=ComposerJson::array();for(int l=0;l<4;++l)markerMaps.push(composerObject({{"file",markerRows(c.sliceLanes[l].file)},{"fileEnd",c.sliceLanes[l].file.points[c.sliceLanes[l].file.count]},{"edited",markerRows(c.sliceLanes[l].edited)},{"editedEnd",c.sliceLanes[l].edited.points[c.sliceLanes[l].edited.count]},{"transients",markerRows(composerPanelDetected[l])},{"transientsEnd",composerPanelDetected[l].points[composerPanelDetected[l].count]}}));frame["sampleMarkers"]=std::move(markerMaps);

@@ -308,6 +308,7 @@
             auto& owner=midiKeyOwner[input][channel][number];
             if(type==0x90&&value) {
                 const int part=owner?owner-1:midiNotePart(channel);if(part<0||part>=partCount())return true;
+                if(sequenceMode() && sequenceLive.tracks[part].midiChannel) return true;
                 if(bankMode&&part==1&&(number<60||number>75||bankAssets[number-60]<0))return true;
                 auto& key=midiKeys[input][channel][part][number];
                 // One live gate per input/channel/key; a retrigger replaces it.

@@ -298,6 +298,7 @@ static ComposerJson composerSequence(const ClipSlot &c) {
                         {"scaleEntry", t.scaleEntry},
                         {"defaults", std::move(defaults)},
                         {"trigs", std::move(trigs)}});
+    if (t.midiChannel) j["midiChannel"] = int(t.midiChannel);
     const auto &g = t.generator;
     auto values = ComposerJson::array(), base = ComposerJson::array();
     for (int i = 0; i < 21; ++i)
@@ -328,6 +329,7 @@ static void composerReadSequence(ClipSlot &c, const ComposerJson &j) {
     auto &t = c.sequence.tracks[l];
     t.length = int(a.at("length").number());
     t.rate = s3g_thru_pack::choice(a.at("rate"), "rate", s3g_thru_pack::rates);
+    t.midiChannel = std::uint8_t(composerNumber(a, "midiChannel", 0));
     t.rotation = int(composerNumber(a, "rotation", 0));
     t.directionSeed = std::uint32_t(composerNumber(a, "seed", 0));
     t.direction = s3g_thru_pack::optChoice(a, "direction", "track", 0,

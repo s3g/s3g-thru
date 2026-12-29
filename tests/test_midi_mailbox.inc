@@ -52,7 +52,60 @@ void testExclusiveMidiInbox() {
     std::puts("s3g Thru exclusive USB MIDI: raw delivery, native suppression, timestamp dedup, retriggers, expression, callback echoes, controller/Host isolation and mailbox bounds: PASS");
 }
 
+void testTablePolyphonicMidiBatch() {
+    auto t=std::make_unique<ThruInstance>();
+    assert(t->prepare(nullptr));
+    t->stopBackgroundWork();
+    t->setPerformanceMode(0);
+    setParam(t.get(),"algorithm","15");
+    setParam(t.get(),"pattern_fade_lookahead","0");
+    t->voiceMode=0;t->midiNoteRoute=1;t->midiNoteChannel=3;
+    t->controls.ampAttackMs=3;t->controls.ampReleaseMs=20;
+    assert(t->controls.algorithm==Engine::PlaybackAlgorithm::table && !t->engine.loadedLaneMask());
+    for(const auto& voice:t->voices)assert(voice.part==0);
+
+    std::array<std::uint8_t,4096> memory {};
+    host_api_v1_t host {};host.api_version=1;host.sample_rate=44100;host.frames_per_block=128;
+    host.audio_in_offset=2304;host.audio_out_offset=256;host.mapped_memory=memory.data();
+    struct RestoreHost {const host_api_v1_t* old;~RestoreHost(){g_host=old;}} restore{g_host};
+    g_host=&host;
+    const auto clear=[&](){std::fill_n(memory.data()+2048,248,0);};
+    const auto packet=[&](int slot,int status,int pitch,int velocity,std::uint8_t stamp) {
+        auto* p=memory.data()+2048+8*slot;
+        p[0]=0x20|(status>>4);p[1]=status|2;p[2]=pitch;p[3]=velocity;p[4]=stamp;
+    };
+    packet(0,0x90,60,100,1);packet(1,0x90,67,96,1);renderSplit(*t,1);
+    clear();renderSplit(*t,8);
+    assert(externalVoice(*t,0,60)&&externalVoice(*t,0,67));
+    // One USB timestamp covers an off/on/off, interleaved with another pitch.
+    for(int offStatus:{0x80,0x90}) {
+        int stamp=offStatus==0x80?2:3;
+        const auto chord=[&](int offset,bool finalOff) {
+            clear();
+            packet(offset,offStatus,60,0,stamp);packet(offset+1,0x90,60,100,stamp);
+            packet(offset+2,0x90,64,85,stamp);
+            if(finalOff)packet(offset+3,offStatus,60,0,stamp);
+        };
+        if(offStatus==0x90) {
+            chord(0,false);renderSplit(*t,1);
+            assert(externalVoice(*t,0,60)); // Later frame extends this same image.
+        }
+        chord(0,true);renderSplit(*t,1);
+        assert(!externalVoice(*t,0,60)&&externalVoice(*t,0,64)&&externalVoice(*t,0,67));
+        const auto age=t->noteClock;
+        chord(6,true);renderSplit(*t,1);
+        assert(t->noteClock==age&&!externalVoice(*t,0,60));
+    }
+    clear();packet(0,0x80,64,0,4);packet(1,0x80,67,0,4);renderSplit(*t,1);
+    clear();renderSplit(*t,100);
+    for(const auto& voice:t->voices)assert(!voice.held&&!voice.active);
+    std::array<std::int16_t,kBlockFrames*2> out {};
+    t->render(out.data(),kBlockFrames);
+    assert(std::all_of(out.begin(),out.end(),[](auto sample){return sample==0;}));
+}
+
 void testSequencerMidiGates() {
+    testTablePolyphonicMidiBatch();
     auto t=splitFixture();t->setPerformanceMode(0);
     std::array<std::uint8_t,4096> memory{};
     host_api_v1_t host{};host.api_version=1;host.sample_rate=44100;host.frames_per_block=128;

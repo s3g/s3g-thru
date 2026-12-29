@@ -397,6 +397,11 @@
         "scaleEntry": {
           "type": "boolean"
         },
+        "midiChannel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
         "defaults": {
           "$ref": "#/$defs/locks"
         },

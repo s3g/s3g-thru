@@ -10,22 +10,22 @@
     <text x="1" y="16.5" fill="#dce8e1">A01&gt;A02 H</text>
     <rect x="77" y="13" width="49" height="1" fill="#dce8e1"/>
     <rect x="101" y="11" width="2" height="5" fill="#dce8e1"/>
-    <text x="1" y="26.5" fill="#dce8e1">TIME</text>
-    <text x="1" y="36.5" fill="#dce8e1">30s</text>
+    <text x="3" y="26.5" fill="#dce8e1">TIME</text>
+    <text x="3" y="36.5" fill="#dce8e1">30s</text>
     <text x="33" y="26.5" fill="#dce8e1">CURVE</text>
-    <text x="33" y="36.5" fill="#dce8e1">SMTH</text>
+    <text x="35" y="36.5" fill="#dce8e1">SMTH</text>
     <text x="65" y="26.5" fill="#dce8e1">XFADE</text>
-    <text x="65" y="36.5" fill="#dce8e1">50%</text>
-    <text x="97" y="26.5" fill="#dce8e1">HOLD</text>
-    <text x="97" y="36.5" fill="#dce8e1">ON</text>
+    <text x="67" y="36.5" fill="#dce8e1">50%</text>
+    <text x="99" y="26.5" fill="#dce8e1">HOLD</text>
+    <text x="99" y="36.5" fill="#dce8e1">ON</text>
     <rect x="14" y="52" width="4" height="4" fill="#dce8e1"/>
     <rect x="15" y="53" width="2" height="2" fill="#050706"/>
     <rect x="46" y="52" width="4" height="4" fill="#dce8e1"/>
     <rect x="47" y="53" width="2" height="2" fill="#050706"/>
-    <text x="65" y="49.5" fill="#dce8e1">MODE</text>
-    <text x="65" y="59.5" fill="#dce8e1">FIX</text>
-    <text x="97" y="49.5" fill="#dce8e1">DONE</text>
-    <text x="97" y="59.5" fill="#dce8e1">TURN</text>
+    <text x="67" y="49.5" fill="#dce8e1">MODE</text>
+    <text x="67" y="59.5" fill="#dce8e1">FIX</text>
+    <text x="99" y="49.5" fill="#dce8e1">DONE</text>
+    <text x="99" y="59.5" fill="#dce8e1">TURN</text>
   </g>
   <rect x="0.25" y="0.25" width="127.5" height="63.5" fill="none" stroke="#5b6661" stroke-width="0.5"/>
 </svg>

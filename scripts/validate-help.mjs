@@ -1,22 +1,11 @@
 import fs from 'node:fs';
+import {oledTextWidth} from './oled-font.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const filename = process.argv[2] || path.join(root, 'src', 'help.json');
 
-// Printable-ASCII advance widths measured from Schwung's device font atlas:
-// https://github.com/charlesvestal/schwung/blob/main/tools/param-pages/font5x7.json
-// Includes its one-pixel character spacing. Help text starts at x=4 and does
-// not wrap. List titles have a smaller allowance for the selection gutter.
-const advances = [
-    6, 2, 4, 6, 6, 6, 6, 3, 4, 4, 6, 6, 3, 6, 3, 6,
-    6, 4, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 5, 6, 5, 6,
-    6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 6, 6, 6, 6, 6, 6,
-    6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 6, 4, 6, 6,
-    4, 6, 6, 5, 6, 6, 6, 6, 6, 4, 5, 5, 4, 6, 6, 6,
-    6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 2, 4, 6,
-];
 let topics = 0;
 let lines = 0;
 let widestLine = 0;
@@ -25,7 +14,7 @@ function checkText(text, budget, location) {
     if (typeof text !== 'string' || /[^\x20-\x7e]/.test(text)) {
         throw new Error(`${location}: expected printable ASCII text`);
     }
-    const width = [...text].reduce((sum, char) => sum + advances[char.charCodeAt(0) - 32], 0);
+    const width = oledTextWidth(text);
     if (width > budget) {
         throw new Error(`${location}: ${width}px exceeds ${budget}px: ${JSON.stringify(text)}`);
     }

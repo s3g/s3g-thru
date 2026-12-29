@@ -1,3 +1,109 @@
+// Schwung dispatches complete USB-MIDI packets to loaded slots by receive channel.
+static bool sendSequenceMidi(int channel, int pitch, int velocity, bool on) {
+  if (!g_host || !g_host->midi_send_internal) return false;
+  const std::uint8_t packet[]{std::uint8_t(on ? 9 : 8),
+      std::uint8_t((on ? 0x90 : 0x80) | (channel - 1)),
+      std::uint8_t(pitch), std::uint8_t(velocity)};
+  return g_host->midi_send_internal(packet, sizeof(packet)) == sizeof(packet);
+}
+static bool releaseSequenceMidiNote(SequenceMidiNote& n) {
+  if (!n.channel) return true;
+  n.endFrame = 0; // Retry at the next callback if the host declines the release.
+  if (!sendSequenceMidi(n.channel, n.pitch, 0, false)) return false;
+  n = {};
+  return true;
+}
+static bool sendSequenceRealtime(std::uint8_t status) {
+  const std::uint8_t packet[]{0x0f, status, 0, 0};
+  return g_host && g_host->midi_send_internal &&
+      g_host->midi_send_internal(packet, sizeof(packet)) == sizeof(packet);
+}
+void stopSequenceMidiClock() {
+  if (sequenceClockSending && sendSequenceRealtime(0xfc)) {
+    sequenceClockSending = false;
+    sequenceMidiPulsePhase = 0;
+  }
+}
+double sequenceMidiPulsesPerFrame() const {
+  return double(playbackTempoBpm()) * 24.0 / (60.0 * sampleRate);
+}
+std::size_t serviceSequenceMidiClock(std::size_t frames) {
+  if (patternRenderOnly) return frames;
+  const bool running = sequenceSendClock && !midiSyncSource && sequenceRunning() &&
+      std::any_of(sequenceLive.tracks.begin(), sequenceLive.tracks.end(),
+                  [](const auto& lane){return lane.midiChannel != 0;});
+  if (!running) {
+    stopSequenceMidiClock();
+    return frames;
+  }
+  if (!sequenceClockSending) {
+    if (!sendSequenceRealtime(0xfa)) return frames;
+    sequenceClockSending = true;
+    sequenceMidiPulsePhase = 1; // First pulse and downbeat share a render boundary.
+  }
+  if (sequenceMidiPulsePhase >= 1.0-1e-9) {
+    if (!sendSequenceRealtime(0xf8)) return frames;
+    sequenceMidiPulsePhase -= std::floor(sequenceMidiPulsePhase+1e-9);
+  }
+  const double remaining = (1.0-sequenceMidiPulsePhase)/sequenceMidiPulsesPerFrame();
+  return std::min(frames, std::size_t(std::max(1.0,std::ceil(remaining-1e-7))));
+}
+void releaseSequenceMidi(int part = -1, bool auditionOnly = false) {
+  for (int p = 0; p < 4; ++p)
+    if (part < 0 || part == p)
+      for (auto& n : sequenceMidiNotes[p])
+        if (!auditionOnly || n.audition) releaseSequenceMidiNote(n);
+}
+bool midiLaneAudible(int part) const {
+  const auto& strips = sequenceLive.mix.strips;
+  return !sequenceMuted[part] && !strips[part].muted &&
+    (strips[part].solo || std::none_of(strips.begin(), strips.end(),
+      [](const auto& strip){ return strip.solo; }));
+}
+bool startSequenceMidi(int part, int channel, int pitch, int velocity,
+                      std::uint64_t frames, bool audition) {
+  if (patternRenderOnly || !midiLaneAudible(part)) return false;
+  // Re-articulate identical routed pitches, even across lanes. An older gate
+  // must never cut the later note off.
+  for (auto& lane : sequenceMidiNotes) for (auto& n : lane)
+    if (n.channel == channel && n.pitch == pitch && !releaseSequenceMidiNote(n)) return false;
+  auto& notes = sequenceMidiNotes[part];
+  auto slot = std::find_if(notes.begin(), notes.end(), [](const auto& n){return !n.channel;});
+  if (slot == notes.end()) {
+    slot = std::min_element(notes.begin(), notes.end(),
+        [](const auto& a, const auto& b){return a.endFrame < b.endFrame;});
+    if (!releaseSequenceMidiNote(*slot)) return false;
+  }
+  if (!sendSequenceMidi(channel, pitch, velocity, true)) return false;
+  *slot = {renderClockSamples.load(std::memory_order_relaxed) + frames, channel, pitch, audition};
+  return true;
+}
+std::size_t serviceSequenceMidi(std::size_t count) {
+  const auto now = renderClockSamples.load(std::memory_order_relaxed);
+  for (int p = 0; p < 4; ++p) for (auto& n : sequenceMidiNotes[p]) {
+    if (!n.channel) continue;
+    if (n.endFrame <= now || !sequenceMode() || !midiLaneAudible(p)
+        || n.channel != sequenceLive.tracks[p].midiChannel
+        || (!n.audition && (!sequenceRunning() || !sequencePlayback.tracks[p].enabled))) {
+      releaseSequenceMidiNote(n);
+    } else count = std::min<std::size_t>(count, n.endFrame - now);
+  }
+  return count;
+}
+void setSequenceMidiChannel(int channel) {
+  auto& current = sequenceLive.tracks[splitFocus].midiChannel;
+  if (current == channel) return;
+  if (channel && (!g_host || !g_host->midi_send_internal)) {
+    setError("Schwung MIDI output unavailable");
+    return;
+  }
+  sequenceChanged();
+  releaseSequenceMidi(splitFocus);
+  sequenceMidiHistory[splitFocus].store(0, std::memory_order_relaxed);
+  if (channel && !current) releaseSplitPart(splitFocus);
+  current = static_cast<std::uint8_t>(channel);
+  commitSequenceEdit();
+}
 bool sequenceMode() const { return sequenceLive.active; }
 bool sequenceRunning() const {
   return sequenceMode() && (clipPlaying || clipRecording);
@@ -8,6 +114,8 @@ void publishSequenceRates() {
                                       std::memory_order_release);
 }
 void resetSequenceClock() {
+  releaseSequenceMidi();
+  for (auto& history : sequenceMidiHistory) history.store(0, std::memory_order_relaxed);
   if(sequenceSoundEditClip!=activeClip){sequenceEditStep=-1;sequenceSoundEditPart=sequenceSoundEditClip=-1;}
   resetSequenceSoundRuntime();
   sequenceBeat = 0;sequenceClockPrimed=false;
@@ -110,7 +218,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
                         bool audition = false, std::int64_t tick = -1) {
   if (part < 0 || part >= 4) return;
   const auto& source=audition?liveControlsForPart(part):splitClipControls[part];
-  if(!engine.laneLoaded(part) && !Engine::sourceFree(source.algorithm)
+  if(!sequencePlayback.tracks[part].midiChannel && !engine.laneLoaded(part) && !Engine::sourceFree(source.algorithm)
       && !(sourceMotionEngine(source.algorithm)&&source.sourceMotion.v[8]!=0)) return;
   const auto &lane = sequencePlayback.tracks[part];
   const auto &step = audition?sequenceLive.tracks[part].trigs[row]
@@ -120,7 +228,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   const auto sound=sequenceTriggerSound(part,row,child,tick,audition,step);
   applySequenceVoiceSound(program,sound,part);
   bool sliceAddressed=false;
-  const auto* sliceLock=program.algorithm==Engine::PlaybackAlgorithm::slices?sound.find(s3g_thru_sequence::sliceLockId):nullptr;
+  const auto* sliceLock=!lane.midiChannel && program.algorithm==Engine::PlaybackAlgorithm::slices?sound.find(s3g_thru_sequence::sliceLockId):nullptr;
   SequenceSliceInfo slice;
   if(sliceLock){
     sliceAddressed=true;
@@ -131,7 +239,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   }
   sequenceLaneSoundLocks[part]=sound;
   triggerControlLfos(part,&step.lfos,child==0);
-  if(program.algorithm==Engine::PlaybackAlgorithm::slices&&controlLfoRouted){
+  if(!lane.midiChannel && program.algorithm==Engine::PlaybackAlgorithm::slices&&controlLfoRouted){
     int kind=0;const auto map=sliceMapForLane(std::size_t(part),program,kind);
     const float position=s3g_thru_sequence::resolve(lane,step,child,0,program.locus);
     auto selected=sequenceSliceInfo(program,map,kind,position,&sound);bool modulated=false;
@@ -143,13 +251,47 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   }
   const float velocity=sequenceLfoValue(part,2,
       s3g_thru_sequence::resolve(lane,step,child,2,lane.velocity));
+  const double speed =
+      activeClipSlot()
+          ? clampValue(double(activeClipSlot()->clipRate), .25, 4.0)
+          : 1.0;
+  const double increment = playbackTempoBpm() / (60.0 * sampleRate) * speed;
+  double gateMs = lane.timeMode
+      ? clampValue(double(s3g_thru_sequence::resolveTime(lane, step, child)), 10.0, 30000.0)
+      : std::max(.25, gateBeats / increment * 1000 / sampleRate);
+  if(!audition&&tick>=0&&s3g_thru_generate::usesLiveGap(lane,row,child,&step)){
+    const double stepMs=s3g_thru_sequence::rates[lane.rate]*1000.0/(increment*sampleRate);
+    const double gap=s3g_thru_sequence::nextHitGap(lane,row,child,tick,&sequenceDirections[part]);
+    const auto& recipe=lane.generator.values;
+    const double duration=clampValue(gap*(lane.timeMode?stepMs:1.0),double(recipe[17]),double(recipe[18]));
+    gateMs=std::max(.25,duration*(lane.timeMode?1.0:stepMs));
+  }
+  if(controlLfoRouted){
+    const double unitMs=lane.timeMode?1.0:s3g_thru_sequence::rates[lane.rate]*1000.0/(increment*sampleRate);bool modulated=false;
+    const float duration=sequenceLfoValue(part,lane.timeMode?3:4,float(gateMs/unitMs),0,&modulated);
+    if(modulated)gateMs=double(duration)*unitMs;
+  }
+  const int note = clampValue(
+      settingsForPart(part).root +
+          int(std::lround(sequenceLfoValue(part,1,s3g_thru_sequence::resolve(lane,step,child,1,0)))),
+      0, 127);
+  if (lane.midiChannel) {
+    const auto duration = std::max(1LL, std::llround(gateMs * sampleRate / 1000));
+    if (startSequenceMidi(part, lane.midiChannel, note, clampValue(int(std::lround(velocity)),1,127),
+                          duration, audition)) {
+      auto& history = sequenceMidiHistory[part];
+      const auto previous = history.load(std::memory_order_relaxed) & 0x1fffu;
+      const auto event = std::uint32_t(1 + row * 128 + note);
+      history.store((previous << 13) | event, std::memory_order_relaxed);
+    }
+    return;
+  }
   auto &voice = allocateClipVoice(part);
   const bool reuse = voice.active;
   if (reuse)
     beginVoiceStealTransition(voice);
   if (voice.active && !voice.clipOwned)
     clearPadMappingForVoice(voice);
-  const auto settings = settingsForPart(part);
   voice.sequence = {};
   voice.sequence.active = true;
   voice.sequence.soundLocks = sound;
@@ -179,26 +321,6 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
     voice.sequence.position=slice.low;
     voice.sequence.startPhase=0;
   }
-  const double speed =
-      activeClipSlot()
-          ? clampValue(double(activeClipSlot()->clipRate), .25, 4.0)
-          : 1.0;
-  const double increment = playbackTempoBpm() / (60.0 * sampleRate) * speed;
-  double gateMs = lane.timeMode
-      ? clampValue(double(s3g_thru_sequence::resolveTime(lane, step, child)), 10.0, 30000.0)
-      : std::max(.25, gateBeats / increment * 1000 / sampleRate);
-  if(!audition&&tick>=0&&s3g_thru_generate::usesLiveGap(lane,row,child,&step)){
-    const double stepMs=s3g_thru_sequence::rates[lane.rate]*1000.0/(increment*sampleRate);
-    const double gap=s3g_thru_sequence::nextHitGap(lane,row,child,tick,&sequenceDirections[part]);
-    const auto& recipe=lane.generator.values;
-    const double duration=clampValue(gap*(lane.timeMode?stepMs:1.0),double(recipe[17]),double(recipe[18]));
-    gateMs=std::max(.25,duration*(lane.timeMode?1.0:stepMs));
-  }
-  if(controlLfoRouted){
-    const double unitMs=lane.timeMode?1.0:s3g_thru_sequence::rates[lane.rate]*1000.0/(increment*sampleRate);bool modulated=false;
-    const float duration=sequenceLfoValue(part,lane.timeMode?3:4,float(gateMs/unitMs),0,&modulated);
-    if(modulated)gateMs=double(duration)*unitMs;
-  }
   const double attack = std::max(0.f, program.ampAttackMs),
                decay = std::max(0.f, program.ampDecayMs),
                release = std::max(3.f, program.ampReleaseMs);
@@ -218,10 +340,7 @@ void startSequenceVoice(int part, int row, int child, double gateBeats,
   voice.material = {};
   voice.assignedAlgorithm = -1;
   voice.entryVariation = {};
-  voice.note = clampValue(
-      settings.root +
-          int(std::lround(sequenceLfoValue(part,1,s3g_thru_sequence::resolve(lane,step,child,1,0)))),
-      0, 127);
+  voice.note = note;
   voice.sourcePad = -1;
   voice.velocity = int(velocity);
   voice.part = part;
@@ -285,6 +404,7 @@ void auditionSequenceStep() {
                      s3g_thru_sequence::rates[lane.rate] * duration, true);
 }
 void stopSequenceAudition() {
+  releaseSequenceMidi(-1, true);
   for (auto &voice : voices)
     if (voice.sequence.active && voice.sequence.audition) {
       voice.held = false;
@@ -442,8 +562,9 @@ std::size_t serviceSequenceBeforeBlock(std::size_t maximum) {
     selectedLane = std::size_t(splitFocus);
   for (int p = 0; p < 4; ++p)
     sequenceMuted[p] = settingsForPart(p).muted != 0;
+  maximum = serviceSequenceMidiClock(maximum);
   if (!sequenceRunning())
-    return maximum;
+    return serviceSequenceMidi(maximum);
   refreshSequencePlayback();
   if(!sequenceClockPrimed){for(int p=0;p<4;++p)sequenceDirections[p].reset(sequencePlayback.tracks[p]);sequenceClockPrimed=true;}
   syncSequenceRatePhases();
@@ -454,6 +575,7 @@ std::size_t serviceSequenceBeforeBlock(std::size_t maximum) {
   const double increment = (midiSyncSource && midiClockStopped)
                                ? 0
                                : playbackTempoBpm() / (60.0 * sampleRate) * speed;
+  maximum = serviceSequenceMidi(maximum);
   if (increment <= 0)
     return maximum;
   for(int p=0;p<4;++p)sequenceDirections[p].synchronize(sequencePlayback.tracks[p],
@@ -462,7 +584,7 @@ std::size_t serviceSequenceBeforeBlock(std::size_t maximum) {
   s3g_thru_sequence::schedule(sequencePlayback, sequenceBeat, increment,
                               int(maximum), sequenceEvents,
                               sequenceSchedulingOffsets(),&sequenceDirections,tempoSwing,sequenceWarpMap(),sequenceSharedWarp);
-  return serviceSequenceEvents(maximum);
+  return serviceSequenceMidi(serviceSequenceEvents(maximum));
 }
 void refreshSequencePlayback(){
   sequencePlayback.mix = sequenceLive.mix;
@@ -474,6 +596,7 @@ void refreshSequencePlayback(){
     to.rotation = from.rotation;
     to.direction = from.direction;to.directionSeed=from.directionSeed;to.path=from.path;
     to.enabled = from.enabled;
+    to.midiChannel = from.midiChannel;
     to.velocity = from.velocity;
     to.gate = from.gate;
     to.scaleEntry = from.scaleEntry;
@@ -537,6 +660,7 @@ std::size_t serviceSequenceEvents(std::size_t maximum){
   return std::max<std::size_t>(1, count);
 }
 void advanceSequenceClock(std::size_t count) {
+  if (sequenceClockSending) sequenceMidiPulsePhase += count * sequenceMidiPulsesPerFrame();
   if (!sequenceRunning())
     return;
   const double speed =
@@ -553,6 +677,7 @@ void advanceSequenceClock(std::size_t count) {
   }
 }
 bool sequenceKeyKnown(const char *key) const {
+  if(!std::strcmp(key,"seq_clock_out") || !std::strcmp(key,"seq_midi_channel") || !std::strcmp(key,"seq_algorithm"))return true;
   if(sequenceTypeKeyKnown(key)||!std::strcmp(key,"mix_mute"))return true;
   static constexpr const char *keys[]{
       "seq_hold", "seq_consume", "seq_step", "seq_child", "seq_length",
@@ -584,6 +709,19 @@ bool setSequenceParameter(const char *key, const char *text) {
   float value = parseNumber(text);
   if (!std::isfinite(value))
     return true;
+  if (!std::strcmp(key, "seq_clock_out")) {
+    if (value==0 || value==1) {
+      sequenceSendClock=int(value);
+      if (!sequenceSendClock) stopSequenceMidiClock();
+      markPersistentStateDirty();
+    }
+    return true;
+  }
+  if (!std::strcmp(key, "seq_midi_channel")) {
+    if (sequenceMode() && value >= 0 && value <= 16 && std::trunc(value)==value)
+      setSequenceMidiChannel(int(value));
+    return true;
+  }
   if (!std::strcmp(key, "seq_hold")) {
     const int row = clampValue(int(value), -1, 31);
     sequenceEditStep = row;
@@ -776,6 +914,10 @@ bool setSequenceParameter(const char *key, const char *text) {
 }
 float sequenceParameterValue(const char *key, int part = -1) const {
   const int owner = part < 0 ? splitFocus : part;
+  if(!std::strcmp(key,"seq_clock_out"))return sequenceSendClock;
+  if(!std::strcmp(key,"seq_algorithm"))return sequenceLive.tracks[owner].midiChannel
+      ? int(Engine::kPlaybackAlgorithmCount) : int(liveControlsForPart(owner).algorithm);
+  if(!std::strcmp(key,"seq_midi_channel"))return sequenceLive.tracks[owner].midiChannel;
   if(sequenceTypeKeyKnown(key))return sequenceTypeValue(key,owner);
   float mixerValue=0;if(outputMixerValue(key,owner,mixerValue))return mixerValue;
   const int row = owner == splitFocus ? sequenceStep : sequenceSteps[owner];
@@ -863,6 +1005,12 @@ int sequenceCursorState(char *b, int capacity) const {
     if (n < 0 || n >= capacity - at) return -1;
     at += n;
   }
+  if (sequenceMode() && sequenceLive.tracks[splitFocus].midiChannel) {
+    const auto history = sequenceMidiHistory[splitFocus].load(std::memory_order_relaxed);
+    const int n = std::snprintf(b + at, capacity - at, ",%u", unsigned(history));
+    if (n < 0 || n >= capacity - at) return -1;
+    at += n;
+  }
   return at;
 }
 int sequenceRecipeSourceKind(int part,const s3g_thru_sequence::Lane& lane) const {
@@ -938,7 +1086,7 @@ int sequenceState(char *b, int capacity) const {
     firstHead = false;
   }
   append("%s", "],\"steps\":[");
-  const bool slices=liveControlsForPart(splitFocus).algorithm==Engine::PlaybackAlgorithm::slices;
+  const bool slices=!editLane.midiChannel && liveControlsForPart(splitFocus).algorithm==Engine::PlaybackAlgorithm::slices;
   const auto& pattern=running?sequencePlayback:sequenceLive;
   for (int i = 0; i < 32; ++i) {
     const auto &s = displayLane.trigs[i];
@@ -967,10 +1115,12 @@ int sequenceState(char *b, int capacity) const {
   append(",%d,0,0",editLane.generator.type);
   for(int i=1;i<21;++i)append(",%.7g",double(sequenceTypeValue(sequenceRecipeKeys[i],splitFocus)));
   append(",%d,%.7g,%.7g",displayLane.direction,double(sequenceTypeValue("seq_recipe_shift",splitFocus)),double(sequenceParameterValue("seq_path")));
-  append(",%.7g",double(sequenceParameterValue("seq_slice")));
+  append(",%.7g,%d,%.7g,%d",double(sequenceParameterValue("seq_slice")),int(editLane.midiChannel),double(sequenceParameterValue("seq_algorithm")),sequenceSendClock);
   append("],\"type_status\":\"%s\",\"types\":[",sequenceTypeStatus[splitFocus].data());
   for(int p=0;p<4;++p)append(p?",%d":"%d",sequenceLive.tracks[p].generator.type);
   append("],\"source_kind\":%d",sequenceRecipeSourceKind(splitFocus,displayLane));
+  if (editLane.midiChannel)
+    append(",\"midiSent\":%u", unsigned(sequenceMidiHistory[splitFocus].load(std::memory_order_relaxed)));
   if(slices){
     const auto info=sequenceSliceSelection(splitFocus,sequenceStep,sequenceChild,pattern);
     append(",\"slice\":{\"number\":%d,\"count\":%d,\"valid\":%d,\"own\":%d,\"inherited\":%d,\"start\":%.7g,\"end\":%.7g,\"label\":\"",info.number,info.count,int(info.valid),int(info.own),int(info.inherited),double(info.low),double(info.high));
@@ -1194,4 +1344,21 @@ void initializeSequenceClip(ClipSlot &clip) {
   clip.recordedBeats = 4;
   clip.clipDurationMs = std::uint32_t(std::lround(240000.f / playbackTempoBpm()));
   clip.timingMode = ClipTimingMode::beatSync;
+}
+
+static bool writeSequenceMidi(std::FILE* file, const std::array<ClipSlot,kClipSlotCount>& clips) {
+  if (!writeU32(file, 0x31444d53u)) return false; // SMD1
+  for (const auto& clip : clips) for (const auto& lane : clip.sequence.tracks)
+    if (std::fputc(lane.midiChannel, file) == EOF) return false;
+  return true;
+}
+static bool readSequenceMidi(std::FILE* file, std::array<ClipSlot,kClipSlotCount>& clips) {
+  std::uint32_t tag = 0;
+  if (!readU32(file, tag) || tag != 0x31444d53u) return false;
+  for (auto& clip : clips) for (auto& lane : clip.sequence.tracks) {
+    int value = std::fgetc(file);
+    if (value < 0 || value > 16) return false;
+    lane.midiChannel = static_cast<std::uint8_t>(value);
+  }
+  return true;
 }

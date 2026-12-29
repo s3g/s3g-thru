@@ -12,7 +12,7 @@
     <text x="35" y="16.5" fill="#dce8e1">MIN</text>
     <text x="35" y="27.5" fill="#dce8e1">30ms</text>
     <text x="67" y="16.5" fill="#dce8e1">MAX</text>
-    <text x="67" y="27.5" fill="#dce8e1">500ms</text>
+    <text x="65" y="27.5" fill="#dce8e1">500ms</text>
     <text x="99" y="16.5" fill="#dce8e1">SENS</text>
     <text x="99" y="27.5" fill="#dce8e1">50%</text>
     <text x="3" y="40.5" fill="#dce8e1">ORDR</text>

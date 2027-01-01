@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Bank mode - s3g Thru manual</title>
+    <title>Bank mode - s3g THRU manual</title>
     <meta name="description" content="Play a four-lane engine and capture sixteen stereo samples in Bank mode.">
     <link rel="stylesheet" href="assets/styles.css">
   </head>
   <body>
-    <header class="site-header"><a class="brand" href="index.html">s3g Thru <span>manual</span></a><nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav></header>
+    <header class="site-header"><a class="brand" href="index.html">s3g THRU <span>manual</span></a><nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav></header>
 
     <div class="page-shell">
       <main class="content" id="content">
@@ -23,7 +23,7 @@
         <ol><li>On B’s Bank Pads page, choose SRC: IN, MIX, PT A or PT B. Play or latch the material to capture; for IN, select Move’s mic/line input and set its recording level.</li><li>Hold an empty right pad. Its LED turns red while recording.</li><li>Release the pad to finish. Capture ends silently; it does not start playback.</li><li>Wait for saving to finish, then hold the pad again to play its recording.</li></ol>
         <p>Bank uses the same four source choices as Mix/Rec. The source is fixed when a take starts; changing SRC affects the next take. Recordings shorter than 250 ms are discarded: the pad stays empty and no take is saved. Takes that stay at or below −90 dBFS peak on both channels are also discarded. This low silence threshold preserves quiet material; ordinary mic noise may exceed it. Accepted takes keep the audio from the initial press, including a short attack followed by silence. Filled pads still play immediately. A brief message explains a discarded take. Each recording is stereo, up to twelve seconds; a full pad finishes automatically. One capture/save runs at a time.</p>
         <table><thead><tr><th>Display</th><th>What it records</th></tr></thead><tbody>
-          <tr><td>IN</td><td>Move’s selected mic/line input with Thru’s recording gain. Input monitoring can remain off.</td></tr>
+          <tr><td>IN</td><td>Move’s selected mic/line input with THRU’s recording gain. Input monitoring can remain off.</td></tr>
           <tr><td>MIX</td><td>The combined instrument mix, including part balance, levels, shared effects and Tape, at the same recording point as Mix/Rec. Input monitoring is excluded.</td></tr>
           <tr><td>PT A</td><td>A after its private effects, before part level, mute and crossfade. This is the default and preserves the previous A source.</td></tr>
           <tr><td>PT B</td><td>Bank’s own playing pads after B’s private effects, before part level, mute and crossfade. A and shared effect returns are excluded.</td></tr>
@@ -81,7 +81,7 @@
       </main>
       <aside class="toc" aria-label="On this page"><div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html">Material</a></div><div class="toc-section"><h2>On this page</h2><a href="#start">Choose Bank</a><a href="#capture">Capture</a><a href="#resample-bank">Record Bank pads</a><a href="#save-recovery">Save recovery</a><a href="#play">Play and clear</a><a href="#pads">Pad controls</a><a href="#sample">Sample controls</a><a href="#recall">Recall and clips</a></div></aside>
     </div>
-    <footer class="manual-footer">s3g Thru · Bank mode</footer>
+    <footer class="manual-footer">s3g THRU · Bank mode</footer>
     <script src="assets/lightbox.js"></script>
   </body>
 </html>

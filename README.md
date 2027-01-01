@@ -1,6 +1,6 @@
-# s3g Thru
+# s3g THRU
 
-s3g Thru is a stereo sample and synthesis instrument for
+s3g THRU is a stereo sample and synthesis instrument for
 [Ableton Move](https://www.ableton.com/move/). It runs as a
 [Schwung](https://github.com/charlesvestal/schwung) takeover module, with four lanes, 23 playback and synthesis engines, eight
 polyphonic voices, and performance-data looping. Single uses one four-lane stack; Split and Shared Dual offer
@@ -11,29 +11,35 @@ Sequence provides four polymetric lanes with Normal, Euclidean and Onset pattern
 Material plays related slices across the full pad grid, with independent lane
 engines, levels, and pan.
 
-Read the illustrated [s3g Thru manual](https://s3g.github.io/s3g-thru/) for the
+Read the illustrated [s3g THRU manual](https://s3g.github.io/s3g-thru/) for the
 complete control map, recording workflow, playback-engine reference, effects,
 performance loops, and shortcuts.
 
 ## Install with Schwung
 
-1. Install Schwung 1.7.3 or newer on Move.
-2. Open Schwung Manager at `http://move.local:7700`.
-3. Choose **Modules → Install Custom Module → GitHub URL**.
-4. Enter `https://github.com/s3g/s3g-thru` and install.
-5. Restart Move when Schwung Manager requests it.
-6. On Move, open Overtake and select **s3g Thru**.
+Install [Schwung](https://github.com/charlesvestal/schwung) 1.7.3 or newer on
+Move. Open [Schwung Manager → Modules](http://move.local:7700/modules) on
+the same network and find **s3g THRU** in the catalog. Choose **Install** the
+first time or **Update** under Installed when a new version is available.
 
-The installer reads [`release.json`](release.json) and downloads the matching
-ARM64 package from [GitHub Releases](https://github.com/s3g/s3g-thru/releases).
+For a manual install, expand **Install Custom Module** on the Modules page.
+
+- **Install from File** — [download the module tarball](https://s3g.github.io/s3g-thru/downloads.html#module)
+  and select `s3g-thru-module.tar.gz` without extracting it.
+- **Install from GitHub** — enter `https://github.com/s3g/s3g-thru` under
+  **From GitHub URL**. Manager reads [release.json](release.json) to find the package.
+
+Restart Move if prompted. Open Overtake on Move and select **s3g THRU**.
+See [Downloads](https://s3g.github.io/s3g-thru/downloads.html) for the current
+release, checksums and older versions.
 
 For on-device help, leave takeover, hold **Shift**, touch the volume knob and
 press **Step 2** for Global Settings. **Shift + main encoder click** opens its
-section picker: choose **System → Help → Modules → s3g Thru**. Inside Thru,
+section picker: choose **System → Help → Modules → s3g THRU**. Inside THRU,
 **Shift + Menu** opens the diagnostic reports and shortcut reminder.
 
 Version 0.36.0 lets each Sequence lane play a Schwung instrument slot. Suspend
-Thru to edit the receiving instrument while the sequence keeps playing, then
+THRU to edit the receiving instrument while the sequence keeps playing, then
 resume at the current step. See the [release notes](release-notes/RELEASE_NOTES_0.36.0.md).
 Use the manual's [Projects guide](https://s3g.github.io/s3g-thru/projects.html)
 for backup and restore.
@@ -70,7 +76,7 @@ before creating a version tag.
 
 ## AI assistance
 
-s3g Thru is developed with AI assistance for code and documentation. Instrument
+s3g THRU is developed with AI assistance for code and documentation. Instrument
 design draws largely on s3g’s prior work in environments such as Max/MSP. s3g
 directs design, hardware testing, and release decisions, conducts code review,
 and edits documentation.

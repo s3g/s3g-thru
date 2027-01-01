@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
-  <title id="title">s3g Thru performance data flow</title>
+  <title id="title">s3g THRU performance data flow</title>
   <desc id="desc">Block diagram showing pads, pressure, encoders, and Stack Hold entering the performance recorder, stored in one of 64 clips, optionally arranged by the chain, and replayed through timing and eight independent voices.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#202020"/></marker>

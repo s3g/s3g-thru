@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="760" viewBox="0 0 1040 760" role="img" aria-labelledby="title desc">
-<title id="title">s3g Thru Bank, Layers and Sequence pad layouts</title>
+<title id="title">s3g THRU Bank, Layers and Sequence pad layouts</title>
 <desc id="desc">Bank divides the grid into sixteen A keyboard pads and sixteen numbered sample pads. Layers divides it into an A keyboard and a right-hand XY effects field with four corners. Sequence uses all thirty-two pads as steps of the selected track; Track buttons one through four choose its lane.</desc>
 <rect width="1040" height="760" fill="#fff"/>
 <style>text{font-family:Arial,Helvetica,sans-serif;fill:#202020}.heading{font-size:20px;font-weight:700}.label{font-size:14px}.pad-label{font-size:13px;text-anchor:middle}.outline{fill:#fafafa;stroke:#aaa;stroke-width:1}.light{fill:#f3f3f3;stroke:#777}.mid{fill:#dedede;stroke:#777}.corner{fill:#bcbcbc;stroke:#666}.off{fill:#fff;stroke:#aaa}</style>

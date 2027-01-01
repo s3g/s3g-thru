@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
-  <title id="title">s3g Thru audio signal flow</title>
+  <title id="title">s3g THRU audio signal flow</title>
   <desc id="desc">Block diagram showing microphone or line input and sample files entering four clip-local lanes, the eight-voice playback engine, source gains, instrument EQ and balance, effects, stereo-linked program compression, output limiting, monitoring, and the resample return.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#202020"/></marker>
@@ -40,7 +40,7 @@
   <text x="117" y="179" class="sub">microphone / line</text>
   <rect x="42" y="272" width="150" height="76" class="box"/>
   <text x="117" y="302" class="title">SAMPLE FILE</text>
-  <text x="117" y="325" class="sub">Move / Thru archive</text>
+  <text x="117" y="325" class="sub">Move / THRU archive</text>
 
   <rect x="238" y="102" width="186" height="270" class="group"/>
   <text x="331" y="130" class="title">ACTIVE CLIP</text>

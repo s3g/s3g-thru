@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
-  <title id="title">s3g Thru control layout on Ableton Move</title>
+  <title id="title">s3g THRU control layout on Ableton Move</title>
   <desc id="desc">A grayscale top-panel drawing based on the Ableton Move hardware layout, with nineteen numbered callouts for the OLED display, eight encoders, clickable wheel, four track buttons, 32 pads, 16 step buttons, Play, Record, Loop, Back, Menu, navigation, octave and page controls, Delete, Shift, Capture, Mute, Copy, and Undo.</desc>
   <defs>
     <style>
@@ -165,7 +165,7 @@
   <circle cx="985" cy="531" r="14" class="button"/><path d="M979 531H991" class="icon"/>
   <circle cx="1025" cy="512" r="17" class="button"/><path d="M1020 504L1028 512L1020 520" class="icon"/>
 
-  <!-- Numbered s3g Thru controls. Leaders terminate at control edges. -->
+  <!-- Numbered s3g THRU controls. Leaders terminate at control edges. -->
   <!-- 1: Display -->
   <path d="M168 193H112" class="leader"/><circle cx="95" cy="193" r="17" class="call"/><text x="95" y="193" class="num">1</text>
   <!-- 2: Encoders 1–8 -->
@@ -205,5 +205,5 @@
   <!-- 19: Undo -->
   <path d="M955 423V420H1093" class="leader"/><circle cx="1110" cy="420" r="17" class="call"/><text x="1110" y="420" class="num">19</text>
 
-  <text x="55" y="687" class="foot">Control placement follows Ableton Move hardware · numbered controls describe s3g Thru takeover behavior</text>
+  <text x="55" y="687" class="foot">Control placement follows Ableton Move hardware · numbered controls describe s3g THRU takeover behavior</text>
 </svg>

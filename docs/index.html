@@ -3,31 +3,31 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>s3g Thru manual</title>
-    <meta name="description" content="Illustrated manual for s3g Thru, a stereo sample and synthesis instrument for Ableton Move and Schwung.">
+    <title>s3g THRU manual</title>
+    <meta name="description" content="Illustrated manual for s3g THRU, a stereo sample and synthesis instrument for Ableton Move and Schwung.">
     <link rel="stylesheet" href="assets/styles.css">
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="index.html">s3g Thru <span>manual</span></a>
-      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+      <a class="brand" href="index.html">s3g THRU <span>manual</span></a>
+      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
     </header>
 
     <div class="page-shell">
       <main class="content" id="content">
         <p class="eyebrow">Ableton Move · Schwung takeover</p>
-        <h1 class="home-title">s3g Thru</h1>
+        <h1 class="home-title">s3g THRU</h1>
         <hr class="home-title-rule">
         <p class="lead">A stereo sample and synthesis instrument with four lanes and eight independent voices. Play them as one stack, two independently configured instruments, or four instruments in Quad mode. A performance recorder captures notes, pressure, stack holds, and parameter motion as loopable data.</p>
-        <p>s3g Thru is an adaptation and extension of the <a href="https://s3g.github.io/s3g-dsp/">s3g-dsp</a> instruments, rebuilt around Move’s pads, controls, display, live input, and performance workflow.</p>
+        <p>s3g THRU is an adaptation and extension of the <a href="https://s3g.github.io/s3g-dsp/" target="_blank" rel="noopener">s3g-dsp</a> instruments, rebuilt around Move’s pads, controls, display, live input, and performance workflow.</p>
         <span class="version-chip">manual · 0.36.0</span>
-        <p>This manual describes <strong>s3g Thru 0.36.0</strong>. The installed version appears briefly when takeover opens; see <a href="https://github.com/s3g/s3g-thru/releases">GitHub releases</a> for downloads and release notes.</p>
+        <p>This manual describes <strong>s3g THRU 0.36.0</strong>. The installed version appears briefly when takeover opens. See <a href="downloads.html">Downloads</a> for installation, updates and earlier versions.</p>
 
 
         <figure class="screen-figure">
           <div class="doc-graphic doc-screenshot move-screen">
             <button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/waveform.svg" aria-label="Open the waveform screen figure">
-              <img src="assets/screens/waveform.svg" alt="s3g Thru waveform screen showing four lanes, three playheads, three stack-position markers, and a running performance loop">
+              <img src="assets/screens/waveform.svg" alt="s3g THRU waveform screen showing four lanes, three playheads, three stack-position markers, and a running performance loop">
             </button>
           </div>
           <figcaption>The main waveform page zooms all four rows to the active Position/Field window. Each vertical line is a voice; its hollow marker shows its lane or between-lane crossfade. The bottom line is performance-loop progress.</figcaption>
@@ -40,8 +40,8 @@
 
         <h2 id="release-0360">New in 0.36.0</h2>
         <ul>
-          <li><a href="sequence.html#midi-out">Sequence MIDI OUT</a> lets each lane play a Schwung instrument slot on its own channel. Other lanes can play Thru engines alongside it. The TX readout shows the last two notes and the steps that sent them.</li>
-          <li>With Thru on internal sync, enable CLK to send MIDI Clock and Start/Stop to the slots. Turn CLK off to send notes alone.</li>
+          <li><a href="sequence.html#midi-out">Sequence MIDI OUT</a> lets each lane play a Schwung instrument slot on its own channel. Other lanes can play THRU engines alongside it. The TX readout shows the last two notes and the steps that sent them.</li>
+          <li>With THRU on internal sync, enable CLK to send MIDI Clock and Start/Stop to the slots. Turn CLK off to send notes alone.</li>
           <li><a href="shortcuts.html#switch-to-schwung">Suspend and resume shortcuts</a> let you edit the receiving instrument while the sequence keeps playing.</li>
           <li>Rapid MIDI retriggers release reliably in polyphonic play. On Move, TRIG and BURST share the same encoder layout, and long parameter values fit within their columns.</li>
         </ul>
@@ -57,7 +57,7 @@
         <p>Existing projects open in 0.35.2. Keep an export from your current version if you plan to return to it, since projects saved in 0.35.2 use a newer clip format.</p>
 
         <h2 id="release-0351">New in 0.35.1</h2>
-        <p>The <a href="composer.html">browser editor</a> reconnects automatically when Thru is busy, live updates stall, or you return to a cached editor page. Tempo’s recording arm is available as soon as <a href="composer.html#shared-timing">Timing</a> opens and stays armed when you change parts.</p>
+        <p>The <a href="composer.html">browser editor</a> reconnects automatically when THRU is busy, live updates stall, or you return to a cached editor page. Tempo’s recording arm is available as soon as <a href="composer.html#shared-timing">Timing</a> opens and stays armed when you change parts.</p>
 
         <h2 id="release-0350">New in 0.35.0</h2>
         <ul>
@@ -82,7 +82,7 @@
           </li>
           <li>Fixed held-step encoder routing, synth-filtered LFO recall and NOISE bank normalization. Updated the illustrated manual and device help.</li>
         </ul>
-        <p>Reopen Thru and hard-refresh the browser after updating. Existing projects remain supported; see <a href="projects.html">Projects</a> for backup and restore.</p>
+        <p>Reopen THRU and hard-refresh the browser after updating. Existing projects remain supported; see <a href="projects.html">Projects</a> for backup and restore.</p>
 
         <h2 id="release-0342">New in 0.34.2</h2>
         <ul>
@@ -96,21 +96,21 @@
           </li>
           <li>Updated slice instructions, browser controls, device help and MIDI reference.</li>
         </ul>
-        <p>Reopen Thru and hard-refresh the browser after updating. Existing projects remain supported. Use 0.34.2 or newer for clips with numbered slice locks. See <a href="projects.html">Projects</a> for backup and restore.</p>
+        <p>Reopen THRU and hard-refresh the browser after updating. Existing projects remain supported. Use 0.34.2 or newer for clips with numbered slice locks. See <a href="projects.html">Projects</a> for backup and restore.</p>
 
         <h2 id="release-0341">New in 0.34.1</h2>
         <ul>
-          <li>Corrected saved WAV marker recall after reopening Thru, marker-source selection, transient-boundary loading and repeated audition. File-source playback regains its saved boundaries.</li>
+          <li>Corrected saved WAV marker recall after reopening THRU, marker-source selection, transient-boundary loading and repeated audition. File-source playback regains its saved boundaries.</li>
           <li>The <a href="composer.html#load-samples">browser sample picker</a> browses the device library, uploads WAVs from the computer, chooses the folder and lane, and auditions samples. Filenames remain readable.</li>
           <li>The <a href="composer.html#wav-markers">WAV marker editor</a> shows saved markers, edits and labels slices, auditions the selected region, and saves a marked copy while keeping the original.</li>
           <li><a href="engine-cutups.html#region-source">Cutups</a> and <a href="engine-texture.html#source">Texture</a> offer File, Edited and Auto sources for authored regions. Their previous source defaults remain intact.</li>
         </ul>
-        <p>Reopen Thru and hard-refresh the browser after updating. Existing projects remain supported; projects saved with 0.34.1 require 0.34.1 or newer. See <a href="projects.html">Projects</a> for backup and restore.</p>
+        <p>Reopen THRU and hard-refresh the browser after updating. Existing projects remain supported; projects saved with 0.34.1 require 0.34.1 or newer. See <a href="projects.html">Projects</a> for backup and restore.</p>
 
         <h2 id="release-0340">New in 0.34.0</h2>
         <ul>
-          <li>The <a href="composer.html">live browser panel</a> combines Thru’s menu pages with clip tools, a scale-aware piano roll, parameter breakpoints, Range tools and Undo/Redo. Its waveform and Layers XY views follow Move; Sequence editing exposes all four lanes and trig locks.</li>
-          <li><a href="composer.html#files">Portable .thrupack collections</a> exchange selected clips, optional samples and chains. Composition JSON and command-line tools support files made outside Thru. <a href="projects.html">.thru projects</a> remain the complete backup format.</li>
+          <li>The <a href="composer.html">live browser panel</a> combines THRU’s menu pages with clip tools, a scale-aware piano roll, parameter breakpoints, Range tools and Undo/Redo. Its waveform and Layers XY views follow Move; Sequence editing exposes all four lanes and trig locks.</li>
+          <li><a href="composer.html#files">Portable .thrupack collections</a> exchange selected clips, optional samples and chains. Composition JSON and command-line tools support files made outside THRU. <a href="projects.html">.thru projects</a> remain the complete backup format.</li>
           <li><a href="engine-grains.html#live-memory">Live Memory</a> feeds stereo input or another part into Grains, Weave, Glitch, Cutups, Pulsar or Texture. Freeze or save the window, and see the live history in the waveform overview.</li>
           <li><a href="engine-grains.html#travel">Travel Envelopes</a> give Grains and Weave per-note travel rates. <a href="performance.html#quick-modulation">Direct LFO assignment</a> connects a supported parameter to a modulation slot from Move or the browser.</li>
           <li><a href="interface.html#page-actions">Page Actions</a>, shared naming and sample file tools shorten editing. Clip-bank and mode notices identify the active content; Copy now handles contextual copying.</li>
@@ -206,14 +206,14 @@
           <li><a href="shortcuts.html#device-help">On-device help</a> covers playing, recording and controls. The <a href="shortcuts.html#report">timing reports</a> distinguish rendering CPU time from waiting and support a fresh counter reset.</li>
         </ul>
 
-        <p>For an on-device quick reference, leave takeover and open Schwung <strong>Global Settings → System → Help → Modules → s3g Thru</strong>. See <a href="shortcuts.html#device-help">On-device help</a> for navigation.</p>
+        <p>For an on-device quick reference, leave takeover and open Schwung <strong>Global Settings → System → Help → Modules → s3g THRU</strong>. See <a href="shortcuts.html#device-help">On-device help</a> for navigation.</p>
 
         <h2 id="quick-start">Quick start · Single mode</h2>
         <p>These first steps use Single, the default four-lane instrument. A saved clip can recall another mode; choose Single from Capture + Menu → Mode when following the <a href="playing.html">Basic Playing guide</a>.</p>
 
         <ol>
-          <li>Install Schwung 1.7.3 or newer. In Schwung Manager, choose <strong>Install Custom Module → GitHub URL</strong>, enter <code>https://github.com/s3g/s3g-thru</code>, and restart Move when prompted.</li>
-          <li>On Move, hold <kbd>Shift</kbd>, touch the main-volume knob, then jog-click to open Overtake. Choose <strong>s3g Thru</strong>.</li>
+          <li>Install Schwung 1.7.3 or newer. In Schwung Manager, open <strong>Modules</strong>, find <strong>s3g THRU</strong> in the catalog and choose <strong>Install</strong>. See <a href="downloads.html">Downloads</a> for manual installation.</li>
+          <li>On Move, hold <kbd>Shift</kbd>, touch the main-volume knob, then jog-click to open Overtake. Choose <strong>s3g THRU</strong>.</li>
           <li>Use headphones. Select Move's microphone or line input and set its hardware input gain before recording.</li>
           <li>Press <kbd>Track 1–4</kbd> to select a lane. Hold <kbd>Shift</kbd> and press <kbd>Record</kbd> to start and stop stereo audio capture.</li>
           <li>Press pads to play. In engines with stack motion, pressure offsets that voice’s lane position. Quad stays on one lane per part. Velocity does not change sample volume.</li>
@@ -263,7 +263,7 @@
       </main>
 
       <aside class="toc" aria-label="Page navigation">
-        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a></div>
+        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a></div>
         <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html">Material</a></div>
         <div class="toc-section">
           <h2>On this page</h2>
@@ -276,7 +276,7 @@
         </div>
       </aside>
     </div>
-    <footer class="manual-footer">s3g Thru · Manual · Takeover module for Ableton Move via Schwung</footer>
+    <footer class="manual-footer">s3g THRU · Manual · Takeover module for Ableton Move via Schwung</footer>
     <script src="assets/lightbox.js"></script>
   </body>
 </html>

@@ -3,33 +3,33 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Samples and recording - s3g Thru manual</title>
-    <meta name="description" content="Record stereo lanes, resample, browse Move's WAV library, edit samples, and understand clip-local source recall in s3g Thru.">
+    <title>Samples and recording - s3g THRU manual</title>
+    <meta name="description" content="Record stereo lanes, resample, browse Move's WAV library, edit samples, and understand clip-local source recall in s3g THRU.">
     <link rel="stylesheet" href="assets/styles.css">
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="index.html">s3g Thru <span>manual</span></a>
-      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+      <a class="brand" href="index.html">s3g THRU <span>manual</span></a>
+      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
     </header>
 
     <div class="page-shell">
       <main class="content" id="content">
         <p class="eyebrow">Audio layer</p>
         <h1>Samples and recording</h1>
-        <p class="lead">Each performance clip owns four audio lanes. A lane can be a stereo live capture, a stereo resample of Thru's output, a WAV in Move's User Library, or intentionally empty. <a href="material.html#record">Material</a> uses the selected lane for audio capture and records lane and engine identity with each pad gesture.</p>
+        <p class="lead">Each performance clip owns four audio lanes. A lane can be a stereo live capture, a stereo resample of THRU's output, a WAV in Move's User Library, or intentionally empty. <a href="material.html#record">Material</a> uses the selected lane for audio capture and records lane and engine identity with each pad gesture.</p>
 
         <p>Recordings are archived and waveform/transient analysis finishes in the background while playback continues. If you start another audio take before the previous archive is ready, the new take waits and starts automatically once that recording is safely stored. Loading or editing a lane may briefly wait for its archive. Settings save after controls settle; leave takeover normally before powering off so the latest changes can finish saving.</p>
 
         <h2 id="signal-flow">Audio signal flow</h2>
 
         <figure>
-          <div class="manual-diagram"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/diagrams/audio-signal-flow.svg" aria-label="Open the s3g Thru audio signal-flow chart"><img src="assets/diagrams/audio-signal-flow.svg" alt="Block diagram of input, four clip lanes, playback engines, effects, output, monitoring, and resampling"></button></div>
+          <div class="manual-diagram"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/diagrams/audio-signal-flow.svg" aria-label="Open the s3g THRU audio signal-flow chart"><img src="assets/diagrams/audio-signal-flow.svg" alt="Block diagram of input, four clip lanes, playback engines, effects, output, monitoring, and resampling"></button></div>
           <figcaption>Single-mode signal flow. Solid arrows are audible paths; the dashed return records post-effects audio before program compression and limiting. Split has <a href="split.html#effects">private inserts and parallel shared returns</a>.</figcaption>
         </figure>
 
         <div class="flow-notes">
-          <div><strong>Sources</strong><p>Each clip owns four assignments chosen from live recordings, resamples, library WAVs, archived Thru recordings, or Empty.</p></div>
+          <div><strong>Sources</strong><p>Each clip owns four assignments chosen from live recordings, resamples, library WAVs, archived THRU recordings, or Empty.</p></div>
           <div><strong>Playback</strong><p>Single reads the four lanes with up to eight voices. Split assigns lanes 1–2 and four voices to A, lanes 3–4 and four voices to B, with private inserts and shared returns. Shared Dual lets both A and B use all four sources, with four voices each and independent settings. Quad assigns one lane and two voices to each A–D instrument.</p></div>
           <div><strong>Monitoring</strong><p>Input Monitor bypasses the instrument engines and effects, then joins the final safety limiter. It is dry and defaults to zero to reduce feedback risk.</p></div>
         </div>
@@ -39,7 +39,7 @@
         <ol>
           <li>Use Move's stock sampling controls to select microphone or line input and set the hardware input gain.</li>
           <li>Connect headphones before using the microphone near speakers.</li>
-          <li>Open Thru's Mix / Rec page and leave <code>MON</code> at <code>0.00</code> unless you deliberately need direct monitoring.</li>
+          <li>Open THRU's Mix / Rec page and leave <code>MON</code> at <code>0.00</code> unless you deliberately need direct monitoring.</li>
           <li>Start with <code>REC GAIN</code> at <code>1.00</code>. The display reports <code>LIM</code> if the stereo-linked −1 dBFS capture limiter reduces the stored signal. Lower Record Gain if <code>LIM</code> appears frequently.</li>
         </ol>
 
@@ -49,7 +49,7 @@
 
         <ol>
           <li>Press <kbd>Track 1</kbd>, <kbd>2</kbd>, <kbd>3</kbd>, or <kbd>4</kbd> to select the destination.</li>
-          <li>On Mix / Rec, choose <code>INPUT</code> for Move's selected hardware input or <code>MAIN MIX</code> for Thru's stereo output.</li>
+          <li>On Mix / Rec, choose <code>INPUT</code> for Move's selected hardware input or <code>MAIN MIX</code> for THRU's stereo output.</li>
           <li>Hold <kbd>Shift</kbd> and press <kbd>Record</kbd>. The Record key is orange during audio capture.</li>
           <li>Repeat <kbd>Shift</kbd> + <kbd>Record</kbd> to stop. The completed capture becomes that lane's active source; the other three lanes are unchanged.</li>
           <li>Wait briefly if <code>SCANNING WAVEFORM</code> appears. The waveform fills in as the scan completes.</li>
@@ -69,7 +69,7 @@
 
         <figure>
           <div class="doc-graphic doc-screenshot move-screen">
-            <button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/library.svg" aria-label="Open the sample browser figure"><img src="assets/screens/library.svg" alt="s3g Thru sample browser showing folders and WAV files"></button>
+            <button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/library.svg" aria-label="Open the sample browser figure"><img src="assets/screens/library.svg" alt="s3g THRU sample browser showing folders and WAV files"></button>
           </div>
           <figcaption>Hold Shift and press a Track key to open this browser for that lane. Choose Move Samples, the saved Thru Recordings archive, or Thru Process.</figcaption>
         </figure>
@@ -99,7 +99,7 @@
         <p>Recording stays immediate: finish the take, then name it when convenient. In <strong>Mix / Rec</strong> or <strong>Sample Edit</strong>, main click opens <strong>Name Lane Label</strong> and <strong>Audio File Actions</strong>. You can also select a WAV in the sample browser and use <kbd>Shift</kbd> + main click.</p>
         <figure><div class="doc-graphic move-screen"><img src="assets/screens/naming-files.svg" alt="Audio file actions: Rename File, Save Named Copy and Save Copy and Load."></div><figcaption>Managed captures and Process files can be renamed. Library originals can be saved as named copies.</figcaption></figure>
         <table class="readout-table"><thead><tr><th>Action</th><th>What it does</th></tr></thead><tbody>
-          <tr><td>Rename File</td><td>Rename a Thru capture or Process WAV, updating every clip and Bank assignment that uses it. Capture filenames retain their identifying prefix.</td></tr>
+          <tr><td>Rename File</td><td>Rename a THRU capture or Process WAV, updating every clip and Bank assignment that uses it. Capture filenames retain their identifying prefix.</td></tr>
           <tr><td>Save Named Copy</td><td>Save an exact copy in <code>Samples/s3g Thru/Named</code>, retaining the original.</td></tr>
           <tr><td>Save Copy &amp; Load</td><td>Save the copy and load it into the lane selected when the browser opened.</td></tr>
         </tbody></table>
@@ -136,9 +136,9 @@
 
         <h2 id="saving">Saving, recall, and backup</h2>
 
-        <p>Thru autosaves changed settings and completed captures, then saves again when you confirm <strong>Exit to Schwung</strong> after pressing <kbd>Back</kbd> on the main waveform page. It also keeps one recovery copy in case a metadata save is interrupted. Capture WAVs are append-only during normal use: rerecording, editing, clearing, and resetting do not delete older files.</p>
+        <p>THRU autosaves changed settings and completed captures, then saves again when you confirm <strong>Exit to Schwung</strong> after pressing <kbd>Back</kbd> on the main waveform page. It also keeps one recovery copy in case a metadata save is interrupted. Capture WAVs are append-only during normal use: rerecording, editing, clearing, and resetting do not delete older files.</p>
 
-        <p>A small fixed footer overlay shows <code>saving</code> while capture archives or the latest settings are pending, then briefly shows <code>saved</code> after both are committed. Recording has its usual capture indicators. File contents and their directory entries are flushed to storage before Saved is shown. A <code>SAVE FAILED: RETRYING</code> message stays visible until saving recovers; the current take stays in memory while Thru retries. For a failed Bank take, click the main encoder on the waveform page to open <a href="bank.html#save-recovery">Retry / Discard</a>.</p>
+        <p>A small fixed footer overlay shows <code>saving</code> while capture archives or the latest settings are pending, then briefly shows <code>saved</code> after both are committed. Recording has its usual capture indicators. File contents and their directory entries are flushed to storage before Saved is shown. A <code>SAVE FAILED: RETRYING</code> message stays visible until saving recovers; the current take stays in memory while THRU retries. For a failed Bank take, click the main encoder on the waveform page to open <a href="bank.html#save-recovery">Retry / Discard</a>.</p>
         <div class="screen-gallery"><figure><div class="doc-graphic move-screen"><img src="assets/screens/save-pending.svg" alt="Waveform footer showing Saving"></div><figcaption>Saving includes archive completion and the latest set metadata.</figcaption></figure><figure><div class="doc-graphic move-screen"><img src="assets/screens/save-complete.svg" alt="Waveform footer confirming Saved"></div><figcaption>Saved appears after the pending work is committed.</figcaption></figure></div>
         <h3 id="backup">Back up a project</h3>
         <p><strong>Project export is the recommended backup method.</strong> A single <code>.thru</code> file holds all clips, chains, instrument settings, slice edits and the samples used by the project, including Bank recordings and imported library samples.</p>
@@ -149,7 +149,7 @@
         </ol>
         <p>Keep a project backup before updating, reinstalling, changing devices or clearing material you may want to recall. <a href="projects.html#export">Projects and portable backups</a> explains the file contents and transfer steps.</p>
         <h3 id="restore">Restore a project</h3>
-        <p>Upload the <code>.thru</code> file to <strong>Samples → Thru Projects</strong> using Schwung Manager. On Move, open <strong>Projects → Import Project</strong>, select the file and confirm. Thru makes a BeforeImport backup of the current project. After import finishes, exit and reopen s3g Thru to load it. See <a href="projects.html#import">Import a project</a> for the complete procedure.</p>
+        <p>Upload the <code>.thru</code> file to <strong>Samples → Thru Projects</strong> using Schwung Manager. On Move, open <strong>Projects → Import Project</strong>, select the file and confirm. THRU makes a BeforeImport backup of the current project. After import finishes, exit and reopen s3g THRU to load it. See <a href="projects.html#import">Import a project</a> for the complete procedure.</p>
         <p>Project backups include referenced audio. Device MIDI settings, Custom controller mappings and older recordings that are no longer assigned to a clip stay on Move.</p>
 
         <h2 id="live-memory">Continuous input as an instrument source</h2><p>Grains, Weave, Glitch, Cutups, Pulsar and Texture can use <a href="engine-grains.html#live-memory">Live Memory</a> to process the selected input or another part continuously. This is separate from starting an audio take. Loop freezes its history; SAVE archives the window and loads it into the selected lane.</p>
@@ -160,7 +160,7 @@
       </main>
 
       <aside class="toc" aria-label="Page navigation">
-        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a></div>
+        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a></div>
         <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html">Material</a></div>
         <div class="toc-section"><h2>On this page</h2><a href="#signal-flow">Signal flow</a><a href="#input">Input safety</a><a href="#capture">Audio capture</a><a href="#library">Sample library</a><a href="#preview">Sample preview</a><a href="#file-names">Names and copies</a><a href="#ownership">Clip ownership</a><a href="#editing">Sample edits</a><a href="#gain-staging">Gain staging</a><a href="#saving">Saving</a><a href="#backup">Project backup</a><a href="#restore">Restore a project</a></div>
       </aside>

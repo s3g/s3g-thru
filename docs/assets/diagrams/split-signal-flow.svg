@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740" role="img" aria-labelledby="title desc">
-  <title id="title">s3g Thru Split audio signal flow</title>
+  <title id="title">s3g THRU Split audio signal flow</title>
   <desc id="desc">A and B each have two stereo lanes, four source voices, private Color and Rotary inserts, output EQ and balance, independent level and mute, and optional priority duck gain. Blend sets their contributions to the dry sum and parallel Delay and Reverb sends. Shared returns join the dry sum. This example places Tape after both returns, before the program compressor and final limiter.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#202020"/></marker>

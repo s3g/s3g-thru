@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Performance loops - s3g Thru manual</title>
-    <meta name="description" content="Capture notes, pressure, stack holds, and knob gestures; overdub undoable takes; organize 64 clips; and build chains in s3g Thru.">
+    <title>Performance loops - s3g THRU manual</title>
+    <meta name="description" content="Capture notes, pressure, stack holds, and knob gestures; overdub undoable takes; organize 64 clips; and build chains in s3g THRU.">
     <link rel="stylesheet" href="assets/styles.css">
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="index.html">s3g Thru <span>manual</span></a>
-      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+      <a class="brand" href="index.html">s3g THRU <span>manual</span></a>
+      <nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
     </header>
 
     <div class="page-shell">
@@ -25,7 +25,7 @@
         <h2 id="data-flow">Performance data flow</h2>
 
         <figure>
-          <div class="manual-diagram"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/diagrams/performance-data-flow.svg" aria-label="Open the s3g Thru performance-data flow chart"><img src="assets/diagrams/performance-data-flow.svg" alt="Block diagram of live gestures, data recording, clip storage, chain selection, playback timing, and eight-voice replay"></button></div>
+          <div class="manual-diagram"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/diagrams/performance-data-flow.svg" aria-label="Open the s3g THRU performance-data flow chart"><img src="assets/diagrams/performance-data-flow.svg" alt="Block diagram of live gestures, data recording, clip storage, chain selection, playback timing, and eight-voice replay"></button></div>
           <figcaption>The data recorder stores gestures rather than mixed audio. Rate and Beat Sync therefore transform notes, parameter curves, pressure, and stack motion together.</figcaption>
         </figure>
 
@@ -166,7 +166,7 @@
         <h3 id="panic">Stop all playing notes</h3>
         <p>Hold <kbd>Delete</kbd> and press <kbd>Play</kbd> for <strong>Panic</strong>. Performance playback stops, an active performance take is closed, and notes, latches, Rolls, and browser preview release with short fades. Long Amp Envelope releases are shortened for this stop. Your sample assignments, recorded performance, and sound settings are retained. Delay and Reverb tails decay naturally. Audio-lane recording continues if it was active.</p>
         <h2 id="timing">Shared Timing</h2>
-        <p>Click the <strong>main encoder from the waveform or Sequence view</strong> for direct access, or open <strong>Capture + Menu → Performance → TIMING</strong>. Press Back to return to playing. This page controls one clock across every instrument mode and all active parts. Lane RATE stays independent; changing BPM changes speed without resetting the lanes’ phases. Thru does not follow Move’s native transport unless an external clock is routed to it.</p>
+        <p>Click the <strong>main encoder from the waveform or Sequence view</strong> for direct access, or open <strong>Capture + Menu → Performance → TIMING</strong>. Press Back to return to playing. This page controls one clock across every instrument mode and all active parts. Lane RATE stays independent; changing BPM changes speed without resetting the lanes’ phases. THRU does not follow Move’s native transport unless an external clock is routed to it.</p>
         <figure><div class="doc-graphic doc-screenshot move-screen"><img src="assets/screens/timing-page.svg" alt="Shared Timing page with BPM, swing, clock source, transport follow, launch and lookahead"></div><figcaption>Timing appears once in the Performance group. WARP enables the current clip’s timing passes; CYCL chooses their repeating span.</figcaption></figure>
         <table class="readout-table parameter-table"><thead><tr><th>Knob</th><th>Display</th><th>Range</th><th>What it controls</th></tr></thead><tbody>
           <tr><td>1</td><td>BPM</td><td>1–999 BPM</td><td>Tempo for Sequence lanes, Beat Sync clips, quantized launch, beat-clocked LFOs and engines. The displayed value follows recorded tempo and LFO modulation.</td></tr>
@@ -212,7 +212,7 @@
         </tbody></table>
 
         <p>Use <strong>LOOK 12ms</strong> when clip fades need extra startup margin. It applies to live notes, clips and effect changes across all modes, and is saved with the project. New projects and older projects without a saved LOOK setting use 12ms. Saved choices, including Off, are retained. Choose Off for the quickest instrument response. Change it between performances; the selection crossfades briefly, and is held fixed during an active fade. The incoming clip fills its own buffer before the fade begins, so even very short fades retain continuous audio.</p>
-        <p>Thru uses its own Tempo setting; it does not follow Move's native transport. The blue-violet Step LED and <code>QUEUED</code> footer identify a pending launch.</p>
+        <p>THRU uses its own Tempo setting; it does not follow Move's native transport. The blue-violet Step LED and <code>QUEUED</code> footer identify a pending launch.</p>
 
         <div class="callout"><p><strong>Live multi-instrument mixing:</strong> moving a part level or send, or dual-mode Blend/Curve, overrides that parameter’s recorded curve until playback restarts or another clip launches. Use Overdub to save the new movement. Mute is saved part state rather than a recorded mixer gesture. See <a href="split.html#live-mix">Mix over a playing clip</a>.</p></div>
         <h2 id="takes">Replace, Overdub, and takes</h2>
@@ -281,11 +281,11 @@
         <p>LIN keeps the two gains complementary. IN spends longer near the source; OUT moves toward the destination sooner. SMTH softens both ends. LIN, SMTH and PWR give an equal midpoint at XFADE 50%; IN and OUT shift that balance. PWR maintains equal power through the blend and is useful for different material; correlated samples can become louder around the midpoint.</p>
         <p>The outgoing pattern keeps its own sample bank, engine settings, automation and effect histories. The destination starts its own performance at the beginning. This blends two performances; it does not turn note numbers, engine choices or sample files into intermediate values. Each performance retains its eight-voice instrument. Single, Split, Shared Dual and Quad can fade, including between modes.</p>
         <p>New notes and edits affect the destination, which is also shown by the waveform and parameter pages. Momentary note releases, Play stop and Panic reach the outgoing performance too. Both performance clocks continue while Hold is on. The waveform footer shows the source, destination and blend position.</p>
-        <p>Only one fade runs at a time. Another clip selection waits until it finishes; a held fade also holds chain advancement. Use HOLD off or DONE to continue. Finish the fade before recording, clearing/copying clips or restoring a set. Reopening Thru recalls the committed pattern; an in-progress blend is temporary. Crossfade movements are temporary; chains recall their saved timing and curves.</p>
+        <p>Only one fade runs at a time. Another clip selection waits until it finishes; a held fade also holds chain advancement. Use HOLD off or DONE to continue. Finish the fade before recording, clearing/copying clips or restoring a set. Reopening THRU recalls the committed pattern; an in-progress blend is temporary. Crossfade movements are temporary; chains recall their saved timing and curves.</p>
 
         <h2 id="chain">Compose and save chains</h2>
 
-        <p>Thru stores <strong>16 chains</strong>, each with up to <strong>64 entries</strong>. An entry selects a pattern from the shared A–D banks and gives it a repeat count or WAIT. Chains save automatically with your set. Your previous chain opens as <strong>CHAIN 01</strong>, with its entries and global Pattern Fade behavior retained.</p>
+        <p>THRU stores <strong>16 chains</strong>, each with up to <strong>64 entries</strong>. An entry selects a pattern from the shared A–D banks and gives it a repeat count or WAIT. Chains save automatically with your set. Your previous chain opens as <strong>CHAIN 01</strong>, with its entries and global Pattern Fade behavior retained.</p>
         <figure><div class="doc-graphic doc-screenshot move-screen"><button class="media-lightbox-trigger" type="button" data-lightbox-image="assets/screens/chain.svg" aria-label="Open Chain editor"><img src="assets/screens/chain.svg" alt="Chain editor with selected, playing and queued entries"></button></div><figcaption>Each page shows 16 entries. <code>05x2</code> refers to pattern A05 and two repeats; <code>xW</code> means WAIT. The header gives the selected entry’s pattern with its bank letter. C02 identifies the chain being edited; RUN01 identifies the chain currently performing. Browsing another chain keeps the current chain running. An inverted cell marks editing focus; &gt; marks playback and + marks a queued entry.</figcaption></figure>
         <ol>
           <li>Press <kbd>Shift</kbd> + <kbd>Play</kbd> twice from the waveform page to reach Chain.</li>
@@ -346,7 +346,7 @@
 
         <h2 id="capacity">Capacity behavior</h2>
 
-        <p>As a long or highly detailed recording approaches capacity, Thru removes nearly identical gesture points first. Playback continues at capacity, existing gestures retain their latest endpoint, and the footer reports <code>CLIP FULL</code> with note and gesture counts.</p>
+        <p>As a long or highly detailed recording approaches capacity, THRU removes nearly identical gesture points first. Playback continues at capacity, existing gestures retain their latest endpoint, and the footer reports <code>CLIP FULL</code> with note and gesture counts.</p>
 
         <nav class="page-nav" aria-label="Page navigation">
           <a class="page-nav-link" href="material.html"><span>Previous</span>Material</a>
@@ -355,7 +355,7 @@
       </main>
 
       <aside class="toc" aria-label="Page navigation">
-        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a></div>
+        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a></div>
         <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html">Material</a></div>
         <div class="toc-section"><h2>On this page</h2><a href="#data-flow">Data flow</a><a href="#record">Record</a><a href="#playback-values">Playback values</a><a href="#control-lfos">Control LFOs</a><a href="#lfo-destinations">LFO destinations</a><a href="#lfo-engine-targets">Engine targets</a><a href="#lfo-slices">Slice modulation</a><a href="#lfo-recall">LFO recall</a><a href="#lfo-trigs">Trig LFO locks</a><a href="#note-hold">Note hold</a><a href="#panic">Panic</a><a href="#timing">Timing</a><a href="#takes">Overdub takes</a><a href="#clips">Clip banks</a><a href="#pattern-fade">Pattern Fade</a><a href="#chain">Chain</a><a href="#chain-tools">Chain Tools</a><a href="#capacity">Capacity</a></div>
       </aside>

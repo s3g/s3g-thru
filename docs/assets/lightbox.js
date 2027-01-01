@@ -12,7 +12,7 @@
   }
   lightbox.setAttribute("role", "dialog");
   lightbox.setAttribute("aria-modal", "true");
-  lightbox.setAttribute("aria-label", "s3g Thru screen figure");
+  lightbox.setAttribute("aria-label", "s3g THRU screen figure");
 
   let close = lightbox.querySelector("[data-page-lightbox-close]");
   if (!close) {

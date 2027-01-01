@@ -65,6 +65,8 @@ a:focus-visible {
 }
 
 .brand {
+  white-space: nowrap;
+  margin-right: 20px;
   color: var(--ink);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 17px;
@@ -86,7 +88,7 @@ a:focus-visible {
 .top-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 22px;
+  gap: 8px clamp(10px, calc(7vw - 65px), 22px);
   align-items: center;
   font-size: 12px;
 }
@@ -954,7 +956,8 @@ details > :not(summary) {
 
   .top-nav {
     display: grid;
-    grid-template-columns: repeat(4, max-content);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 5px;
     width: 100%;
     overflow-x: auto;
     padding-bottom: 4px;

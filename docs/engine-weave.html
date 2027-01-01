@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Weave engine - s3g Thru manual</title>
-    <meta name="description" content="Complete parameter reference for the s3g Thru Weave long-grain playback engine.">
+    <title>Weave engine - s3g THRU manual</title>
+    <meta name="description" content="Complete parameter reference for the s3g THRU Weave long-grain playback engine.">
     <link rel="stylesheet" href="assets/styles.css">
   </head>
   <body>
-    <header class="site-header"><a class="brand" href="index.html">s3g Thru <span>manual</span></a><nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav></header>
+    <header class="site-header"><a class="brand" href="index.html">s3g THRU <span>manual</span></a><nav class="top-nav" aria-label="Top navigation"><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a><a href="https://github.com/s3g/s3g-thru" target="_blank" rel="noopener noreferrer">GitHub</a></nav></header>
 
     <div class="page-shell">
       <main class="content" id="content">
@@ -84,7 +84,7 @@
           <tr><td>3</td><td>WIND</td><td>50–12000 ms</td><td>Requested window length. Window and lookback are bounded together by available history; the waveform reports the actual window.</td></tr>
           <tr><td>4</td><td>FRZE</td><td>Off / On</td><td>Freeze the captured history. Loop toggles this from any page for the focused Live Memory instrument. A recalled frozen source fills its empty memory before freezing.</td></tr>
           <tr><td>5</td><td>GAIN</td><td>0–2×</td><td>Live-source playback and capture gain. Input capture also follows the recording input gain.</td></tr>
-          <tr><td>6</td><td>SAVE</td><td>Action</td><td>Freeze and archive the current stereo window in Thru’s recordings. Load the saved window into the selected lane and return SRC to FILE after loading completes.</td></tr>
+          <tr><td>6</td><td>SAVE</td><td>Action</td><td>Freeze and archive the current stereo window in THRU’s recordings. Load the saved window into the selected lane and return SRC to FILE after loading completes.</td></tr>
           <tr><td>7–8</td><td>Reserved</td><td>□</td><td>Unavailable.</td></tr>
         </tbody></table>
         <p>Live Memory is one source per receiving part, so stack navigation and file-lane gains show unavailable squares. POS, FLD, grain controls and keyboard pitch still shape the window. Grains retain their birth position in recorded history rather than chasing the writer. Grain duration is bounded to prevent reading overwritten memory; longer windows and lookbacks leave less room for long grains. Part feeds add one audio block of latency.</p>
@@ -97,7 +97,7 @@
         </nav>
       </main>
       <aside class="toc" aria-label="Page navigation">
-        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a></div>
+        <div class="toc-section"><h2>Manual</h2><a href="index.html">Start</a><a href="interface.html">Interface</a><a href="playing.html">Playing</a><a href="recording.html">Recording</a><a href="synthesis.html">Process</a><a href="projects.html">Projects</a><a href="composer.html">Live panel</a><a href="engines.html">Engines</a><a href="effects.html">Effects</a><a href="modes.html">Modes</a><a href="performance.html">Performance</a><a href="midi.html">MIDI</a><a href="shortcuts.html">Shortcuts</a><a href="downloads.html">Downloads</a></div>
         <div class="toc-section"><h2>Instrument modes</h2><a href="playing.html">Single · Basic playing</a><a href="modes.html">Compare modes</a><a href="split.html">Split</a><a href="shared-dual.html">Shared Dual</a><a href="quad.html">Quad</a><a href="bank.html">Bank</a><a href="layers.html">Layers</a><a href="sequence.html">Sequence</a><a href="material.html">Material</a></div>
         <div class="toc-section"><h2>Engine guides</h2><a href="engine-motion.html">Motion</a><a href="engine-lanes.html">Lanes</a><a href="engine-grains.html">Grains</a><a href="engine-cutups.html">Cutups</a><a href="engine-sample.html">Sample</a><a href="engine-slices.html">Slices</a><a href="engine-glitch.html">Glitch</a><a href="engine-weave.html">Weave</a><a href="engine-wavesets.html">Wavesets</a><a href="engine-prism.html">Prism</a><a href="engine-morph.html">Morph</a><a href="engine-texture.html">Texture</a><a href="engine-formant.html">Formant</a><a href="engine-stochastic.html">Stochastic</a><a href="engine-pulsar.html">Pulsar</a><a href="engine-table.html">TABLE</a><a href="engine-scanned.html">SCANNED</a><a href="engine-fm.html">FM</a><a href="engine-noise.html">NOISE</a><a href="engine-reson.html">RESON</a><a href="engine-partials.html">PARTIALS</a><a href="engine-lowform.html">LOWFORM</a></div>
         <div class="toc-section"><h2>On this page</h2><a href="#pages">Pages</a><a href="#travel">Travel Envelope</a><a href="#live-memory">Live Memory</a><a href="engines.html#shared">Shared Engine table</a><a href="engines.html#stack-path">Stack Path</a><a href="#weave">Weave</a><a href="#motion">Weave Motion</a></div>

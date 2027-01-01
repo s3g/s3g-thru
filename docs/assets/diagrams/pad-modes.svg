@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="760" viewBox="0 0 1040 760" role="img" aria-labelledby="title desc">
-<title id="title">s3g Thru pad layouts</title><desc id="desc">Single uses all 32 pads. Split and Shared Dual have left A and right B halves. Quad has A upper left, B upper right, C lower left, D lower right.</desc>
+<title id="title">s3g THRU pad layouts</title><desc id="desc">Single uses all 32 pads. Split and Shared Dual have left A and right B halves. Quad has A upper left, B upper right, C lower left, D lower right.</desc>
 <rect width="1040" height="760" fill="#fff"/><style>text{font-family:Arial,Helvetica,sans-serif;fill:#202020}.heading{font-size:20px;font-weight:700}.label{font-size:14px}.pad-label{font-size:15px;text-anchor:middle}.outline{fill:#fafafa;stroke:#aaa;stroke-width:1}</style>
 <text x="30" y="31" class="heading">PAD LAYOUTS · VIEWED FROM ABOVE</text>
 <g><rect x="30" y="60" width="460" height="315" rx="6" class="outline"/><text x="50" y="91" class="heading">SINGLE</text>
